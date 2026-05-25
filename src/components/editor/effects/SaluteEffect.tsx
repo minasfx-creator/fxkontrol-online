@@ -147,10 +147,16 @@ export default function SaluteEffect({
   const debrisSeeds = useMemo(() => {
     const s: { vx: number; vy: number; vz: number; size: number; spin: number }[] = [];
     const speedMult = isDiv11 ? 1.5 : 1.0;
+    // Behavior-map: shell-salute concussive velocity (120-150 m/s in spec,
+    // scaled here by 0.15 so debris/cinematic stays readable but proportional).
+    const beh = isEnabled('r_behavior_map_v1') ? getBehavior('shell-salute') : null;
+    const [vMin, vMax] = beh
+      ? [beh.motion.initialSpeed[0] * 0.15, beh.motion.initialSpeed[1] * 0.15]
+      : [4, 14];
     for (let i = 0; i < DEBRIS_COUNT; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const speed = (4 + Math.random() * 10) * speedMult;
+      const speed = (vMin + Math.random() * (vMax - vMin)) * speedMult;
       s.push({
         vx: Math.sin(phi) * Math.cos(theta) * speed,
         vy: Math.cos(phi) * speed * 0.6 + 3,
