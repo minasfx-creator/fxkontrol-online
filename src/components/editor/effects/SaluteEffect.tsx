@@ -3,6 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMaterialType, getRiskDivision, getBurstSmokeDensity, getParticleSize } from '@/lib/pyroPhysics';
 import { injectDensity, injectTemperature, type FluidGrid } from '@/render_ultra/fireworks/niagaraFluids';
+import { getBehavior } from '@/render/behavior/effectBehaviorMap';
+import { isEnabled } from '@/lib/featureFlags';
 
 /**
  * SaluteEffect — Concussive flash + fresnel shockwave + heat distortion + fluid grid injection.
