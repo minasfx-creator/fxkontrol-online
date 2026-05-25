@@ -19,7 +19,7 @@ import { getChemistryForRendering, autoMatchFormulation } from '@/render_ultra/f
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { publishEffectVector, clearEffectVector } from '@/render/behavior/effectVectorDebug';
-import { useEffect, useId } from 'react';
+import { useId } from 'react';
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
