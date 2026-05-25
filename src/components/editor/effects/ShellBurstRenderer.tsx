@@ -24,6 +24,8 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { getThreeBlending, getMaxEnergy, GROUND_LIGHT_SCALE } from '@/lib/niagaraBlenderRules';
 import { getRealFormulation, formulationToCompound } from '@/render_ultra/fireworks/particleChemistry';
 import { readDensityAt, type FluidGrid } from '@/render_ultra/fireworks/niagaraFluids';
+import { isEnabled } from '@/lib/featureFlags';
+import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 
 // ── Pre-allocated singletons (Zero-GC) ──────────────────────────────
 const _warmSmokeColor = new THREE.Color(0.47, 0.40, 0.33);
@@ -384,11 +386,22 @@ export default function ShellBurstRenderer({
   const pistilCount = useMemo(() => hasPistil ? Math.round(starCount * 0.25) : 0, [hasPistil, starCount]);
   const pistilColorObj = useMemo(() => new THREE.Color(pistilColor), [pistilColor]);
   const secondaryColorObj = useMemo(() => new THREE.Color(secondaryColor || color), [secondaryColor, color]);
-  // Instance-local stepMods to prevent shared mutation across concurrent bursts
-  const stepModsRef = useRef<StepModifiers>(fallingLeaves ? { fallingLeaves: true, reducedGravity: 0.3 } : {});
+  // Instance-local stepMods to prevent shared mutation across concurrent bursts.
+  // Behavior-map: 'falling-leaves' canonical gravity 4.5 m/s² → reducedGravity ratio
+  // = 4.5/9.81 ≈ 0.46 (vs legacy hardcoded 0.3). Fallback preserves old value.
+  const fallingLeavesReducedGravity = useMemo(() => {
+    if (!isEnabled('r_behavior_map_v1')) return 0.3;
+    const beh = getBehavior('falling-leaves');
+    return beh ? beh.motion.gravity / 9.81 : 0.3;
+  }, []);
+  const stepModsRef = useRef<StepModifiers>(
+    fallingLeaves ? { fallingLeaves: true, reducedGravity: fallingLeavesReducedGravity } : {}
+  );
   useEffect(() => {
-    stepModsRef.current = fallingLeaves ? { fallingLeaves: true, reducedGravity: 0.3 } : {};
-  }, [fallingLeaves]);
+    stepModsRef.current = fallingLeaves
+      ? { fallingLeaves: true, reducedGravity: fallingLeavesReducedGravity }
+      : {};
+  }, [fallingLeaves, fallingLeavesReducedGravity]);
 
   // Initialize particles + per-particle drag coefficients on first render
   const particleDragCoeffs = useRef<Float32Array>(new Float32Array(MAX_PARTICLES));
