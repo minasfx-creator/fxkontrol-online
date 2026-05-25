@@ -57,6 +57,8 @@ const FLAGS = {
   r_fwsim_smoke_texture: true,
   /** Use canonical Effect Behavior Map (vetor PTS + cinemática por família) em renderers (Comet/Mine/Salute/FallingLeaves). */
   r_behavior_map_v1: true,
+  /** Debug-only: 3D overlay with canonical (cyan) + resolved (amber) vectors per effect. */
+  r_behavior_map_debug: false,
   /** Apply FWsim launchSparks.mine* (mineNrStars/mineExplosionRelativeSpeed/mineSpeedVariance/mineMineWidth) to MineEffect spray spark layer. */
   r_fwsim_launch_sparks_mine: true,
   /** Expose FWsim PresetColors_ palette to renderers (read-only lookup via getFwsimPresetHex). */
