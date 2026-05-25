@@ -66,6 +66,7 @@ import {
   RocketEffect,
 } from '../effects';
 import QuadcopterModel from '../QuadcopterModel';
+import EffectVectorOverlay from '../effects/debug/EffectVectorOverlay';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
 // ═══════════════════════════════════════════════════════════════════════
