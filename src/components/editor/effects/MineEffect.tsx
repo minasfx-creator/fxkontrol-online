@@ -552,6 +552,32 @@ export default function MineEffect({
   }, [launchHeading]);
   void launchPitch;
 
+  // Debug overlay: publish canonical/resolved vector while mounted.
+  const _debugId = useId();
+  useEffect(() => {
+    // Mines: canonical pan = -heading; tilt suppressed by design (90° vertical).
+    const pan = -(launchHeading || 0);
+    const tilt = 0;
+    const beh = getBehavior('mine');
+    const resolved = beh
+      ? resolveEffectVector({
+          behavior: beh,
+          patternAngleDeg: 0,
+          parentHeadingDeg: pan,
+          jitterSeed: 0.5,
+        }).unit
+      : { x: 0, y: 1, z: 0 };
+    publishEffectVector({
+      id: `mine:${_debugId}`,
+      position,
+      canonical: { pan, tilt },
+      resolved,
+      kind: 'mine',
+      label: 'Mine',
+    });
+    return () => clearEffectVector(`mine:${_debugId}`);
+  }, [_debugId, position, launchHeading]);
+
   // Combustion-modulated muzzle flash
   const muzzleFlashOpacity = useMemo(() => 0.7 * mineCalib.brightness / 0.7, [mineCalib]);
 
