@@ -1,4 +1,4 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { attackReleaseEnvelope, temporalFlicker, combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
@@ -13,6 +13,7 @@ import { getFwsimGraphics, sampleCurve } from '@/data/fwsimGraphicsConfig';
 import { getFwsimSmokeTexture } from '@/render/textures/fwsimSmokeTexture';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
+import { publishEffectVector, clearEffectVector } from '@/render/behavior/effectVectorDebug';
 
 /**
  * Mine Effect — Multi-phase ground burst (PyroJam 2026 reference)
