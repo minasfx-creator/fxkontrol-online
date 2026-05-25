@@ -1,4 +1,4 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { attackReleaseEnvelope, temporalFlicker, combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
@@ -13,6 +13,7 @@ import { getFwsimGraphics, sampleCurve } from '@/data/fwsimGraphicsConfig';
 import { getFwsimSmokeTexture } from '@/render/textures/fwsimSmokeTexture';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
+import { publishEffectVector, clearEffectVector } from '@/render/behavior/effectVectorDebug';
 
 /**
  * Mine Effect — Multi-phase ground burst (PyroJam 2026 reference)
@@ -550,6 +551,32 @@ export default function MineEffect({
     return new THREE.Euler(0, headingRad, 0, 'YXZ');
   }, [launchHeading]);
   void launchPitch;
+
+  // Debug overlay: publish canonical/resolved vector while mounted.
+  const _debugId = useId();
+  useEffect(() => {
+    // Mines: canonical pan = -heading; tilt suppressed by design (90° vertical).
+    const pan = -(launchHeading || 0);
+    const tilt = 0;
+    const beh = getBehavior('mine');
+    const resolved = beh
+      ? resolveEffectVector({
+          behavior: beh,
+          patternAngleDeg: 0,
+          parentHeadingDeg: pan,
+          jitterSeed: 0.5,
+        }).unit
+      : { x: 0, y: 1, z: 0 };
+    publishEffectVector({
+      id: `mine:${_debugId}`,
+      position,
+      canonical: { pan, tilt },
+      resolved,
+      kind: 'mine',
+      label: 'Mine',
+    });
+    return () => clearEffectVector(`mine:${_debugId}`);
+  }, [_debugId, position, launchHeading]);
 
   // Combustion-modulated muzzle flash
   const muzzleFlashOpacity = useMemo(() => 0.7 * mineCalib.brightness / 0.7, [mineCalib]);
