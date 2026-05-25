@@ -323,6 +323,26 @@ export default function CometEffect({
     return new THREE.Euler(pitchRad, headingRad, 0, 'YXZ');
   }, [launchHeading, launchPitch]);
 
+  // Debug overlay: publish canonical/resolved vector while mounted.
+  const _debugId = useId();
+  useEffect(() => {
+    const pan = -(launchHeading || 0);
+    const tilt = 90 - (launchPitch || 85);
+    const beh = getBehavior('comet');
+    const resolved = beh
+      ? resolveEffectVector({ behavior: beh, pts: { pan, tilt, spin: 0 }, jitterSeed: 0.5 }).unit
+      : { x: 0, y: 1, z: 0 };
+    publishEffectVector({
+      id: `comet:${_debugId}`,
+      position,
+      canonical: { pan, tilt },
+      resolved,
+      kind: 'comet',
+      label: `Comet ${direction}`,
+    });
+    return () => clearEffectVector(`comet:${_debugId}`);
+  }, [_debugId, position, launchHeading, launchPitch, direction]);
+
   return (
     <group position={position} rotation={launchRotation} renderOrder={50}>
       {/* Ignition flare — aggressive first 3% */}
