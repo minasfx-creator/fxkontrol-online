@@ -1,7 +1,17 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { initWebVitals } from "@/lib/webVitals";
+
+// Web Vitals — deferred to idle so it never competes with LCP
+const bootWebVitals = () => {
+  import("@/lib/webVitals").then(m => m.initWebVitals()).catch(() => {});
+};
+if (typeof requestIdleCallback === "function") {
+  requestIdleCallback(bootWebVitals, { timeout: 4000 });
+} else {
+  setTimeout(bootWebVitals, 2500);
+}
+
 
 createRoot(document.getElementById("root")!).render(<App />);
 
@@ -46,8 +56,7 @@ window.addEventListener("unhandledrejection", (e) => {
 // Clear the guard after a successful render-stable window so future deploys can recover again.
 setTimeout(() => sessionStorage.removeItem("__fxk_chunk_reload"), 30_000);
 
-// Initialize Web Vitals RUM instrumentation
-initWebVitals();
+
 
 // Dismiss splash screen after React mounts — use idle callback to let browser paint first
 const dismissSplash = () => (window as any).__splashDone?.();
