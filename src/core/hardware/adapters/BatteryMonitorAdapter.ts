@@ -5,13 +5,13 @@
  */
 
 import type { HardwareAdapter, HardwareCapabilities, HardwareStatusSnapshot, DeviceConnectionState, BatteryState } from '../types';
-import { createSimulatedProvenance, type ProvenanceInfo } from '../provenance';
+import { createNotIntegratedProvenance, markHandshakeOk, markHandshakeLost, type ProvenanceInfo, type TransportType } from '../provenance';
 
 export class BatteryMonitorAdapter implements HardwareAdapter<BatteryState> {
   readonly deviceId = 'battery-12v';
   readonly deviceType = 'battery' as const;
   readonly label = '12V Field Battery';
-  private _provenance: ProvenanceInfo = createSimulatedProvenance('analog_mux');
+  private _provenance: ProvenanceInfo = createNotIntegratedProvenance('analog_mux');
 
   private _connected: DeviceConnectionState = 'disconnected';
   private _state: BatteryState = {
@@ -70,7 +70,18 @@ export class BatteryMonitorAdapter implements HardwareAdapter<BatteryState> {
 
   reset(): void {
     this._connected = 'disconnected';
+    markHandshakeLost(this._provenance);
     this._state = { voltage: 0, source: 'battery', percentage: 0, low_battery_alarm: false, charging: false };
+  }
+
+  markHandshakeOk(transport: TransportType = 'analog_mux'): void {
+    this._connected = 'connected';
+    markHandshakeOk(this._provenance, transport);
+  }
+
+  markHandshakeLost(): void {
+    this._connected = 'disconnected';
+    markHandshakeLost(this._provenance);
   }
 
   simulateConnect(voltage: number = 12.4): void {

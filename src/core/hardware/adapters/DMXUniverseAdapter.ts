@@ -5,7 +5,7 @@
  */
 
 import type { HardwareAdapter, HardwareCapabilities, HardwareStatusSnapshot, DeviceConnectionState } from '../types';
-import { createSimulatedProvenance, type ProvenanceInfo } from '../provenance';
+import { createNotIntegratedProvenance, markHandshakeOk, markHandshakeLost, type ProvenanceInfo } from '../provenance';
 
 export interface DMXUniverseState {
   universe_id: number;
@@ -24,17 +24,17 @@ const DEFAULT_STATE: DMXUniverseState = {
   occupied_channels: 0,
   refresh_rate_hz: 44,
   max_refresh_rate_hz: 44,
-  link: { connected: true, latency_ms: 1.2, errors: 0 },
+  link: { connected: false, latency_ms: 1.2, errors: 0 },
 };
 
 class DMXUniverseAdapterImpl implements HardwareAdapter<DMXUniverseState> {
   readonly deviceId = 'dmx-universe-1';
   readonly deviceType = 'dmx-interface' as const;
   readonly label = 'DMX Universe 1';
-  private _provenance: ProvenanceInfo = createSimulatedProvenance('ethernet_udp');
+  private _provenance: ProvenanceInfo = createNotIntegratedProvenance('serial_usb');
 
   private _state: DMXUniverseState = { ...DEFAULT_STATE };
-  private _connectionState: DeviceConnectionState = 'connected';
+  private _connectionState: DeviceConnectionState = 'disconnected';
 
   getConnectionState(): DeviceConnectionState { return this._connectionState; }
 
@@ -82,8 +82,21 @@ class DMXUniverseAdapterImpl implements HardwareAdapter<DMXUniverseState> {
   }
 
   reset(): void {
-    this._state = { ...DEFAULT_STATE };
+    this._state = { ...DEFAULT_STATE, link: { ...DEFAULT_STATE.link } };
+    this._connectionState = 'disconnected';
+    markHandshakeLost(this._provenance);
+  }
+
+  markHandshakeOk(_deviceName: string): void {
     this._connectionState = 'connected';
+    this._state.link.connected = true;
+    markHandshakeOk(this._provenance, 'serial_usb');
+  }
+
+  markHandshakeLost(): void {
+    this._connectionState = 'disconnected';
+    this._state.link.connected = false;
+    markHandshakeLost(this._provenance);
   }
 
   /** Test injection */
