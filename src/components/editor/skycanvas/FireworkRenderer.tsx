@@ -1693,11 +1693,8 @@ export function TimelineEffects() {
   const currentTime = useProjectStore(s => s.currentTime);
   const positions = useProjectStore(s => s.positions);
   const sceneSettings = useSceneStore(st => st.settings);
-  const persistence = useMemo(
-    () => (projectId && user?.id ? { projectId, userId: user.id } : undefined),
-    [projectId, user?.id],
-  );
-  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled, persistence);
+  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled);
+
 
   // ── SFX Engine ─────────────────────────────────────────────────────────
   // Manages acoustic firework SFX timing (boom, crackle, hiss) per burst.
