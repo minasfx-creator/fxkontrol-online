@@ -1,7 +1,17 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { initWebVitals } from "@/lib/webVitals";
+
+// Web Vitals — deferred to idle so it never competes with LCP
+const bootWebVitals = () => {
+  import("@/lib/webVitals").then(m => m.initWebVitals()).catch(() => {});
+};
+if (typeof requestIdleCallback === "function") {
+  requestIdleCallback(bootWebVitals, { timeout: 4000 });
+} else {
+  setTimeout(bootWebVitals, 2500);
+}
+
 
 createRoot(document.getElementById("root")!).render(<App />);
 
