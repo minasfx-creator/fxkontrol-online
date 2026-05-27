@@ -44,7 +44,7 @@ function MobileSidebarTrigger() {
 
 export default function MainLayout() {
   const location = useLocation();
-  const isEditor = location.pathname === '/editor';
+  const isEditor = location.pathname === '/skycanvas';
   const isCommand = location.pathname === '/command';
   const commandImmersive = isCommand;
   const isMobile = useIsMobile();

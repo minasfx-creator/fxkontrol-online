@@ -220,8 +220,9 @@ export default function CommandCenter() {
     const onChange = () => setIsLandscape(mql.matches);
     onChange();
     mql.addEventListener('change', onChange);
-    if (isMobile && screen.orientation?.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
+    if (isMobile) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (screen as any).orientation?.lock('landscape').catch(() => {});
     }
     // Fullscreen on landscape mobile
     if (isMobile && mql.matches) {
@@ -229,8 +230,8 @@ export default function CommandCenter() {
     }
     return () => {
       mql.removeEventListener('change', onChange);
-      if (isMobile && screen.orientation?.unlock) {
-        screen.orientation.unlock();
+      if (isMobile) {
+        (screen.orientation as any)?.unlock?.();
       }
       if (document.fullscreenElement) {
         try { document.exitFullscreen?.(); } catch {}

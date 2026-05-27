@@ -14,7 +14,7 @@ import { FWSIM_BUILTIN_EFFECTS } from '@/data/fwsimBuiltinPresets';
 import { FWE_MINE_EFFECTS } from '@/data/fweMineCatalog';
 import { getStandardEffects } from '@/data/standardEffectsCatalog';
 import { getFinaleEffects } from './registry';
-import { rgbToNearestVdl } from '@/lib/vdlQuantizer';
+import { hexToRenderHex } from '@/lib/vdlColorPipeline';
 
 let _byId: Map<string, Effect> | null = null;
 let _ledCache: Map<string, Effect> | null = null;
@@ -47,24 +47,24 @@ export function findEffectById(id: string | undefined | null): Effect | undefine
   return index().get(id);
 }
 
+/** Alias for findEffectById — preferred name in test contracts. */
+export const resolveEffectRaw = findEffectById;
+
 export function getAllEffects(): Effect[] {
   return Array.from(index().values());
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  if (!hex) return null;
-  const h = hex.trim().replace(/^#/, '');
-  if (h.length !== 6) return null;
-  const n = parseInt(h, 16);
-  if (Number.isNaN(n)) return null;
-  return { r: (n >> 16) & 0xff, g: (n >> 8) & 0xff, b: n & 0xff };
-}
-
-export function ledAccurateColor(hex: string): string {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return hex;
-  const m = rgbToNearestVdl(rgb.r, rgb.g, rgb.b);
-  return m?.hex ?? hex;
+/**
+ * Map any hex color (or fallback) through the VDL render pipeline so the
+ * editor color matches what a real LED/drone will actually display.
+ *
+ * @param hex     - Primary hex string (e.g. '#ff0000')
+ * @param fallback - Used when `hex` is undefined/null
+ */
+export function ledAccurateColor(hex?: string, fallback?: string): string {
+  const h = hex ?? fallback;
+  if (!h) return '#000000';
+  return hexToRenderHex(h);
 }
 
 export function resolveEffectLedAccurate(id: string | undefined | null): Effect | undefined {
@@ -86,3 +86,6 @@ export function __resetResolveEffectCache(): void {
   _byId = null;
   _ledCache = null;
 }
+
+/** Test-only alias (single-underscore convention). */
+export const _resetResolveEffectCache = __resetResolveEffectCache;
