@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { VideoChoreoResult } from '@/lib/videoChoreoEngine';
 import { createDroneFormationSlice } from '@/store/slices/droneFormationSlice';
+import { timelineClock } from '@/core/timeline/TimelineClock';
 
 // ── Effect types & EFFECT_LIBRARY re-exported from src/data for backward compat ──
 export type { Effect, PartType } from '@/data/effectLibrary';
@@ -26,6 +27,12 @@ export interface ProjectState {
   isPlaying: boolean;
   currentTime: number;
   duration: number;
+  /** Mirrors TimelineClockState.source — 'local' | 'external' */
+  timelineSource: 'local' | 'external';
+  /** Mirrors TimelineClockState.lastExternalSync (epoch ms or null) */
+  timelineLastExternalSync: number | null;
+  /** Mirrors TimelineClockState.driftSec */
+  timelineDriftSec: number;
   timelineItems: TimelineItem[];
   selectedEffectId: string | null;
   selectedTimelineItemId: string | null;
@@ -161,6 +168,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   })),
   currentTime: 0,
   duration: 120,
+  timelineSource: 'local' as const,
+  timelineLastExternalSync: null,
+  timelineDriftSec: 0,
   timelineItems: [],
   selectedEffectId: null,
   selectedTimelineItemId: null,
@@ -443,3 +453,45 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
 // ── effectWorldOrientation re-exported from src/lib for backward compat ──
 export { effectWorldOrientation } from '@/lib/effectOrientation';
+
+// ── Bidirectional TimelineClock ↔ ProjectStore sync ──────────────────────────
+// Keeps timelineClock and the project store in lock-step automatically.
+// Both are singletons; the bridge is wired once on module load.
+//
+// Re-entrancy guard prevents infinite loops:
+//   clock → store → subscriber checks _fromClock → skip clock update.
+//   store → clock → clock notifies → _fromClock is still true → skip store update.
+
+let _fromClock = false;
+
+// ── Clock → Store ──────────────────────────────────────────────────────────
+timelineClock.onChange((cs) => {
+  if (_fromClock) return;
+  _fromClock = true;
+  try {
+    useProjectStore.setState({
+      currentTime: cs.time,
+      isPlaying: cs.playing,
+      duration: cs.duration,
+      playbackSpeed: cs.speed,
+      timelineSource: cs.source,
+      timelineLastExternalSync: cs.lastExternalSync,
+      timelineDriftSec: cs.driftSec,
+    });
+  } finally {
+    _fromClock = false;
+  }
+});
+
+// ── Store → Clock ──────────────────────────────────────────────────────────
+useProjectStore.subscribe((state) => {
+  if (_fromClock) return;
+  const cs = timelineClock.getState();
+  if (state.currentTime !== cs.time)       timelineClock.seek(state.currentTime);
+  if (state.isPlaying !== cs.playing) {
+    if (state.isPlaying) timelineClock.play();
+    else                 timelineClock.pause();
+  }
+  if (state.duration !== cs.duration)       timelineClock.setDuration(state.duration);
+  if (state.playbackSpeed !== cs.speed)     timelineClock.setSpeed(state.playbackSpeed);
+});
