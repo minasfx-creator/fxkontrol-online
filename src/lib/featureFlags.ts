@@ -72,3 +72,39 @@ export function isEnabled(flag: FeatureFlag): boolean {
 export function getFlags(): Readonly<typeof FLAGS> {
   return FLAGS;
 }
+
+// ── Hardware simulator gate ──────────────────────────────────────────────────
+// Enables synthetic data generation in hardware adapters (bench/dev only).
+// NEVER enabled in production builds.
+
+/** Allow hardware adapters to generate synthetic/simulated data. Off by default. */
+export function isHardwareSimulatorEnabled(): boolean {
+  try {
+    return localStorage.getItem('fxk:feature:hw_simulator') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+// ── Hardware field-ops feature gates ────────────────────────────────────────
+// These are localStorage overrides so technicians can force-show tabs on
+// bench/preflight without a live device handshake. Defaults to false (hidden).
+
+/** Show the FireOne XL4-3 tab in Field Ops even without a live handshake. */
+export function isFireOneXL43RealOpsEnabled(): boolean {
+  try {
+    return localStorage.getItem('fxk:feature:fireone_xl43_realops') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Show the FXK32Q tab in Field Ops even without a live device presence. */
+export function isFxk32qFieldOpsEnabled(): boolean {
+  try {
+    const v = localStorage.getItem('fxk.flag.fxk32q_fieldops');
+    return v === '1' || v === 'true';
+  } catch {
+    return false;
+  }
+}
