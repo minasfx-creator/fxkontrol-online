@@ -69,16 +69,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
-    <!-- Preload critical font families with display=swap -->
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+    <!-- Single consolidated Google Fonts request — critical weights only, swap for instant fallback paint -->
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" as="style" fetchpriority="high" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" /></noscript>
 
-    <!-- Non-critical font weights loaded async (reduced to actually used weights) -->
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Outfit:wght@300;500;800;900&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Outfit:wght@300;500;800;900&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" /></noscript>
+    <!-- Extra weights loaded async (no preload — they don't block LCP) -->
+    <link rel="stylesheet" media="print" onload="this.media='all';this.onload=null" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;800&family=Space+Grotesk:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;800&family=Space+Grotesk:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" /></noscript>
 
-    <!-- Preload critical logo asset -->
-    <link rel="preload" href="/favicon.png" as="image" type="image/png" />
+    <!-- Favicon (no preload — already inline-referenced above; preloading a 'png' as image would prevent dedup) -->
+
 
     <!-- Critical inline CSS for instant first paint -->
     <style>

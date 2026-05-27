@@ -50,6 +50,58 @@ const SAMPLE_CLOUD_TEMPLATES: CloudTemplate[] = [
     formationCount: 6, formations: [], tags: ['flag', 'patriotic', 'wave'], author: 'SkyPatriot',
     downloads: 1560, rating: 4.5, isCloud: true,
   },
+  // ── FXK NATIVE EXPORTS ────────────────────────────────────────
+  {
+    id: 'fxk-libertadores', name: 'Libertadores Final — Golden Show',
+    description: 'Show FXK 90s validado: 64 posições (4×16 canais), 136 cues FireOne. Gerbs + 75mm chrysanthemum azul/ouro + peonies. Export nativo FX Kontrol.',
+    category: 'sports', createdAt: new Date().toISOString(), duration: 90, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['libertadores', 'stadium', 'fxk-export', '75mm', 'conmebol'],
+    author: 'FX Kontrol Reference', downloads: 387, rating: 4.9, isCloud: true,
+  },
+  {
+    id: 'fxk-maracana-hino', name: 'Maracanã — Hino Nacional',
+    description: 'Show FXK 60s: 32 posições, 40 cues. Gerbs sincronizados com estrofes + peonies verde/ouro no refrão + mines no fechamento. Export nativo.',
+    category: 'patriotic', createdAt: new Date().toISOString(), duration: 60, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['maracana', 'hino', 'brasil', 'fxk-export', 'patriotic'],
+    author: 'FX Kontrol Reference', downloads: 512, rating: 4.8, isCloud: true,
+  },
+  // ── VENUE-BASED PYROTECHNIC SHOWS ─────────────────────────────
+  {
+    id: 'venue-azteca', name: 'Estadio Azteca — Championship',
+    description: '10 posições no anel superior (50m) + campo, show de 8 min a 2.240m de altitude (Cidade do México). Copa & Libertadores.',
+    category: 'sports', createdAt: new Date().toISOString(), duration: 480, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['azteca', 'mexico', 'stadium', 'sports', 'championship', 'altitude'],
+    author: 'FX Kontrol Library', downloads: 412, rating: 4.7, isCloud: true,
+  },
+  {
+    id: 'venue-tajmahal', name: 'Taj Mahal — Diwali',
+    description: '16 posições UNESCO Diwali: 8 jardim Charbagh + 4 flancos + 4 minaretes. Cascatas refletem no canal central. Paleta dourada 10 min.',
+    category: 'holiday', createdAt: new Date().toISOString(), duration: 600, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['taj-mahal', 'india', 'diwali', 'heritage', 'mughal'],
+    author: 'FX Kontrol Library', downloads: 638, rating: 4.8, isCloud: true,
+  },
+  {
+    id: 'venue-busan', name: 'Busan Gwangan Bridge — Korean NYE',
+    description: '20 posições na Diamond Bridge (7.4km) + 8 balsas na Gwangalli Beach. K-pop precision timing para 1M+. Festival de fogos top da Ásia.',
+    category: 'countdown', createdAt: new Date().toISOString(), duration: 600, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['busan', 'korea', 'bridge', 'nye', 'gwangan', 'kpop'],
+    author: 'FX Kontrol Library', downloads: 891, rating: 4.9, isCloud: true,
+  },
+  {
+    id: 'venue-sydney2018', name: 'Sydney 2018 Countdown (Authentic VSC)',
+    description: '29 posições reais do VSDCreator na Sydney Harbour Bridge: StrobePot vermelho, display "2018" em t=70.774s. Dados autênticos validados.',
+    category: 'countdown', createdAt: new Date().toISOString(), duration: 130, droneCount: 0,
+    formationCount: 0, formations: [], tags: ['sydney', 'bridge', 'countdown', 'authentic', 'vsdcreator', '2018'],
+    author: 'InfinityVisions A (via FX Kontrol)', downloads: 1074, rating: 4.9, isCloud: true,
+  },
+  // ── DRONE SHOW ────────────────────────────────────────────────
+  {
+    id: 'drone-maestro-300', name: 'Maestro Silhueta 300 — Máximo Impacto',
+    description: '300 drones, 250s, 6 cenas épicas: decolagem Blood Red → regência épica → conflito → caos → clímax → finale agressivo. Altura 82m.',
+    category: 'abstract', createdAt: new Date().toISOString(), duration: 250, droneCount: 300,
+    formationCount: 6, formations: [], tags: ['drone', 'silhouette', 'maestro', '300-drones', 'epic', 'blood-red'],
+    author: 'Minas FX Studio', downloads: 743, rating: 4.9, isCloud: true,
+  },
 ];
 
 export default function TemplateMarketplace({ onClose }: TemplateMarketplaceProps) {

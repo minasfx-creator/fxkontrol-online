@@ -66,6 +66,7 @@ import {
   RocketEffect,
 } from '../effects';
 import QuadcopterModel from '../QuadcopterModel';
+import EffectVectorOverlay from '../effects/debug/EffectVectorOverlay';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1692,11 +1693,8 @@ export function TimelineEffects() {
   const currentTime = useProjectStore(s => s.currentTime);
   const positions = useProjectStore(s => s.positions);
   const sceneSettings = useSceneStore(st => st.settings);
-  const persistence = useMemo(
-    () => (projectId && user?.id ? { projectId, userId: user.id } : undefined),
-    [projectId, user?.id],
-  );
-  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled, persistence);
+  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled);
+
 
   // ── SFX Engine ─────────────────────────────────────────────────────────
   // Manages acoustic firework SFX timing (boom, crackle, hiss) per burst.
@@ -1883,6 +1881,8 @@ export function TimelineEffects() {
 
   return (
     <>
+      <EffectVectorOverlay />
+
       {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
