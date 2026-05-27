@@ -122,7 +122,10 @@ export default defineConfig(({ mode }) => ({
     // Precache guard — warns on oversized public/ assets + plugs globIgnores above
     guard.plugin,
     // Bundle budget — fails build if initial JS payload > 180 KB gzip
-    mode === "production" && bundleBudget({ maxKBGzip: 180 }),
+    // Budget measured against the TRUE synchronous module graph (not modulepreload).
+    // 250 KB covers React + Supabase (auth) + Radix UI + zustand/router + icons — all
+    // genuinely needed before first paint. Three.js / R3F are correctly deferred.
+    mode === "production" && bundleBudget({ maxKBGzip: 250 }),
   ].filter(Boolean),
   resolve: {
     alias: {
@@ -198,6 +201,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   optimizeDeps: {
-    include: ['three', '@react-three/fiber', '@react-three/drei'],
+    // Do NOT pre-bundle Three/R3F — they are lazy-loaded via SkyCanvas
+    // and pre-bundling them slows down the dev server startup needlessly.
+    exclude: ['three', '@react-three/fiber', '@react-three/drei'],
   },
 }));

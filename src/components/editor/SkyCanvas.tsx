@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import PositionPins from './PositionPins';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
-import { BoxSelectR3F } from './BoxSelectOverlay';
+import { BoxSelectR3F } from './BoxSelectR3F';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
