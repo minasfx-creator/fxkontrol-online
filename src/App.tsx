@@ -29,6 +29,24 @@ const TrainingCenter = lazy(() => import("./pages/TrainingCenter"));
 const VideoEditor = lazy(() => import("./pages/VideoEditor"));
 const DevIndex = lazy(() => import("./pages/dev/DevIndex"));
 const Create = lazy(() => import("./pages/Create"));
+const CreateBlank = lazy(() => import("./pages/create/CreateBlank"));
+const CreateTemplate = lazy(() => import("./pages/create/CreateTemplate"));
+const CreateGenerate = lazy(() => import("./pages/create/CreateGenerate"));
+
+// ── Dev sub-pages (protected) ─────────────────────────────────────────────────
+const DevAddressing = lazy(() => import("./pages/dev/Addressing"));
+const DevBlackBox = lazy(() => import("./pages/dev/BlackBoxInspector"));
+const DevCueConflicts = lazy(() => import("./pages/dev/CueConflicts"));
+const DevDesignSystem = lazy(() => import("./pages/dev/DesignSystemShowcase"));
+const DevEditorShell = lazy(() => import("./pages/dev/EditorShellPreview"));
+const DevEffects = lazy(() => import("./pages/dev/EffectsLibraries"));
+const DevFXK16Hub = lazy(() => import("./pages/dev/FXK16Hub"));
+const DevFXK32QHub = lazy(() => import("./pages/dev/FXK32QHub"));
+const DevGoldenShows = lazy(() => import("./pages/dev/GoldenShows"));
+const DevModules = lazy(() => import("./pages/dev/ModuleRoster"));
+const DevPerfBench = lazy(() => import("./pages/dev/PerfBench"));
+const DevReadinessAudit = lazy(() => import("./pages/dev/ReadinessAudit"));
+const DevSkyCanvasLab = lazy(() => import("./pages/dev/SkyCanvasLab"));
 
 // ── Public pages (no auth required) ──────────────────────────────────────────
 const Landing = lazy(() => import("./pages/Landing"));
@@ -122,9 +140,17 @@ function App() {
                 <Route path="/pairing/wizard" element={<PairingWizard />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
 
-                {/* ── Legacy redirects ────────────────────────────────────────── */}
+                {/* ── Legacy / alias redirects ─────────────────────────────────── */}
                 <Route path="/studio" element={<Navigate to="/skycanvas" replace />} />
                 <Route path="/editor" element={<Navigate to="/skycanvas" replace />} />
+                <Route path="/field-test" element={<Navigate to="/field-ops" replace />} />
+                <Route path="/pairing" element={<Navigate to="/pairing/usb" replace />} />
+                <Route path="/pairing/m1" element={<Navigate to="/pairing/ble" replace />} />
+                <Route path="/training" element={<Navigate to="/training/center" replace />} />
+                <Route path="/ai-choreography" element={<Navigate to="/ai-builder" replace />} />
+                <Route path="/swarmgpt" element={<Navigate to="/ai-builder" replace />} />
+                <Route path="/editor-ds" element={<Navigate to="/dev/design-system" replace />} />
+                <Route path="/admin" element={<Navigate to="/settings" replace />} />
 
                 {/* ── Protected app shell ─────────────────────────────────────── */}
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
@@ -142,7 +168,24 @@ function App() {
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
                   <Route path="/video-editor" element={<VideoEditor />} />
                   <Route path="/create" element={<Create />} />
+                  <Route path="/create/blank" element={<CreateBlank />} />
+                  <Route path="/create/template" element={<CreateTemplate />} />
+                  <Route path="/create/generate" element={<CreateGenerate />} />
                   <Route path="/dev" element={<DevIndex />} />
+                  <Route path="/dev/addressing" element={<DevAddressing />} />
+                  <Route path="/dev/blackbox" element={<DevBlackBox />} />
+                  <Route path="/dev/cue-conflicts" element={<DevCueConflicts />} />
+                  <Route path="/dev/design-system" element={<DevDesignSystem />} />
+                  <Route path="/dev/editor-shell" element={<DevEditorShell />} />
+                  <Route path="/dev/effects" element={<DevEffects />} />
+                  <Route path="/dev/fxk16" element={<DevFXK16Hub />} />
+                  <Route path="/dev/fxk32q" element={<DevFXK32QHub />} />
+                  <Route path="/dev/golden-shows" element={<DevGoldenShows />} />
+                  <Route path="/dev/modules" element={<DevModules />} />
+                  <Route path="/dev/perf" element={<DevPerfBench />} />
+                  <Route path="/dev/readiness-audit" element={<DevReadinessAudit />} />
+                  <Route path="/dev/real-discovery" element={<RealDiscoveryProbe />} />
+                  <Route path="/dev/skycanvas-lab" element={<DevSkyCanvasLab />} />
                 </Route>
 
                 {/* ── 404 catch-all ────────────────────────────────────────────── */}

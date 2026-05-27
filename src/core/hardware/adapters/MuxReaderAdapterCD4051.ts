@@ -6,13 +6,13 @@
  */
 
 import type { HardwareAdapter, HardwareCapabilities, HardwareStatusSnapshot, DeviceConnectionState, MultiplexerState, MuxChannelReading } from '../types';
-import { createSimulatedProvenance, type ProvenanceInfo } from '../provenance';
+import { createNotIntegratedProvenance, markHandshakeOk, markHandshakeLost, type ProvenanceInfo, type TransportType } from '../provenance';
 
 export class MuxReaderAdapterCD4051 implements HardwareAdapter<MultiplexerState[]> {
   readonly deviceId = 'mux-cd4051-dual';
   readonly deviceType = 'multiplexer' as const;
   readonly label = 'CD4051 × 2 — 16ch Analog MUX';
-  private _provenance: ProvenanceInfo = createSimulatedProvenance('analog_mux');
+  private _provenance: ProvenanceInfo = createNotIntegratedProvenance('analog_mux');
 
   private _connected: DeviceConnectionState = 'disconnected';
   private _muxStates: MultiplexerState[] = [
@@ -106,6 +106,16 @@ export class MuxReaderAdapterCD4051 implements HardwareAdapter<MultiplexerState[
       { mux_id: 'mux-a', selected_channel: 0, sample_count: 0, fault_state: false, channels: this._initChannels(0) },
       { mux_id: 'mux-b', selected_channel: 0, sample_count: 0, fault_state: false, channels: this._initChannels(8) },
     ];
+  }
+
+  markHandshakeOk(transport: TransportType = 'analog_mux'): void {
+    this._connected = 'connected';
+    markHandshakeOk(this._provenance, transport);
+  }
+
+  markHandshakeLost(): void {
+    this._connected = 'disconnected';
+    markHandshakeLost(this._provenance);
   }
 
   simulateConnect(): void { this._connected = 'connected'; }
