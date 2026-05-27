@@ -16,13 +16,16 @@ if (typeof requestIdleCallback === "function") {
 createRoot(document.getElementById("root")!).render(<App />);
 
 // ── Dynamic chunk-load recovery ──
-// "Importing a module script failed" / "Failed to fetch dynamically imported module"
-// happens when the HTML references a chunk hash that no longer exists on the CDN
-// (typical right after a redeploy). Reload once to pick up fresh hashes.
-const isChunkLoadError = (msg: string) =>
-  /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(
-    msg || "",
-  );
+// Triggers a hard reload (with cache-bust + SW/cache flush) when the browser
+// can't load a JS chunk referenced by the current HTML. Common after a redeploy
+// because Vite's hashed filenames no longer exist on the CDN.
+const CHUNK_ERROR_RE =
+  /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Loading chunk [\d]+ failed|Loading CSS chunk [\d]+ failed/i;
+const isChunkLoadMessage = (msg: string) => CHUNK_ERROR_RE.test(msg || "");
+const isChunkAsset = (url: string) =>
+  /\/assets\/.*\.(?:m?js|css)(?:\?|$)/i.test(url || "") ||
+  /\.vite\/deps\//i.test(url || "");
+
 const hardReloadCacheBust = () => {
   const url = new URL(window.location.href);
   url.searchParams.set("__fxk_cb", Date.now().toString(36));
@@ -46,14 +49,36 @@ const recoverFromStaleChunk = async () => {
     hardReloadCacheBust();
   }
 };
+
+// 1) Window error events — message-based detection.
 window.addEventListener("error", (e) => {
-  if (isChunkLoadError(e.message)) recoverFromStaleChunk();
+  if (isChunkLoadMessage(e.message)) recoverFromStaleChunk();
 });
+// 2) Unhandled promise rejections (most dynamic import() failures land here).
 window.addEventListener("unhandledrejection", (e) => {
-  const msg = (e.reason && (e.reason.message || String(e.reason))) || "";
-  if (isChunkLoadError(msg)) recoverFromStaleChunk();
+  const reason: any = e.reason;
+  const msg = (reason && (reason.message || String(reason))) || "";
+  if (isChunkLoadMessage(msg) || reason?.name === "ChunkLoadError") {
+    recoverFromStaleChunk();
+  }
 });
-// Clear the guard after a successful render-stable window so future deploys can recover again.
+// 3) Capture-phase listener catches <script>/<link> load failures that don't
+//    bubble to the window error handler (Safari, some Chromium versions).
+window.addEventListener(
+  "error",
+  (e) => {
+    const target = e.target as (HTMLScriptElement | HTMLLinkElement | null);
+    if (!target || target === (window as any)) return;
+    const src =
+      (target as HTMLScriptElement).src ||
+      (target as HTMLLinkElement).href ||
+      "";
+    if (src && isChunkAsset(src)) recoverFromStaleChunk();
+  },
+  true,
+);
+
+// Clear the guard after a stable window so future deploys can recover again.
 setTimeout(() => sessionStorage.removeItem("__fxk_chunk_reload"), 30_000);
 
 
