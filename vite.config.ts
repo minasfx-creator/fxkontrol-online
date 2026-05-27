@@ -200,9 +200,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  optimizeDeps: {
-    // Do NOT pre-bundle Three/R3F — they are lazy-loaded via SkyCanvas
-    // and pre-bundling them slows down the dev server startup needlessly.
-    exclude: ['three', '@react-three/fiber', '@react-three/drei'],
-  },
+  // Let Vite auto-discover and pre-bundle deps on first use (default behavior).
+  // Do NOT force-include three/r3f here — they live behind a lazy import and
+  // Vite will pre-bundle them on demand the first time SkyCanvas mounts.
 }));

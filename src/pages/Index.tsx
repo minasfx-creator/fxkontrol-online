@@ -20,13 +20,12 @@ import BoxSelectOverlay from '@/components/editor/BoxSelectOverlay';
 import SelectionModeBar from '@/components/editor/SelectionModeBar';
 import RadialMenu from '@/components/editor/RadialMenu';
 import EngineProvider from '@/orchestration/EngineProvider';
-import LiveCard from '@/components/editor/LiveCard';
 
 // ── Lazy helper — one-liner for 80+ panels ──
 const lz = (loader: () => Promise<{ default: React.ComponentType<any> }>) => lazy(loader);
 
-// ── Verification ──
-
+// ── Deferred HUD: loads 676 KB effects JSON only after first position selection ──
+const LiveCard = lz(() => import('@/components/editor/LiveCard'));
 
 // ── Phase screens ──
 const CinematicIntro = lz(() => import('@/components/editor/CinematicIntro'));
@@ -664,7 +663,7 @@ function Index() {
       {/* ─── Layer 9: Overlays & Modals ──────────────── */}
       {showShortcuts && <ShortcutsOverlay onClose={() => setShowShortcuts(false)} />}
       <RadialMenu />
-      <LiveCard />
+      <Suspense fallback={null}><LiveCard /></Suspense>
       <SmartScriptAssistant open={smartScriptOpen} onClose={() => setSmartScriptOpen(false)} />
 
     </div>
