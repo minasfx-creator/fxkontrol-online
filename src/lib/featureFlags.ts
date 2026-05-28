@@ -108,3 +108,34 @@ export function isFxk32qFieldOpsEnabled(): boolean {
     return false;
   }
 }
+
+/** Enable SkyCanvas v2 (new R3F/WebGPU renderer). Off by default; opt-in via localStorage. */
+export function isSkycanvasV2Enabled(): boolean {
+  try {
+    return localStorage.getItem('fxk:feature:skycanvas_v2') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Enable SkyCanvas v2 stage pipeline (progressive stages within v2). Off by default. */
+export function isSkycanvasV2StageEnabled(): boolean {
+  try {
+    return localStorage.getItem('fxk:feature:skycanvas_v2_stage') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Real-only mode: block all simulated/mock hardware data.
+ * When enabled, only devices with a verified physical handshake are accepted.
+ * Intended for live field operations — never on by default.
+ */
+export function isRealOnlyMode(): boolean {
+  try {
+    return localStorage.getItem('fxk:feature:real_only_mode') === 'true';
+  } catch {
+    return false;
+  }
+}

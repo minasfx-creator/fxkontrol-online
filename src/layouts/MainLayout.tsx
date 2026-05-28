@@ -1,12 +1,36 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { PanelLeftClose, PanelLeft, Menu } from 'lucide-react';
 import minasfxLogo from '@/assets/minasfx-logo-white.png';
 import { useDisplayStore } from '@/store/useDisplayStore';
 import { ambientSound } from '@/lib/ambientSound';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
-import DockBar from '@/components/DockBar';
+
+// DockBar and the toggle icons are lazy to keep lucide-react out of the sync bundle.
+const DockBar = lazy(() => import('@/components/DockBar'));
+
+// Inline SVGs for toggle buttons — avoid lucide-react in the critical JS path.
+const PanelLeftClose = ({ className }: { className?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    className={className} aria-hidden="true">
+    <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" />
+  </svg>
+);
+const PanelLeft = ({ className }: { className?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    className={className} aria-hidden="true">
+    <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" />
+  </svg>
+);
+const Menu = ({ className }: { className?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    className={className} aria-hidden="true">
+    <line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" />
+  </svg>
+);
 
 // RenderCounterOverlay (dev) removido — Joi é produto final, sem instrumentação dev.
 const RenderCounterOverlay = () => null;
@@ -184,7 +208,7 @@ export default function MainLayout() {
       {/* PANIC floating button removed — Editor é zona de criação;
           E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
 
-      {(showDock || showMobileDock) && <DockBar />}
+      {(showDock || showMobileDock) && <Suspense fallback={null}><DockBar /></Suspense>}
 
       {/* Dev-only render counter overlay */}
       <Suspense fallback={null}>

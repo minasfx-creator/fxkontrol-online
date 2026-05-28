@@ -42,6 +42,18 @@ export interface USBLog {
   data?: Uint8Array;
 }
 
+/** Error thrown by USB/Serial connection operations. */
+export class USBConnectionError extends Error {
+  constructor(
+    message: string,
+    public readonly code: 'NOT_SUPPORTED' | 'ACCESS_DENIED' | 'NOT_FOUND' | 'ALREADY_CONNECTED' | 'UNKNOWN' = 'UNKNOWN',
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = 'USBConnectionError';
+  }
+}
+
 // Known device profiles
 export const DEVICE_PROFILES: USBDeviceProfile[] = [
   {
