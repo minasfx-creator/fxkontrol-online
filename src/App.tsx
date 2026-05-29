@@ -4,23 +4,24 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
-import { lazy, Suspense } from "react";
-import MainLayout from "@/layouts/MainLayout";
-import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
-import Auth from "./pages/Auth";
-import NotFound from "./pages/NotFound";
+import { Suspense } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.
 const AppRouter = (window as any).electronBridge ? HashRouter : BrowserRouter;
 
-// Lazy-loaded pages
-const Index = lazy(() => import("./pages/Index"));
-const PCBViewer = lazy(() => import("./pages/PCBViewer"));
-const CommandCenter = lazy(() => import("./pages/CommandCenter"));
-const ShowTestSimulator = lazy(() => import("./pages/ShowTestSimulator"));
-const Settings = lazy(() => import("./pages/Settings"));
-const FestivalStageDemo = lazy(() => import("./pages/FestivalStageDemo"));
-const PairingTwoWire = lazy(() => import("./pages/PairingTwoWire"));
+// Lazy-loaded — keep initial JS bundle minimal (only providers + router shell).
+const MainLayout = lazyWithRetry(() => import("@/layouts/MainLayout"));
+const PageTransitionOverlay = lazyWithRetry(() => import("@/components/ui/PageTransitionOverlay"));
+const Auth = lazyWithRetry(() => import("./pages/Auth"));
+const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
+const Index = lazyWithRetry(() => import("./pages/Index"));
+const PCBViewer = lazyWithRetry(() => import("./pages/PCBViewer"));
+const CommandCenter = lazyWithRetry(() => import("./pages/CommandCenter"));
+const ShowTestSimulator = lazyWithRetry(() => import("./pages/ShowTestSimulator"));
+const Settings = lazyWithRetry(() => import("./pages/Settings"));
+const FestivalStageDemo = lazyWithRetry(() => import("./pages/FestivalStageDemo"));
+const PairingTwoWire = lazyWithRetry(() => import("./pages/PairingTwoWire"));
 
 const queryClient = new QueryClient();
 
