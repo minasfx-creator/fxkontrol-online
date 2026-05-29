@@ -126,11 +126,11 @@ export default function Auth() {
               />
             </div>
 
-            <h1 className="text-lg font-bold text-foreground tracking-[0.15em] uppercase">FX KONTROL</h1>
+            <h1 className="text-ds-h4 font-bold text-foreground tracking-[0.15em] uppercase">FX KONTROL</h1>
             <p className="text-[9px] mt-0.5 font-mono tracking-[0.15em] uppercase" style={{ color: 'hsl(32 100% 50% / 0.5)' }}>
               NEXUS AUTHENTICATION
             </p>
-            <p className="text-xs text-muted-foreground mt-3">
+            <p className="text-ds-caption text-muted-foreground mt-3">
               {isLogin ? 'Entre para acessar seus projetos' : 'Crie sua conta'}
             </p>
           </div>
@@ -142,7 +142,7 @@ export default function Auth() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
+              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-ds-label focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
             />
             <Input
               type="password"
@@ -151,9 +151,9 @@ export default function Auth() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
+              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-ds-label focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
             />
-            <Button type="submit" className="w-full h-10 rounded-xl font-semibold text-sm" style={{
+            <Button type="submit" className="w-full h-10 rounded-xl font-semibold text-ds-label" style={{
               background: 'linear-gradient(135deg, hsl(32 100% 50%), hsl(38 100% 55%))',
               color: 'hsl(220 20% 3%)',
             }} disabled={loading}>
@@ -161,7 +161,7 @@ export default function Auth() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-muted-foreground relative z-10">
+          <p className="text-center text-ds-caption text-muted-foreground relative z-10">
             {isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
             <button
               type="button"

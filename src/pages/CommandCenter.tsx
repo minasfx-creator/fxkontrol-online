@@ -31,7 +31,7 @@ const DroneCommandPanel = lazy(() => import('@/components/editor/DroneCommandPan
 const ShowCommanderPanel = lazy(() => import('@/components/editor/ShowCommanderPanel'));
 const FXKNetPanel = lazy(() => import('@/components/editor/live-firing/FXKNetPanel'));
 const DMXMonitorPanel = lazy(() => import('@/components/editor/dmx/DMXMonitorPanel'));
-const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop'));
+const FieldTestPanel = lazy(() => import('@/components/command/FieldTestPanel'));
 const QuickHardwarePanel = lazy(() => import('@/components/editor/QuickHardwarePanel'));
 const VerificationConsole = lazy(() => import('@/components/editor/VerificationBar'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
@@ -220,8 +220,9 @@ export default function CommandCenter() {
     const onChange = () => setIsLandscape(mql.matches);
     onChange();
     mql.addEventListener('change', onChange);
-    if (isMobile && screen.orientation?.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
+    if (isMobile) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (screen as any).orientation?.lock('landscape').catch(() => {});
     }
     // Fullscreen on landscape mobile
     if (isMobile && mql.matches) {
@@ -229,8 +230,8 @@ export default function CommandCenter() {
     }
     return () => {
       mql.removeEventListener('change', onChange);
-      if (isMobile && screen.orientation?.unlock) {
-        screen.orientation.unlock();
+      if (isMobile) {
+        (screen.orientation as any)?.unlock?.();
       }
       if (document.fullscreenElement) {
         try { document.exitFullscreen?.(); } catch {}
@@ -292,7 +293,7 @@ export default function CommandCenter() {
       case 'module': return <FXKNetPanel fs />;
       case 'hardware': return <QuickHardwarePanel fs />;
       case 'dmx_monitor': return <DMXMonitorPanel fs />;
-      case 'field_test': return <FieldTestDesktop />;
+      case 'field_test': return <FieldTestPanel />;
       case 'verification': return <div className="flex flex-col h-full"><VerificationConsole /><div className="flex-1 overflow-auto"><ShowPlanInspector /></div></div>;
       case 'continuity': return <ContinuityMatrix />;
       case 'sys_overview': return <SystemOverviewConsole />;

@@ -30,6 +30,17 @@ class ShowPlanManager {
     blackbox.record('state', `ShowPlanManager: loaded "${plan.metadata.name}" (${plan.pyroCues.length} pyro, ${plan.dmxCues.length} dmx, ${plan.dronePaths.length} drone paths)`);
   }
 
+  /**
+   * Merge additional DMX cues into the current ShowPlan (additive, no dedup).
+   * Existing pyro/drone data is unchanged. Used by lighting script importers.
+   */
+  mergeDmxCues(cues: import('./ShowPlan').DMXCue[]): void {
+    const existing = this._current.dmxCues;
+    this._current = { ...this._current, dmxCues: [...existing, ...cues] };
+    this._current.metadata.updatedAt = Date.now();
+    blackbox.record('state', `ShowPlanManager: merged ${cues.length} DMX cues (total: ${this._current.dmxCues.length})`);
+  }
+
   /** Build ShowPlan from the existing useProjectStore shape. */
   fromProjectStore(store: {
     name: string;

@@ -187,6 +187,9 @@ export class HeatHazeEmitter {
 
   emit(origin: THREE.Vector3, count = 8, spread = 10, duration = 3) {
     for (let i = 0; i < count && this.particles.length < this.maxParticles; i++) {
+      // maxLife computed once and reused for life — fixes the double-random bug where
+      // life ≠ maxLife at spawn, causing lifeRatio to not start at 1.
+      const maxLife = duration + Math.random() * duration * 0.5;
       this.particles.push({
         position: origin.clone().add(new THREE.Vector3(
           (Math.random() - 0.5) * spread,
@@ -195,8 +198,8 @@ export class HeatHazeEmitter {
         )),
         size: 30 + Math.random() * 40,
         intensity: 0.5 + Math.random() * 0.5,
-        life: duration + Math.random() * duration * 0.5,
-        maxLife: duration + Math.random() * duration * 0.5,
+        life: maxLife,
+        maxLife,
       });
     }
   }
@@ -220,12 +223,16 @@ export class HeatHazeEmitter {
       p.position.y += dt * 1.5;
       p.size += dt * 5;
 
+      // Attack ramp: haze builds up in first 15% of life, then fades quadratically.
+      const age = 1 - lifeRatio;
+      const attack = Math.min(1, age / 0.15);           // 0→1 over first 15%
+      const decay  = lifeRatio * lifeRatio;              // 1→0 quadratic fade
       const i3 = i * 3;
       pos[i3] = p.position.x;
       pos[i3 + 1] = p.position.y;
       pos[i3 + 2] = p.position.z;
       sizes[i] = p.size;
-      intensities[i] = p.intensity * lifeRatio * lifeRatio;
+      intensities[i] = p.intensity * attack * decay;
     }
 
     for (let i = this.particles.length; i < this.maxParticles; i++) {

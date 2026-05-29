@@ -29,6 +29,7 @@ export type EffectManufacturer =
   | 'Magic'
   | 'Winda'
   | 'Amazon Fireworks'
+  | 'Finale 3D'
   | 'Other';
 
 export interface MergedEffectEntry {
@@ -66,8 +67,20 @@ export function getFinaleEffects(): Effect[] {
   return _effectsCache;
 }
 
+// Separate memoised cache for the namespaced-id variant (slug:partNumber).
+let _importedEffectsCache: Effect[] | null = null;
+
+/**
+ * Returns 527 Effect objects with namespaced ids in the form `${slug}:${partNumber}`.
+ * Memoised — returns the same array reference on subsequent calls.
+ */
 export function buildImportedEffects(): Effect[] {
-  return getFinaleEffects();
+  if (_importedEffectsCache) return _importedEffectsCache;
+  _importedEffectsCache = BUNDLE.parts.map((p) => ({
+    ...finalePartToEffect(p),
+    id: `${p.libraryId}:${p.partNumber}`,
+  }));
+  return _importedEffectsCache;
 }
 
 export function findFinalePartByEffectId(id: string): FinalePart | undefined {
@@ -80,7 +93,7 @@ export function findFinalePartByEffectId(id: string): FinalePart | undefined {
 
 // ── Manufacturer detection ───────────────────────────────────────────
 const MANUFACTURER_PRIORITY: EffectManufacturer[] = [
-  'Curated', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon Fireworks', 'Other',
+  'Curated', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon Fireworks', 'Finale 3D', 'Other',
 ];
 
 function manufacturerOf(e: Effect, source: 'curated' | 'fwsim' | 'finale' | 'standard-effects'): EffectManufacturer {
@@ -93,6 +106,7 @@ function manufacturerOf(e: Effect, source: 'curated' | 'fwsim' | 'finale' | 'sta
   if (e.id.startsWith('fl-magic-')) return 'Magic';
   if (e.id.startsWith('fl-winda-')) return 'Winda';
   if (e.id.startsWith('fl-amazon-')) return 'Amazon Fireworks';
+  if (e.id.startsWith('fl-finale-')) return 'Finale 3D';
   return 'Other';
 }
 
@@ -123,7 +137,7 @@ export function getMergedEffectsCatalog(): MergedEffectsCatalog {
   const byFp = new Map<string, MergedEffectEntry>();
   const byManufacturer: Record<EffectManufacturer, number> = {
     Curated: 0, FWsim: 0, Showven: 0, Lidu: 0, Magic: 0, Winda: 0,
-    'Amazon Fireworks': 0, Other: 0,
+    'Amazon Fireworks': 0, 'Finale 3D': 0, Other: 0,
   };
 
   for (const { src, list } of sources) {
@@ -160,3 +174,134 @@ export const FINALE_LIBRARIES_META = {
   total: BUNDLE.parts.length,
   summary: BUNDLE.summary,
 } as const;
+
+// ── Public registry API ────────────────────────────────────────────────
+
+/** Human-readable manufacturer names keyed by library slug. */
+const MANUFACTURER_BY_SLUG: Record<FinaleLibraryId, string> = {
+  showven: 'Showven',
+  lidu:    'Lidu',
+  magic:   'Magic Fireworks',
+  winda:   'Winda',
+  amazon:  'Amazon Fireworks',
+  finale:  'Finale 3D',
+};
+
+/** Per-manufacturer summary entry. */
+export interface FinaleLibrarySummaryEntry {
+  slug: FinaleLibraryId;
+  manufacturer: string;
+  count: number;
+}
+
+/** Top-level registry summary for UI/diagnostics. */
+export interface RegistrySummary {
+  totalLibraries: number;
+  totalParts: number;
+  byManufacturer: FinaleLibrarySummaryEntry[];
+}
+
+export function getRegistrySummary(): RegistrySummary {
+  const slugs = Object.keys(BUNDLE.summary) as FinaleLibraryId[];
+  return {
+    totalLibraries: slugs.length,
+    totalParts: BUNDLE.parts.length,
+    byManufacturer: slugs.map((slug) => ({
+      slug,
+      manufacturer: MANUFACTURER_BY_SLUG[slug] ?? slug,
+      count: BUNDLE.summary[slug],
+    })),
+  };
+}
+
+/** View of a single manufacturer library with its full parts list. */
+export interface FinaleLibraryView {
+  slug: FinaleLibraryId;
+  manufacturer: string;
+  parts: FinalePart[];
+}
+
+// Lazy index: slug → parts[]
+let _partsBySlug: Map<FinaleLibraryId, FinalePart[]> | null = null;
+function _getPartsBySlug(): Map<FinaleLibraryId, FinalePart[]> {
+  if (_partsBySlug) return _partsBySlug;
+  _partsBySlug = new Map();
+  for (const p of BUNDLE.parts) {
+    const arr = _partsBySlug.get(p.libraryId) ?? [];
+    arr.push(p);
+    _partsBySlug.set(p.libraryId, arr);
+  }
+  return _partsBySlug;
+}
+
+export function listFinaleLibraries(): FinaleLibraryView[] {
+  const slugs = Object.keys(BUNDLE.summary) as FinaleLibraryId[];
+  const map = _getPartsBySlug();
+  return slugs.map((slug) => ({
+    slug,
+    manufacturer: MANUFACTURER_BY_SLUG[slug] ?? slug,
+    parts: map.get(slug) ?? [],
+  }));
+}
+
+export function getFinaleLibrary(slug: string): FinaleLibraryView | undefined {
+  const map = _getPartsBySlug();
+  const parts = map.get(slug as FinaleLibraryId);
+  if (!parts) return undefined;
+  return {
+    slug: slug as FinaleLibraryId,
+    manufacturer: MANUFACTURER_BY_SLUG[slug as FinaleLibraryId] ?? slug,
+    parts,
+  };
+}
+
+// Lazy index: "slug:partNumber" → FinalePart
+let _bySlugAndPart: Map<string, FinalePart> | null = null;
+function _getBySlugAndPart(): Map<string, FinalePart> {
+  if (_bySlugAndPart) return _bySlugAndPart;
+  _bySlugAndPart = new Map();
+  for (const p of BUNDLE.parts) {
+    _bySlugAndPart.set(`${p.libraryId}:${p.partNumber}`, p);
+  }
+  return _bySlugAndPart;
+}
+
+/** Look up a part by its namespaced id (e.g. `"showven:SHV0901"`). */
+export function getFinalePart(id: string): FinalePart | undefined {
+  return _getBySlugAndPart().get(id);
+}
+
+export interface SearchResult {
+  part: FinalePart;
+  lib: FinaleLibraryView;
+}
+
+/**
+ * Filter parts by manufacturer name and/or free-text query.
+ * Each result carries a `lib` reference to the owning library view.
+ */
+export function searchFinaleParts(opts: {
+  manufacturers?: string[];
+  query?: string;
+}): SearchResult[] {
+  const libs = listFinaleLibraries();
+  const results: SearchResult[] = [];
+  for (const lib of libs) {
+    if (opts.manufacturers && !opts.manufacturers.includes(lib.manufacturer)) continue;
+    for (const part of lib.parts) {
+      if (opts.query) {
+        const q = opts.query.toLowerCase();
+        const haystack = [
+          part.description ?? '',
+          part.color ?? '',
+          part.partNumber,
+          part.vdl ?? '',
+          part.category ?? '',
+        ].join(' ').toLowerCase();
+        if (!haystack.includes(q)) continue;
+      }
+      results.push({ part, lib });
+    }
+  }
+  return results;
+}

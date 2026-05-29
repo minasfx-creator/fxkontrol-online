@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import PositionPins from './PositionPins';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
-import { BoxSelectR3F } from './BoxSelectOverlay';
+import { BoxSelectR3F } from './BoxSelectR3F';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
@@ -106,6 +106,7 @@ import ViewportGeoTools, { type GeoToolMode, type GeoMarker, type GeoRulerPoint,
 import GoogleTilesLayer from '@/core/geo/GoogleTilesEngine';
 import VenueGeoOverlay from '@/components/editor/VenueGeoOverlay';
 import GeoCameraController from '@/core/geo/GeoCameraController';
+import { raycastTerrainLocal } from '@/core/geo/terrainQuery';
 import { isFlyingTo, cancelFlyTo } from '@/core/camera/geoCamera';
 import ClientPresentationMode from './ClientPresentationMode';
 import { GeoToolsScene, GeoToolClickHandler } from './GeoToolsR3F';
@@ -749,16 +750,9 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
   const speed = useRef(5);
   const locked = useRef(false);
   const lastTerrainY = useRef<number | null>(null);
-  const raycastFn = useRef<typeof import('@/core/geo/terrainQuery').raycastTerrainLocal | null>(null);
   const SENSITIVITY = 0.002;
   const EYE_HEIGHT = 1.7;
   const PITCH_LIMIT = Math.PI * 0.44; // ±80°
-
-  useEffect(() => {
-    import('@/core/geo/terrainQuery').then(mod => {
-      raycastFn.current = mod.raycastTerrainLocal;
-    });
-  }, []);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -822,16 +816,12 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
     if (k['KeyD'] || k['ArrowRight']) camera.position.addScaledVector(right.current, move);
 
     // Raycast terrain and lock altitude
-    if (raycastFn.current) {
-      const terrainY = raycastFn.current(camera.position.x, camera.position.z, scene);
-      if (terrainY !== null) {
-        lastTerrainY.current = terrainY;
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, terrainY + EYE_HEIGHT, 0.15);
-      } else if (lastTerrainY.current !== null) {
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, lastTerrainY.current + EYE_HEIGHT, 0.15);
-      } else {
-        camera.position.y = Math.max(5, camera.position.y);
-      }
+    const terrainY = raycastTerrainLocal(camera.position.x, camera.position.z, scene);
+    if (terrainY !== null) {
+      lastTerrainY.current = terrainY;
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, terrainY + EYE_HEIGHT, 0.15);
+    } else if (lastTerrainY.current !== null) {
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, lastTerrainY.current + EYE_HEIGHT, 0.15);
     } else {
       camera.position.y = Math.max(5, camera.position.y);
     }

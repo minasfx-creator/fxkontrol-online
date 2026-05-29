@@ -27,6 +27,10 @@ export interface RibbonConfig {
   uvTileScale: number;
   blendMode: 'additive' | 'screen' | 'normal';
   textureRepeat: number;
+  /** Edge softness power (cross-ribbon fade). Higher = sharper edges. Default 3.0 */
+  edgeFadePower?: number;
+  /** If true, UV.x scrolls with particle velocity instead of stretching. Default false */
+  velocityDrivenUV?: boolean;
 }
 
 // ── Shaders ─────────────────────────────────────────────────────────
@@ -48,46 +52,68 @@ const RIBBON_VERTEX = `
   }
 `;
 
-const RIBBON_FRAGMENT = `
+const RIBBON_FRAGMENT = /* glsl */ `
   uniform sampler2D uTexture;
-  uniform bool uHasTexture;
-  
-  varying vec3 vColor;
+  uniform bool  uHasTexture;
+  uniform float uEdgeFadePower;
+
+  varying vec3  vColor;
   varying float vOpacity;
-  varying vec2 vUV;
-  
+  varying vec2  vUV;
+
   void main() {
     float alpha = vOpacity;
-    vec3 color = vColor;
-    
+    vec3  color = vColor;
+
     if (uHasTexture) {
       vec4 texColor = texture2D(uTexture, vUV);
       color *= texColor.rgb;
       alpha *= texColor.a;
     }
-    
-    // Soft edge falloff along V (cross-ribbon)
-    float edgeFade = 1.0 - pow(abs(vUV.y * 2.0 - 1.0), 3.0);
+
+    // Configurable edge softness: uEdgeFadePower=1 → linear, 3 → cubic (default), 6 → sharp
+    float edgeFade = 1.0 - pow(abs(vUV.y * 2.0 - 1.0), uEdgeFadePower);
     alpha *= edgeFade;
-    
+
     if (alpha < 0.005) discard;
     gl_FragColor = vec4(color, alpha);
   }
 `;
 
-// ── Width Curve Sampling ────────────────────────────────────────────
+// ── Width Curve Sampling — Catmull-Rom spline ───────────────────────
+// Catmull-Rom gives smooth tangent-continuous interpolation between
+// control points, eliminating visible corners from the linear version.
 
 function sampleWidthCurve(curve: { t: number; value: number }[], t: number): number {
   if (curve.length === 0) return 1;
+  if (curve.length === 1) return curve[0].value;
   if (t <= curve[0].t) return curve[0].value;
   if (t >= curve[curve.length - 1].t) return curve[curve.length - 1].value;
+
   for (let i = 0; i < curve.length - 1; i++) {
-    if (t >= curve[i].t && t <= curve[i + 1].t) {
+    if (t < curve[i + 1].t) {
       const frac = (t - curve[i].t) / (curve[i + 1].t - curve[i].t);
-      return THREE.MathUtils.lerp(curve[i].value, curve[i + 1].value, frac);
+
+      // Catmull-Rom: use neighbouring control points as phantom tangent sources
+      const p0 = curve[Math.max(0, i - 1)].value;
+      const p1 = curve[i].value;
+      const p2 = curve[i + 1].value;
+      const p3 = curve[Math.min(curve.length - 1, i + 2)].value;
+
+      const f = frac;
+      const f2 = f * f;
+      const f3 = f2 * f;
+
+      // Standard Catmull-Rom matrix (α=0.5)
+      return 0.5 * (
+        (-p0 + 3*p1 - 3*p2 + p3) * f3 +
+        (2*p0 - 5*p1 + 4*p2 - p3) * f2 +
+        (-p0 + p2) * f +
+        2*p1
+      );
     }
   }
-  return 1;
+  return curve[curve.length - 1].value;
 }
 
 // ── Ribbon Trail Class ──────────────────────────────────────────────
@@ -98,6 +124,11 @@ export class RibbonTrail {
   private geometry: THREE.BufferGeometry;
   private material: THREE.ShaderMaterial;
   public mesh: THREE.Mesh;
+
+  // Pre-allocated temporaries — zero GC per update tick
+  private _tmpTangent = new THREE.Vector3();
+  private _tmpToCamera = new THREE.Vector3();
+  private _tmpSide    = new THREE.Vector3();
 
   constructor(config: Partial<RibbonConfig> = {}) {
     this.config = {
@@ -139,21 +170,30 @@ export class RibbonTrail {
     this.geometry.setAttribute('aUV', new THREE.BufferAttribute(uvs, 2).setUsage(THREE.DynamicDrawUsage));
     this.geometry.setIndex(indices);
 
+    // Screen blend: output = src + dst*(1-src). Requires CustomBlending — not the same as Additive.
+    const isScreen = this.config.blendMode === 'screen';
     const blending = this.config.blendMode === 'additive' ? THREE.AdditiveBlending
-      : this.config.blendMode === 'screen' ? THREE.AdditiveBlending
+      : isScreen ? THREE.CustomBlending
       : THREE.NormalBlending;
 
     this.material = new THREE.ShaderMaterial({
       vertexShader: RIBBON_VERTEX,
       fragmentShader: RIBBON_FRAGMENT,
       uniforms: {
-        uTexture: { value: null },
-        uHasTexture: { value: false },
+        uTexture:       { value: null },
+        uHasTexture:    { value: false },
+        uEdgeFadePower: { value: this.config.edgeFadePower ?? 3.0 },
       },
       transparent: true,
       blending,
+      ...(isScreen ? {
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcColorFactor,
+        blendSrcAlpha: THREE.OneFactor,
+        blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      } : {}),
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
       side: THREE.DoubleSide,
     });
 
@@ -215,18 +255,20 @@ export class RibbonTrail {
       const widthScale = sampleWidthCurve(this.config.widthCurve, t);
       const halfWidth = pt.width * widthScale * 0.5;
 
-      // Compute ribbon normal: cross of tangent with camera direction
-      let tangent: THREE.Vector3;
+      // Compute ribbon normal: cross of tangent with camera direction (zero GC — reuses _tmp*)
+      const tangent = this._tmpTangent;
+      // points[0] = newest (head); points[last] = oldest (tail).
+      // Tangent at head points from head toward second point (trail direction).
       if (i === 0 && this.points.length > 1) {
-        tangent = new THREE.Vector3().subVectors(this.points[1].position, pt.position).normalize();
+        tangent.subVectors(pt.position, this.points[1].position).normalize();
       } else if (i === this.points.length - 1) {
-        tangent = new THREE.Vector3().subVectors(pt.position, this.points[i - 1].position).normalize();
+        tangent.subVectors(pt.position, this.points[i - 1].position).normalize();
       } else {
-        tangent = new THREE.Vector3().subVectors(this.points[i + 1].position, this.points[i - 1].position).normalize();
+        tangent.subVectors(this.points[i - 1].position, this.points[i + 1].position).normalize();
       }
 
-      const toCamera = new THREE.Vector3().subVectors(camPos, pt.position).normalize();
-      const side = new THREE.Vector3().crossVectors(tangent, toCamera).normalize().multiplyScalar(halfWidth);
+      const toCamera = this._tmpToCamera.subVectors(camPos, pt.position).normalize();
+      const side = this._tmpSide.crossVectors(tangent, toCamera).normalize().multiplyScalar(halfWidth);
 
       const v0 = i * 2;
       const v1 = i * 2 + 1;
@@ -297,8 +339,9 @@ export function createRibbonMaterial(
   blendMode: 'additive' | 'screen' | 'normal' = 'additive',
   texture?: THREE.Texture
 ): THREE.ShaderMaterial {
+  const isScreen = blendMode === 'screen';
   const blending = blendMode === 'additive' ? THREE.AdditiveBlending
-    : blendMode === 'screen' ? THREE.AdditiveBlending
+    : isScreen ? THREE.CustomBlending
     : THREE.NormalBlending;
 
   return new THREE.ShaderMaterial({
@@ -310,7 +353,14 @@ export function createRibbonMaterial(
     },
     transparent: true,
     blending,
+    ...(isScreen ? {
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcColorFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    } : {}),
     depthWrite: false,
+    depthTest: true,
     side: THREE.DoubleSide,
   });
 }

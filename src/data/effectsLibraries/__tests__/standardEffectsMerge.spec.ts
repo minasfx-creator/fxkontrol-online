@@ -12,7 +12,7 @@ describe('registry merge — standard effects', () => {
   });
   it('totalRaw reflects all source lists summed', () => {
     const merged = getMergedEffectsCatalog();
-    // curated + fwsim builtins + fwe mines + standard effects (605) + finale libs (527)
-    expect(merged.totalRaw).toBeGreaterThanOrEqual(605 + 527);
+    // curated + fwsim builtins + fwe mines + standard effects (605) + finale libs (2468)
+    expect(merged.totalRaw).toBeGreaterThanOrEqual(605 + 2468);
   });
 });

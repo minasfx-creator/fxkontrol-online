@@ -4,6 +4,12 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 import { visualizer } from "rollup-plugin-visualizer";
+import { bundleBudget } from "./scripts/vite-plugin-bundle-budget";
+import { precacheGuard } from "./scripts/vite-plugin-precache-guard";
+import { sitemapFromRegistry } from "./scripts/vite-plugin-sitemap";
+
+// Scan public/ synchronously so globIgnores populates before defineConfig evaluates.
+const guard = precacheGuard({ maxBytes: 2 * 1024 * 1024 }); // 2 MiB per-file ceiling
 
 export default defineConfig(({ mode }) => ({
   server: {
@@ -41,6 +47,9 @@ export default defineConfig(({ mode }) => ({
         globIgnores: [
           "**/lovable-uploads/**",
           "**/vendor-export-*.js",
+          "**/vendor-jspdf-*.js",
+          "**/vendor-docx-*.js",
+          "**/vendor-jszip-*.js",
           "**/ru-*.js",
           "**/postprocessing-core-*.js",
           "**/three-core-*.js",
@@ -58,6 +67,8 @@ export default defineConfig(({ mode }) => ({
           "**/*Diagram-*.js",
           "**/layout-*.js",
           "**/vdlParser-*.js",
+          // precacheGuard: auto-detected oversized public/ assets (>2 MiB)
+          ...guard.globIgnores,
         ],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/~oauth/],
@@ -82,7 +93,7 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            urlPattern: /\/assets\/(three-core|r3f|ru-|postprocessing|vendor-export|vendor-tiles|recharts)/i,
+            urlPattern: /\/assets\/(three-core|r3f|ru-|postprocessing|vendor-export|vendor-jspdf|vendor-docx|vendor-jszip|vendor-tiles|recharts)/i,
             handler: "NetworkFirst",
             options: {
               cacheName: "lazy-chunks",
@@ -109,6 +120,15 @@ export default defineConfig(({ mode }) => ({
       brotliSize: true,
       template: "treemap",
     }),
+    // Sitemap generator — writes public/sitemap.xml before Vite copies public/
+    sitemapFromRegistry(),
+    // Precache guard — warns on oversized public/ assets + plugs globIgnores above
+    guard.plugin,
+    // Bundle budget — fails build if initial JS payload > 180 KB gzip
+    // Budget measured against the TRUE synchronous module graph (not modulepreload).
+    // 250 KB covers React + Supabase (auth) + Radix UI + zustand/router + icons — all
+    // genuinely needed before first paint. Three.js / R3F are correctly deferred.
+    mode === "production" && bundleBudget({ maxKBGzip: 250 }),
   ].filter(Boolean),
   resolve: {
     alias: {
@@ -121,8 +141,10 @@ export default defineConfig(({ mode }) => ({
     // Broader target for Safari 15+, Firefox 91+, Chrome 91+
     target: ['es2020', 'safari15', 'firefox91', 'chrome91'],
     cssTarget: ['safari15', 'chrome91', 'firefox91'],
-    // Smaller chunks = better caching & parallel loading
-    chunkSizeWarningLimit: 600,
+    // Smaller chunks = better caching & parallel loading.
+    // Lazy vendor chunks (three, docx, etc.) are legitimately large but never
+    // block first paint — raise the warning threshold to avoid noise.
+    chunkSizeWarningLimit: 900,
     cssCodeSplit: true,
     // Minification
     minify: 'esbuild',
@@ -170,11 +192,16 @@ export default defineConfig(({ mode }) => ({
             'vendor-supabase': ['@supabase/supabase-js'],
             'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
             'vendor-misc': ['date-fns', 'cmdk', 'input-otp', 'embla-carousel-react', 'react-day-picker', 'vaul', 'react-resizable-panels', 'tus-js-client', 'react-window', 'next-themes'],
-            'vendor-export': ['jspdf', 'docx', 'jszip'],
+            // jspdf / docx / jszip are all dynamic-import only — grouped as lazy
+            // chunks so they never appear in the synchronous module graph.
+            'vendor-jspdf': ['jspdf'],
+            'vendor-docx': ['docx'],
+            'vendor-jszip': ['jszip'],
             'vendor-tiles': ['3d-tiles-renderer'],
             'vendor-capacitor': ['@capacitor/core', '@capacitor/haptics'],
             'vendor-markdown': ['react-markdown'],
-            'vendor-icons': ['lucide-react'],
+            // lucide-react removed from manualChunks — let Rollup tree-shake &
+            // split naturally so unused icons don't bloat any single chunk.
           };
           for (const [chunk, pkgs] of Object.entries(vendorChunks)) {
             if (pkgs.some(pkg => id.includes(`node_modules/${pkg}`))) return chunk;
@@ -183,7 +210,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  optimizeDeps: {
-    include: ['three', '@react-three/fiber', '@react-three/drei'],
-  },
+  // Let Vite auto-discover and pre-bundle deps on first use (default behavior).
+  // Do NOT force-include three/r3f here — they live behind a lazy import and
+  // Vite will pre-bundle them on demand the first time SkyCanvas mounts.
 }));

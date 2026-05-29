@@ -39,6 +39,8 @@ const FIRE_FRAGMENT = /* glsl */ `
   uniform float uFlickerIntensity;
   uniform float uThermalCoupling;
   uniform float uTurbulenceScale;
+  // Ember onset age (0–1). 0.45=charcoal, 0.30=fast-burn Ti/Mg, 0.60=slow willow.
+  uniform float uEmberOnset;
 
   varying float vLifeRatio;
   varying float vTemperature;
@@ -95,15 +97,24 @@ const FIRE_FRAGMENT = /* glsl */ `
   void main() {
     vec2 center = vUv - 0.5;
 
+    // ── Age: 0 = just spawned, 1 = fully burned out ──
+    // vLifeRatio = aLife/aMaxLife → goes 1→0; age goes 0→1.
+    // All temporal effects MUST use age (not vLifeRatio) to run in the correct direction.
+    float age = 1.0 - vLifeRatio;
+
     // ── Billboard turbulence: organic star edge deformation ──
-    float turbStr = uTurbulenceScale * (0.04 + 0.08 * vLifeRatio);
+    // Cubic envelope: turbulence is near-zero at birth (smooth hot ball),
+    // peaks around age 0.6 (ragged cooling star), then fades as particle dims.
+    float turbEnv = age * age * (1.0 - age * 0.6);  // ≈ cubic, peaks ~0.55
+    float turbStr = uTurbulenceScale * (0.04 + 0.22 * turbEnv);
     vec2 warpedCenter = center + billboardTurb(vUv, uTime, vSeed, turbStr);
     float dist     = length(center);
     float turbDist = length(warpedCenter);
 
     // ── T ∝ r^(-3/4) radial temperature gradient ──
     float tempAtDist = vTemperature * pow(max(1.0 - turbDist * 1.8, 0.001), 0.75);
-    float temp = mix(tempAtDist, 800.0, pow(vLifeRatio, uThermalCoupling));
+    // Thermal coupling: hot at birth (age=0), cools to 800K floor as age→1
+    float temp = mix(tempAtDist, 800.0, pow(age, uThermalCoupling));
     temp = max(temp, 800.0);
 
     // ── Particle shape layers ──
@@ -112,9 +123,9 @@ const FIRE_FRAGMENT = /* glsl */ `
     float outer = exp(-dist * dist * 6.0);
     float shape = core * 0.5 + inner * 0.35 + outer * 0.15;
 
-    // ── Energy decay ──
-    float expDecay = exp(-2.0 * vLifeRatio);
-    float linDecay = 1.0 - vLifeRatio * 0.35;
+    // ── Energy decay: bright at birth, dims exponentially with age ──
+    float expDecay = exp(-2.0 * age);
+    float linDecay = 1.0 - age * 0.35;
     float intensity = expDecay * linDecay;
 
     // ── Flicker ──
@@ -123,19 +134,19 @@ const FIRE_FRAGMENT = /* glsl */ `
     // ── HDR emissive from blackbody temperature ──
     vec3 emissive = blackbody(temp) * intensity * flick * uHDRMultiplier;
 
-    // ── White-hot core injection (first 20% of life) ──
-    float coreWhite = smoothstep(0.20, 0.0, vLifeRatio) * core;
+    // ── White-hot core injection (first 20% of life: age 0→0.20) ──
+    float coreWhite = (1.0 - smoothstep(0.0, 0.20, age)) * core;
     emissive = mix(emissive, vec3(1.15, 1.08, 0.98) * uHDRMultiplier * 1.3, coreWhite * 0.45);
 
-    // ── Organic ember tail: noise-modulated onset ──
+    // ── Organic ember tail: noise-modulated onset (configurable per chemistry) ──
     float emberNoise = noise2(vUv * 4.0 + vec2(uTime * 0.3, vSeed));
-    float emberPhase = smoothstep(0.45 + emberNoise * 0.20, 0.90, vLifeRatio);
-    float emberTemp = 700.0 + hash2(vec2(vSeed, vLifeRatio)) * 500.0;
+    float emberPhase = smoothstep(uEmberOnset, uEmberOnset + 0.45, age + emberNoise * 0.20);
+    float emberTemp = 700.0 + hash2(vec2(vSeed, age)) * 500.0;
     vec3 emberColor = blackbody(emberTemp) * intensity * 0.6;
     emissive = mix(emissive, emberColor, emberPhase * 0.55);
 
-    // ── Alpha ──
-    float lifeAlpha = 1.0 - smoothstep(0.7, 1.0, vLifeRatio);
+    // ── Alpha: full opacity from birth, fades out in last 30% of life ──
+    float lifeAlpha = 1.0 - smoothstep(0.70, 1.0, age);
     float edge = 1.0 - smoothstep(0.40, 0.50, dist);
 
     gl_FragColor = vec4(emissive, shape * lifeAlpha * edge);
@@ -148,6 +159,13 @@ export interface CinemaFireConfig {
   thermalCoupling: number;
   /** Billboard turbulence scale. 0=none (clean sphere), 1=full (organic star). Default 1.0 */
   turbulenceScale: number;
+  /**
+   * Age fraction (0–1) at which ember coloring begins.
+   * - 0.30 = fast-burn (Ti, Mg) — embers appear early
+   * - 0.45 = charcoal (default — mid-life onset)
+   * - 0.60 = slow-burn willow — embers appear late
+   */
+  emberOnset?: number;
 }
 
 const DEFAULT_FIRE_CONFIG: CinemaFireConfig = {
@@ -176,6 +194,7 @@ export function createCinemaFireMaterial(config?: Partial<CinemaFireConfig>): TH
       uFlickerIntensity:  { value: cfg.flickerIntensity },
       uThermalCoupling:   { value: cfg.thermalCoupling },
       uTurbulenceScale:   { value: cfg.turbulenceScale },
+      uEmberOnset:        { value: cfg.emberOnset ?? 0.45 },
     },
     transparent: true,
     depthWrite: false,

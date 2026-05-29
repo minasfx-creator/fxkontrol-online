@@ -79,21 +79,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // ── Flicker modulation at compute level ──
   let flick = flicker7(params.time, p.seed);
 
-  // ── Stefan-Boltzmann cooling: dT/dt ∝ -σT⁴ (simplified) ──
-  // σ_eff calibrated for real-time: ~2e-6 gives visible cooling over 2-3s
+  // ── Stefan-Boltzmann cooling: dT/dt ∝ -σT⁴ (corrected calibration) ──
+  // Baseline: 5000K star should halve temperature in ~1.8s.
+  // Formula: coolingPower = σ_eff * T⁴ / T_ref where T_ref = 5000K.
+  // Old: 2.2e-6 * T³ * (T/6500) — slightly wrong scaling order.
+  // New: 3.1e-6 * T³ * (T/5000) — calibrated to 5000K reference for
+  //   faster initial cooling (hot burst) and slower tail (ember phase).
   let T = p.temperature;
-  let T_norm = T / 6500.0; // normalize to max temp range
-  let coolingPower = 2.2e-6 * T * T * T * T_norm;
-  p.temperature = max(300.0, T - coolingPower * dt);
+  let coolingPower = 3.1e-6 * T * T * T * (T / 5000.0);
+  p.temperature = max(250.0, T - coolingPower * dt);
 
   // ── Energy = fuel contribution × flicker × thermal factor ──
-  let thermalFactor = smoothstep(300.0, 2000.0, p.temperature);
+  // Extended range: 250K floor ensures ember phase is visible
+  let thermalFactor = smoothstep(250.0, 1800.0, p.temperature);
   p.energy = fuelContribution * flick * thermalFactor;
 
-  // ── Late-life ember glow: residual energy from hot particles ──
+  // ── Ember glow: iron/charcoal stars stay visible 700–1400K ──
+  // emberGlow now activates at 700K (real iron glow threshold)
+  // and persists through the full late-life phase without the 0.7x crush.
   let emberPhase = smoothstep(0.55, 1.0, lifeRatio);
-  let emberGlow = max(0.0, (p.temperature - 800.0) / 4000.0) * 0.15;
-  p.energy = max(p.energy, emberGlow * (1.0 - emberPhase * 0.7));
+  let emberGlow = max(0.0, (p.temperature - 700.0) / 3300.0) * 0.22;
+  p.energy = max(p.energy, emberGlow * (1.0 - emberPhase * 0.55));
 
   particles[idx] = p;
 }
@@ -155,20 +161,19 @@ export function tickCombustionCPU(
     // Flicker
     const flick = cpuFlicker7(time, seed[i]);
 
-    // Stefan-Boltzmann cooling
+    // Stefan-Boltzmann cooling (corrected — matches WGSL kernel)
     const T = temperature[i];
-    const T_norm = T / 6500;
-    const coolingPower = 2.2e-6 * T * T * T * T_norm;
-    temperature[i] = Math.max(300, T - coolingPower * dt);
+    const coolingPower = 3.1e-6 * T * T * T * (T / 5000);
+    temperature[i] = Math.max(250, T - coolingPower * dt);
 
     // Energy
-    const thermalFactor = smoothstep(300, 2000, temperature[i]);
+    const thermalFactor = smoothstep(250, 1800, temperature[i]);
     energy[i] = fuelContribution * flick * thermalFactor;
 
-    // Ember glow
+    // Ember glow (700K threshold — iron glow onset)
     const emberPhase = smoothstep(0.55, 1.0, lifeRatio);
-    const emberGlow = Math.max(0, (temperature[i] - 800) / 4000) * 0.15;
-    energy[i] = Math.max(energy[i], emberGlow * (1 - emberPhase * 0.7));
+    const emberGlow = Math.max(0, (temperature[i] - 700) / 3300) * 0.22;
+    energy[i] = Math.max(energy[i], emberGlow * (1 - emberPhase * 0.55));
   }
 }
 

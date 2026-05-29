@@ -276,6 +276,20 @@ export class InstancedParticleRenderer {
     maxLifeAttr.needsUpdate = true;
   }
 
+  /**
+   * Set the burst light color and strength on cinema-smoke material.
+   * Call each frame from the parent system when a burst is nearby.
+   * color: THREE.Color of the burst's chemical emission.
+   * strength: 0 (no burst) → 1 (full burst illumination).
+   */
+  setBurstLight(color: THREE.Color, strength: number) {
+    if (this._shaderMode !== 'cinema-smoke') return;
+    const mat = this.material as THREE.ShaderMaterial;
+    if (!mat.uniforms?.uBurstLightColor) return;
+    mat.uniforms.uBurstLightColor.value.copy(color);
+    mat.uniforms.uBurstLightStrength.value = Math.max(0, Math.min(1, strength));
+  }
+
   /** Write cinema-burst per-instance data (life, maxLife, energy). */
   writeCinemaBurstData(data: Array<{ life: number; maxLife: number; energy: number }>) {
     this._ensureCinemaBurstAttrs();

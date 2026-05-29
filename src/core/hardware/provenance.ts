@@ -49,7 +49,20 @@ export interface ProvenanceInfo {
   writable: false;                // ALWAYS false — enforced at type level
 }
 
-/** Default provenance for simulated adapters */
+/** Default provenance for adapters that have not yet established a device link. */
+export function createNotIntegratedProvenance(transport: TransportType = 'none'): ProvenanceInfo {
+  return {
+    integration_mode: 'not_integrated',
+    provenance: 'synthetic',
+    evidence_level: 'adapter_only',
+    transport_type: transport,
+    last_seen_at: 0,
+    data_freshness_ms: Infinity,
+    writable: false,
+  };
+}
+
+/** Default provenance for simulated adapters (hardware-simulator mode). */
 export function createSimulatedProvenance(transport: TransportType = 'none'): ProvenanceInfo {
   return {
     integration_mode: 'simulated',
@@ -73,6 +86,39 @@ export function createReplayProvenance(): ProvenanceInfo {
     data_freshness_ms: Infinity,
     writable: false,
   };
+}
+
+/**
+ * Promote a provenance record to LIVE READ-ONLY after a successful device handshake.
+ * Called by discoveryRegistryBridge — never by UI code directly.
+ */
+export function markHandshakeOk(prov: ProvenanceInfo, transport: TransportType = 'serial_usb'): void {
+  (prov as any).integration_mode = 'live_read_only';
+  (prov as any).provenance = 'passive_device_feed';
+  (prov as any).evidence_level = 'telemetry_verified';
+  (prov as any).transport_type = transport;
+  (prov as any).last_seen_at = Date.now();
+  (prov as any).data_freshness_ms = 0;
+}
+
+/**
+ * Demote a provenance record back to NOT_INTEGRATED on disconnect or heartbeat timeout.
+ * Called by discoveryRegistryBridge and reset() — never by UI code directly.
+ */
+export function markHandshakeLost(prov: ProvenanceInfo): void {
+  (prov as any).integration_mode = 'not_integrated';
+  (prov as any).provenance = 'synthetic';
+  (prov as any).evidence_level = 'adapter_only';
+  (prov as any).last_seen_at = 0;
+  (prov as any).data_freshness_ms = Infinity;
+}
+
+/**
+ * Returns true when the provenance record reflects a verified live device link
+ * (`live_read_only`). Simulation and replay modes are explicitly excluded.
+ */
+export function isProvenanceVerified(prov: ProvenanceInfo): boolean {
+  return prov.integration_mode === 'live_read_only';
 }
 
 /** Check if data is stale (>10s default) */

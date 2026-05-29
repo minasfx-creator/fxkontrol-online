@@ -708,36 +708,71 @@ export function getBPBurnRateModifier(grade: string): number {
 }
 
 /**
- * Thermal color transition: white-hot → compound color → ember → dark
- * Enhanced with ignition temperature influence from manual data
+ * Thermal color transition: white-hot ignition → compound spectral color → ember → dark.
+ *
+ * v2 — continuous smooth blending replaces step-based if/else thresholds.
+ *   whiteHot  : Gaussian peak at lifeRatio=1 (fresh ignition), decays with exp
+ *   compound  : broad plateau lr 0.28→0.82, tapered on both ends via smoothstep
+ *   ember     : rises as lr falls below 0.28 (combustion ending, ~1600K orange-red)
+ *   dark      : terminal coal glow only at lr→0
+ *
+ * lifeRatio convention: 1.0 = just ignited, 0.0 = burned out.
  */
 export function thermalColor(compound: ChemicalCompound, lifeRatio: number, hdrMult: number): THREE.Color {
-  const c = compound.color.clone();
-  
-  // Factor in ignition temperature — higher ignition = longer white-hot phase
-  const ignitionFactor = compound.ignitionTemp 
-    ? Math.min(1.5, compound.ignitionTemp / 500) 
-    : 1.0;
-  const whiteHotThreshold = 0.85 + (ignitionFactor - 1) * 0.05;
-  
-  if (lifeRatio > whiteHotThreshold) {
-    // White-hot ignition core — intensity modulated by compound temperature
-    c.lerp(new THREE.Color(1, 1, 0.95), (lifeRatio - whiteHotThreshold) / (1 - whiteHotThreshold));
-    c.multiplyScalar(hdrMult * compound.emissionIntensity);
-  } else if (lifeRatio > 0.3) {
-    // Peak compound color
-    c.multiplyScalar(hdrMult * compound.emissionIntensity * lifeRatio);
-  } else if (lifeRatio > 0.1) {
-    // Ember fade — shift toward orange-red
-    const ember = new THREE.Color(0.8, 0.25, 0.02);
-    c.lerp(ember, 1 - lifeRatio / 0.3);
-    c.multiplyScalar(hdrMult * lifeRatio * 2);
-  } else {
-    // Final dark ember
-    c.set(0.15, 0.05, 0.01).multiplyScalar(hdrMult * lifeRatio * 5);
-  }
-  
-  return c;
+  const lr = Math.max(0, Math.min(1, lifeRatio));
+
+  // Inline smoothstep (a<b: 0 at x=a, 1 at x=b; a>b: 0 at x=a, 1 at x=b reversed)
+  const sm = (a: number, b: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+
+  // Higher ignition temperature → longer white-hot phase (ignFactor up to 1.5)
+  const ignFactor = compound.ignitionTemp ? Math.min(1.5, compound.ignitionTemp / 500) : 1.0;
+
+  // ── Phase weights — smooth, no hard cuts ───────────────────────────────────
+  // whiteHot: sharp Gaussian spike at lr=1; effectively zero below lr≈0.72
+  const whiteHot    = Math.exp(-32 * (1 - lr) * (1 - lr)) * ignFactor;
+  // compound: smoothly rises from lr=0→0.28 and falls from lr=0.82→1.0
+  //   sm(1.0,0.82,lr): 0 at lr=1, 1 at lr=0.82 (suppressed near ignition)
+  const compoundAmt = sm(0.0, 0.28, lr) * sm(1.0, 0.82, lr);
+  // ember: rises below lr=0.28, peaks at lr=0 — quadratic for gentle onset
+  const emberAmt    = Math.pow(1 - sm(0.0, 0.28, lr), 2.0);
+  // darkFade: only in the final 10% of life
+  const darkFade    = Math.pow(Math.max(0, 1 - lr * 10), 2.0);
+
+  const base = hdrMult * compound.emissionIntensity;
+
+  // ── Per-channel composite ──────────────────────────────────────────────────
+  // White-hot (~4500K): balanced cool-warm white, slightly more R+G than B
+  const whr = 1.18 * base * 2.2 * ignFactor * whiteHot;
+  const whg = 1.12 * base * 2.2 * ignFactor * whiteHot;
+  const whb = 1.00 * base * 2.2 * ignFactor * whiteHot;
+
+  // Compound spectral color: peaks in the broad mid-life plateau
+  const cs  = base * Math.max(0.02, compoundAmt * lr);
+  const cpr = compound.color.r * cs;
+  const cpg = compound.color.g * cs;
+  const cpb = compound.color.b * cs;
+
+  // Ember (~1600K): orange-red dying combustion
+  const es  = base * 0.55 * emberAmt;
+  const er  = 0.84 * es;
+  const eg  = 0.21 * es;
+  const eb  = 0.018 * es;
+
+  // Dark terminal: barely-glowing coal
+  const dr  = 0.12 * hdrMult * 0.3;
+  const dg  = 0.04 * hdrMult * 0.3;
+  const db  = 0.006 * hdrMult * 0.3;
+
+  // Additive blend for ignition + compound + ember; then lerp to dark at end
+  const live = 1 - darkFade;
+  return new THREE.Color(
+    (cpr + whr + er) * live + dr * darkFade,
+    (cpg + whg + eg) * live + dg * darkFade,
+    (cpb + whb + eb) * live + db * darkFade,
+  );
 }
 
 /**

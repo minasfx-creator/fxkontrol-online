@@ -46,14 +46,17 @@ class CommandBus {
    * Called once per tick by LockstepEngine.
    */
   drain(): Command[] {
-    if (this._queue.length === 0) return this._drain; // empty — reuse last drain ref
-    // Swap buffers
+    if (this._queue.length === 0) return CommandBus._EMPTY; // nothing to drain
+    // Swap buffers (zero-alloc hot path)
     const tmp = this._drain;
     this._drain = this._queue;
     this._queue = tmp;
     this._queue.length = 0;
     return this._drain;
   }
+
+  // Frozen empty array reused on every idle drain — never allocates
+  private static readonly _EMPTY: Command[] = Object.freeze([]) as Command[];
 
   /** Register a handler for a specific command type. Returns unsubscribe fn. */
   on(type: Command['type'], handler: CommandHandler): () => void {

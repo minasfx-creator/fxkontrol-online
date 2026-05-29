@@ -251,10 +251,12 @@ export function processSecondaryBursts(
       // Emit secondary particles at parent position
       for (let j = 0; j < count; j++) {
         const [svx, svy, svz] = sampleVelocityCone(ef.vel, Math.random);
-        // Inherit parent velocity as directional bias
-        const pvx = d.velX[i] * 0.25;
-        const pvy = d.velY[i] * 0.25;
-        const pvz = d.velZ[i] * 0.25;
+        // Inherit parent velocity as directional bias — per-effect factor
+        // (crossette carries momentum forward; willow resets it). Defaults 0.25.
+        const inherit = ef.velocityInheritance ?? 0.25;
+        const pvx = d.velX[i] * inherit;
+        const pvy = d.velY[i] * inherit;
+        const pvz = d.velZ[i] * inherit;
 
         const idx = gpu.activeCount;
         gpu.activeCount = idx + 1;

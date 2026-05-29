@@ -279,19 +279,28 @@ export class SfxManager {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Time for sound from a burst at altitude `h` meters to reach the audience.
- * Assumes flat terrain, sea-level temperature 20°C.
+ * Speed of sound in air (m/s) per ISO 9613-1: c = 331.4 + 0.6·T_celsius.
+ * At 15°C → 340.4 m/s (matches the previous hardcoded 340.29 constant).
+ * A Réveillon show at 30°C reaches ~349 m/s — a ~2.5% delay difference at altitude.
  */
-export function acousticPropagationDelay(heightM: number): number {
-  return heightM / 340.29;
+export function speedOfSound(tempCelsius = 15): number {
+  return 331.4 + 0.6 * tempCelsius;
+}
+
+/**
+ * Time for sound from a burst at altitude `h` meters to reach the audience.
+ * Assumes flat terrain. Pass ambient temperature for accurate warm-night delay.
+ */
+export function acousticPropagationDelay(heightM: number, tempCelsius = 15): number {
+  return heightM / speedOfSound(tempCelsius);
 }
 
 /**
  * Expected visual-to-audio offset for a burst at given height.
  * Positive = audio arrives AFTER the visual flash.
  */
-export function visibleToAudioOffsetMs(heightM: number): number {
-  return acousticPropagationDelay(heightM) * 1000;
+export function visibleToAudioOffsetMs(heightM: number, tempCelsius = 15): number {
+  return acousticPropagationDelay(heightM, tempCelsius) * 1000;
 }
 
 /**

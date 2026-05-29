@@ -3,7 +3,7 @@
  * Source columns are preserved verbatim (35-col canonical schema).
  */
 
-export type FinaleLibraryId = 'showven' | 'lidu' | 'magic' | 'winda' | 'amazon';
+export type FinaleLibraryId = 'showven' | 'lidu' | 'magic' | 'winda' | 'amazon' | 'finale';
 
 export interface FinalePart {
   /** Manufacturer SKU */

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { VideoChoreoResult } from '@/lib/videoChoreoEngine';
 import { createDroneFormationSlice } from '@/store/slices/droneFormationSlice';
+import { timelineClock } from '@/core/timeline/TimelineClock';
 
 // ── Effect types & EFFECT_LIBRARY re-exported from src/data for backward compat ──
 export type { Effect, PartType } from '@/data/effectLibrary';
@@ -18,6 +19,21 @@ import type {
   EditorMode, SelectionMode, DroneFormation, CueMarker, CameraKeyframe, WindSettings,
 } from '@/types/projectTypes';
 
+export interface AudioTrimHistory {
+  prevIn: number;
+  prevOut: number | null;
+  delta: number;           // = inPoint that was applied (shift)
+  removedItems: TimelineItem[];
+  removedCueMarkers: CueMarker[];
+  timestamp: number;
+}
+
+export interface AudioTrimResult {
+  ok: boolean;
+  removedItems?: number;
+  reason?: string;
+}
+
 export interface ProjectState {
   projectName: string;
   activeLockouts: string[];
@@ -26,6 +42,12 @@ export interface ProjectState {
   isPlaying: boolean;
   currentTime: number;
   duration: number;
+  /** Mirrors TimelineClockState.source — 'local' | 'external' */
+  timelineSource: 'local' | 'external';
+  /** Mirrors TimelineClockState.lastExternalSync (epoch ms or null) */
+  timelineLastExternalSync: number | null;
+  /** Mirrors TimelineClockState.driftSec */
+  timelineDriftSec: number;
   timelineItems: TimelineItem[];
   selectedEffectId: string | null;
   selectedTimelineItemId: string | null;
@@ -43,6 +65,10 @@ export interface ProjectState {
   drawHeight: number;
   waypointUndoStack: { trajectoryId: string; waypoint: Waypoint }[];
   audioUrl: string | null;
+  audioInPoint: number;
+  audioOutPoint: number | null;
+  audioOriginalDuration: number | null;
+  audioTrimHistory: AudioTrimHistory | null;
   bpm: number | null;
   snapToBeat: boolean;
   playbackSpeed: number;
@@ -112,6 +138,8 @@ export interface ProjectState {
   setDrawHeight: (h: number) => void;
   undoLastWaypoint: () => void;
   setAudioUrl: (url: string | null) => void;
+  applyAudioTrim: (inPoint: number, outPoint: number) => AudioTrimResult;
+  resetAudioTrim: () => void;
   setBpm: (bpm: number | null) => void;
   setSnapToBeat: (snap: boolean) => void;
   setPlaybackSpeed: (speed: number) => void;
@@ -161,6 +189,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   })),
   currentTime: 0,
   duration: 120,
+  timelineSource: 'local' as const,
+  timelineLastExternalSync: null,
+  timelineDriftSec: 0,
   timelineItems: [],
   selectedEffectId: null,
   selectedTimelineItemId: null,
@@ -178,6 +209,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   drawHeight: 10,
   waypointUndoStack: [],
   audioUrl: null,
+  audioInPoint: 0,
+  audioOutPoint: null,
+  audioOriginalDuration: null,
+  audioTrimHistory: null,
   bpm: null,
   snapToBeat: false,
   playbackSpeed: 1,
@@ -387,7 +422,95 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       ),
     };
   }),
-  setAudioUrl: (url) => set({ audioUrl: url }),
+  setAudioUrl: (url) => set((s) => {
+    // Wipe trim state when the audio source changes
+    if (url !== s.audioUrl) {
+      return { audioUrl: url, audioInPoint: 0, audioOutPoint: null, audioOriginalDuration: null, audioTrimHistory: null };
+    }
+    return { audioUrl: url };
+  }),
+
+  applyAudioTrim: (inPoint, outPoint) => {
+    const s = get();
+    const origDur = s.audioOriginalDuration ?? s.duration;
+    const MIN_WINDOW = 0.05; // 50ms
+    if (outPoint <= inPoint) return { ok: false, reason: 'outPoint must be > inPoint' };
+    if (outPoint - inPoint < MIN_WINDOW) return { ok: false, reason: 'window too small (< 50ms)' };
+    if (outPoint > origDur) return { ok: false, reason: 'outPoint exceeds original duration' };
+
+    const delta = inPoint;
+    const newDuration = outPoint - inPoint;
+
+    const removed: TimelineItem[] = [];
+    const kept: TimelineItem[] = [];
+    for (const item of s.timelineItems) {
+      if (item.startTime >= inPoint && item.startTime < outPoint) {
+        kept.push({ ...item, startTime: item.startTime - delta });
+      } else {
+        removed.push(item);
+      }
+    }
+
+    const removedCues: CueMarker[] = [];
+    const keptCues: CueMarker[] = [];
+    for (const cue of s.cueMarkers) {
+      if (cue.time >= inPoint && cue.time < outPoint) {
+        keptCues.push({ ...cue, time: cue.time - delta });
+      } else {
+        removedCues.push(cue);
+      }
+    }
+
+    const history: AudioTrimHistory = {
+      prevIn: s.audioInPoint,
+      prevOut: s.audioOutPoint,
+      delta,
+      removedItems: removed,
+      removedCueMarkers: removedCues,
+      timestamp: Date.now(),
+    };
+
+    set({
+      timelineItems: kept,
+      cueMarkers: keptCues,
+      duration: newDuration,
+      audioInPoint: inPoint,
+      audioOutPoint: outPoint,
+      audioOriginalDuration: origDur,
+      audioTrimHistory: history,
+    });
+
+    return { ok: true, removedItems: removed.length };
+  },
+
+  resetAudioTrim: () => {
+    const s = get();
+    const history = s.audioTrimHistory;
+
+    if (history) {
+      const delta = history.delta;
+      // Shift preserved items back to original time
+      const restored = s.timelineItems.map((item) => ({ ...item, startTime: item.startTime + delta }));
+      const restoredCues = s.cueMarkers.map((cue) => ({ ...cue, time: cue.time + delta }));
+      set({
+        timelineItems: [...restored, ...history.removedItems],
+        cueMarkers: [...restoredCues, ...history.removedCueMarkers],
+        duration: s.audioOriginalDuration ?? s.duration,
+        audioInPoint: 0,
+        audioOutPoint: null,
+        audioTrimHistory: null,
+      });
+    } else {
+      // No history — just clear trim points, restore duration from original
+      set({
+        audioInPoint: 0,
+        audioOutPoint: null,
+        duration: s.audioOriginalDuration ?? s.duration,
+        audioTrimHistory: null,
+      });
+    }
+  },
+
   setBpm: (bpm) => set({ bpm }),
   setSnapToBeat: (snap) => set({ snapToBeat: snap }),
   setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
@@ -443,3 +566,45 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
 // ── effectWorldOrientation re-exported from src/lib for backward compat ──
 export { effectWorldOrientation } from '@/lib/effectOrientation';
+
+// ── Bidirectional TimelineClock ↔ ProjectStore sync ──────────────────────────
+// Keeps timelineClock and the project store in lock-step automatically.
+// Both are singletons; the bridge is wired once on module load.
+//
+// Re-entrancy guard prevents infinite loops:
+//   clock → store → subscriber checks _fromClock → skip clock update.
+//   store → clock → clock notifies → _fromClock is still true → skip store update.
+
+let _fromClock = false;
+
+// ── Clock → Store ──────────────────────────────────────────────────────────
+timelineClock.onChange((cs) => {
+  if (_fromClock) return;
+  _fromClock = true;
+  try {
+    useProjectStore.setState({
+      currentTime: cs.time,
+      isPlaying: cs.playing,
+      duration: cs.duration,
+      playbackSpeed: cs.speed,
+      timelineSource: cs.source,
+      timelineLastExternalSync: cs.lastExternalSync,
+      timelineDriftSec: cs.driftSec,
+    });
+  } finally {
+    _fromClock = false;
+  }
+});
+
+// ── Store → Clock ──────────────────────────────────────────────────────────
+useProjectStore.subscribe((state) => {
+  if (_fromClock) return;
+  const cs = timelineClock.getState();
+  if (state.currentTime !== cs.time)       timelineClock.seek(state.currentTime);
+  if (state.isPlaying !== cs.playing) {
+    if (state.isPlaying) timelineClock.play();
+    else                 timelineClock.pause();
+  }
+  if (state.duration !== cs.duration)       timelineClock.setDuration(state.duration);
+  if (state.playbackSpeed !== cs.speed)     timelineClock.setSpeed(state.playbackSpeed);
+});
