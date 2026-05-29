@@ -57,7 +57,9 @@ function App() {
           <Toaster />
           <Sonner />
           <AppRouter>
-            <PageTransitionOverlay />
+            <Suspense fallback={null}>
+              <PageTransitionOverlay />
+            </Suspense>
             <Suspense fallback={<Fallback />}>
               <Routes>
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />
