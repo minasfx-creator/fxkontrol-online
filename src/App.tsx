@@ -4,11 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
-import { lazy, Suspense } from "react";
-import MainLayout from "@/layouts/MainLayout";
-import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
-import Auth from "./pages/Auth";
-import NotFound from "./pages/NotFound";
+import { Suspense } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.
 const AppRouter = (window as any).electronBridge ? HashRouter : BrowserRouter;
@@ -108,7 +105,9 @@ function App() {
           <Toaster />
           <Sonner />
           <AppRouter>
-            <PageTransitionOverlay />
+            <Suspense fallback={null}>
+              <PageTransitionOverlay />
+            </Suspense>
             <Suspense fallback={<Fallback />}>
               <Routes>
                 {/* ── Auth ──────────────────────────────────────────────────── */}

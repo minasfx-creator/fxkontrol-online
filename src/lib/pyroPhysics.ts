@@ -646,97 +646,137 @@ export function createShellBurst(
     let life = starLifetime * (0.7 + Math.random() * 0.3);
 
     switch (pattern) {
-      case 'ring':
-        vx = Math.cos(theta) * breakSpeed;
-        vy = (Math.random() - 0.5) * breakSpeed * 0.1;
-        vz = Math.sin(theta) * breakSpeed;
+      case 'ring': {
+        // Flat torus: thin equatorial band, slight radial speed variance for natural feel
+        const ringSpeed = breakSpeed * (0.95 + Math.random() * 0.10);
+        vx = Math.cos(theta) * ringSpeed;
+        vy = (Math.random() - 0.5) * breakSpeed * 0.06; // ~3% thickness
+        vz = Math.sin(theta) * ringSpeed;
+        life = starLifetime * (1.0 + Math.random() * 0.25);
         break;
-      case 'willow':
-        vx = sx * breakSpeed * 0.5;
-        vy = sy * breakSpeed * 0.5;
-        vz = sz * breakSpeed * 0.5;
-        life = starLifetime * (1.8 + Math.random() * 1.2);
+      }
+      case 'willow': {
+        // Willow: large isotropic break + LONG drooping life. Drag+gravity create the cascade.
+        const wSpeed = breakSpeed * (0.85 + Math.random() * 0.20);
+        vx = sx * wSpeed;
+        vy = sy * wSpeed * 0.55; // softer up so they fall sooner (weeping)
+        vz = sz * wSpeed;
+        life = starLifetime * (2.4 + Math.random() * 1.4); // long burn = trailing veil
         break;
+      }
       case 'palm': {
-        // Palm: 6 symmetric fronds with upward bias
+        // Palm: 5-7 thick upward fronds + downward trunk impression. Strong vertical, wide spread.
         const FROND_COUNT = 6;
         const frondIdx = i % FROND_COUNT;
         const frondAngle = (frondIdx / FROND_COUNT) * Math.PI * 2;
-        const frondJitter = (Math.random() - 0.5) * 2 * (6 * Math.PI / 180); // ±6°
+        const frondJitter = (Math.random() - 0.5) * 2 * (5 * Math.PI / 180); // tight ±5°
         const palmTheta = frondAngle + frondJitter;
-        const palmPhi = Math.random() * Math.PI * 0.35; // upward cone
-        const palmSpeed = breakSpeed * (0.6 + Math.random() * 0.4);
-        vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpeed * 0.48;
-        vy = Math.cos(palmPhi) * palmSpeed + breakSpeed * 0.4;
-        vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpeed * 0.48;
-        life = starLifetime * (1.5 + Math.random() * 0.5);
+        // Frond arc: starts vertical, curves outward as it ages
+        const palmPhi = (8 + Math.random() * 22) * Math.PI / 180; // 8-30° from vertical
+        const palmSpeed = breakSpeed * (0.85 + Math.random() * 0.25);
+        vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpeed;
+        vy = Math.cos(palmPhi) * palmSpeed * 1.05;
+        vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpeed;
+        life = starLifetime * (1.8 + Math.random() * 0.6);
         break;
       }
-      case 'chrysanthemum':
-        vx = sx * breakSpeed;
-        vy = sy * breakSpeed * 0.9;
-        vz = sz * breakSpeed;
-        life = starLifetime * (1.1 + Math.random() * 0.3);
+      case 'chrysanthemum': {
+        // Chrysanthemum: TRUE isotropic sphere, slightly slower than peony, LONG trails define it.
+        const cSpeed = breakSpeed * (0.92 + Math.random() * 0.16);
+        vx = sx * cSpeed;
+        vy = sy * cSpeed;
+        vz = sz * cSpeed;
+        life = starLifetime * (1.6 + Math.random() * 0.6); // extended trail life
         break;
-      case 'kamuro':
-        vx = sx * breakSpeed * 0.45;
-        vy = sy * breakSpeed * 0.45 + 2;
-        vz = sz * breakSpeed * 0.45;
-        life = starLifetime * (2.5 + Math.random() * 1.5);
+      }
+      case 'kamuro': {
+        // Kamuro (boy's hair): dense glittering sphere, slow break, very long persist + droop.
+        const kSpeed = breakSpeed * (0.55 + Math.random() * 0.15);
+        vx = sx * kSpeed;
+        vy = sy * kSpeed * 0.7; // droops earlier
+        vz = sz * kSpeed;
+        life = starLifetime * (3.0 + Math.random() * 1.5);
         break;
-      case 'dahlia':
-        vx = sx * breakSpeed * 1.4;
-        vy = sy * breakSpeed * 1.3;
-        vz = sz * breakSpeed * 1.4;
-        life = starLifetime * (0.45 + Math.random() * 0.2);
+      }
+      case 'dahlia': {
+        // Dahlia: large, FEW thick stars going far. High speed, short burn.
+        const dSpeed = breakSpeed * (1.45 + Math.random() * 0.20);
+        vx = sx * dSpeed;
+        vy = sy * dSpeed;
+        vz = sz * dSpeed;
+        life = starLifetime * (0.55 + Math.random() * 0.20);
         break;
+      }
       case 'brocade':
-        vx = sx * breakSpeed * 0.7;
-        vy = sy * breakSpeed * 0.7;
-        vz = sz * breakSpeed * 0.7;
-        life = starLifetime * (1.6 + Math.random() * 0.8);
+      case 'brocade_crown': {
+        // Brocade: thick golden glittering trails, medium break with very long burn.
+        const bSpeed = breakSpeed * (0.80 + Math.random() * 0.20);
+        vx = sx * bSpeed;
+        vy = sy * bSpeed * 0.85;
+        vz = sz * bSpeed;
+        life = starLifetime * (2.0 + Math.random() * 1.0);
         break;
-      case 'crossette':
-        vx = sx * breakSpeed * 0.8;
-        vy = sy * breakSpeed * 0.8;
-        vz = sz * breakSpeed * 0.8;
+      }
+      case 'crossette': {
+        // Crossette: stars go out then split (cross). We approximate by short pre-split life
+        // + jittery directions; secondary split is handled by renderer hook (decayRate spike).
+        const xSpeed = breakSpeed * (0.85 + Math.random() * 0.20);
+        vx = sx * xSpeed;
+        vy = sy * xSpeed;
+        vz = sz * xSpeed;
+        life = starLifetime * (0.70 + Math.random() * 0.20); // split before fade
         break;
+      }
+      case 'horsetail': {
+        // Horsetail: tight downward-biased fan, very short burn.
+        const hSpeed = breakSpeed * (0.65 + Math.random() * 0.20);
+        vx = sx * hSpeed * 0.6;
+        vy = -Math.abs(sy) * hSpeed - breakSpeed * 0.3; // forced downward
+        vz = sz * hSpeed * 0.6;
+        life = starLifetime * (0.9 + Math.random() * 0.3);
+        break;
+      }
+      case 'coconut_tree': {
+        // Coconut: short heavy stars in radial pattern, faster fall.
+        vx = sx * breakSpeed * 1.1;
+        vy = sy * breakSpeed * 0.7 - breakSpeed * 0.1;
+        vz = sz * breakSpeed * 1.1;
+        life = starLifetime * (0.8 + Math.random() * 0.3);
+        break;
+      }
+      case 'sphere':
       case 'peony':
       default: {
-        // Peony: 12 azimuthal petal clusters with ±8° jitter
-        const PETAL_COUNT = 12;
-        const petalIdx = i % PETAL_COUNT;
-        const petalAngle = (petalIdx / PETAL_COUNT) * Math.PI * 2;
-        const jitter = (Math.random() - 0.5) * 2 * (8 * Math.PI / 180);
-        const clusterTheta = petalAngle + jitter;
-        // Upper hemisphere bias for petal shape
-        const clusterPhi = Math.acos(0.3 + Math.random() * 0.5);
-        const csx = Math.sin(clusterPhi) * Math.cos(clusterTheta);
-        const csy = Math.cos(clusterPhi);
-        const csz = Math.sin(clusterPhi) * Math.sin(clusterTheta);
-        const speedVariation = 0.85 + Math.random() * 0.15;
-        vx = csx * breakSpeed * speedVariation;
-        vy = csy * breakSpeed * speedVariation * 0.85 + 1;
-        vz = csz * breakSpeed * speedVariation;
+        // Peony: TRUE isotropic sphere. The "petal" illusion comes from natural variance,
+        // NOT from forced azimuthal clustering. Real peonies are perfectly symmetric.
+        const pSpeed = breakSpeed * (0.92 + Math.random() * 0.16);
+        vx = sx * pSpeed;
+        vy = sy * pSpeed;
+        vz = sz * pSpeed;
+        life = starLifetime * (1.0 + Math.random() * 0.25);
         break;
       }
     }
 
     // ── Natural variance (mandatory for realism) ──
-    // Velocity: ±10% random variation per particle
-    const velVariance = 0.90 + Math.random() * 0.20;
+    // Velocity: ±6% random variation per particle (tighter — preserves shape symmetry)
+    const velVariance = 0.94 + Math.random() * 0.12;
     vx *= velVariance;
     vy *= velVariance;
     vz *= velVariance;
 
-    // Angular jitter: ±5° deviation from ideal trajectory
-    const jitterRad = ((Math.random() - 0.5) * 10) * Math.PI / 180; // ±5°
-    const cosJ = Math.cos(jitterRad);
-    const sinJ = Math.sin(jitterRad);
-    const jVx = vx * cosJ - vz * sinJ;
-    const jVz = vx * sinJ + vz * cosJ;
-    vx = jVx;
-    vz = jVz;
+    // Angular jitter: ±2° deviation (subtle — keeps clean silhouette)
+    // Rings/palms/horsetails already have controlled jitter from pattern logic.
+    const skipExtraJitter = pattern === 'ring' || pattern === 'palm' || pattern === 'horsetail';
+    if (!skipExtraJitter) {
+      const jitterRad = ((Math.random() - 0.5) * 4) * Math.PI / 180; // ±2°
+      const cosJ = Math.cos(jitterRad);
+      const sinJ = Math.sin(jitterRad);
+      const jVx = vx * cosJ - vz * sinJ;
+      const jVz = vx * sinJ + vz * cosJ;
+      vx = jVx;
+      vz = jVz;
+    }
 
     // Intensity: ±15% initial brightness variation
     const brightnessVariance = 0.85 + Math.random() * 0.30;
@@ -744,10 +784,14 @@ export function createShellBurst(
     // Timing: ±3% lifetime variation (fuse irregularity)
     life *= (0.97 + Math.random() * 0.06);
 
-    // Assign decay rate by pattern
-    const decayRate = (pattern === 'dahlia' || pattern === 'crossette') ? 2.0
-      : (pattern === 'willow' || pattern === 'kamuro' || pattern === 'horsetail' || pattern === 'brocade' || pattern === 'brocade_crown') ? 0.6
-      : 1.2; // peony, chrysanthemum, sphere, ring, palm, coconut_tree
+    // Assign decay rate by pattern (controls burn-out curve)
+    const decayRate =
+      (pattern === 'dahlia') ? 1.8
+      : (pattern === 'crossette') ? 2.4   // sharp cutoff for split illusion
+      : (pattern === 'horsetail') ? 2.2
+      : (pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade' || pattern === 'brocade_crown') ? 0.45 // long fade
+      : (pattern === 'chrysanthemum') ? 0.7
+      : 1.2; // peony/sphere/ring/palm/coconut_tree
 
     particles.push({ x: 0, y: 0, z: 0, vx, vy, vz, life: 0, maxLife: life, brightness: brightnessVariance, decayRate, windInfluence: 0.6 });
   }

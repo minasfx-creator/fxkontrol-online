@@ -308,7 +308,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
         vertexColors: true,
         transparent: true,
         depthWrite: false,
-        depthTest: true,
+        depthTest: false, // additive: render on top of Google 3D Tiles (no occlusion by buildings)
         blending: THREE.AdditiveBlending,
       });
       _starMaterialVersion++;
@@ -322,7 +322,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
       vertexColors: true,
       transparent: true,
       depthWrite: false,
-      depthTest: true,
+      depthTest: false, // additive: render on top of Google 3D Tiles
       blending: THREE.AdditiveBlending,
     });
     _starMaterialVersion++;
@@ -497,12 +497,12 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
       {/* Halo sphere */}
       <mesh renderOrder={101}>
         <sphereGeometry args={[radius, 14, 14]} />
-        <meshBasicMaterial color={colorHex} transparent opacity={opacity} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
+        <meshBasicMaterial color={colorHex} transparent opacity={opacity} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={false} />
       </mesh>
       {/* Bright core */}
       <mesh renderOrder={102}>
         <sphereGeometry args={[radius * 0.45, 10, 10]} />
-        <meshBasicMaterial color="#FFEFCB" transparent opacity={Math.min(1, opacity * 1.8)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
+        <meshBasicMaterial color="#FFEFCB" transparent opacity={Math.min(1, opacity * 1.8)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={false} />
       </mesh>
     </group>
   );
@@ -1812,7 +1812,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           <bufferAttribute attach="attributes-position" args={[particleBuffers.trailPos, 3]} />
           <bufferAttribute attach="attributes-color" args={[particleBuffers.trailCol, 3]} />
         </bufferGeometry>
-        <lineBasicMaterial vertexColors transparent opacity={Math.min(1, 0.8 * tailFactor)} depthWrite={false} depthTest={true} blending={THREE.AdditiveBlending} linewidth={3} />
+        <lineBasicMaterial vertexColors transparent opacity={Math.min(1, 0.8 * tailFactor)} depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} linewidth={3} />
       </lineSegments>
 
       {/* Pistil — inner burst with different color */}

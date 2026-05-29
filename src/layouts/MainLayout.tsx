@@ -36,8 +36,9 @@ const Menu = ({ className }: { className?: string }) => (
 const RenderCounterOverlay = () => null;
 
 // Lazy-load heavy components that aren't needed for initial paint
-const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
-const FXKAssistant = lazy(() => import('@/components/FXKAssistant').then(m => ({ default: m.FXKAssistant })));
+import { lazyWithRetry } from '@/lib/lazyWithRetry';
+const AppSidebar = lazyWithRetry(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
+const FXKAssistant = lazyWithRetry(() => import('@/components/FXKAssistant').then(m => ({ default: m.FXKAssistant })));
 
 function SidebarToggleButton() {
   const { state, toggleSidebar } = useSidebar();
