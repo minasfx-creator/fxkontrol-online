@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { handleCors, corsHeaders } from "../_shared/cors.ts";
 import { jsonError } from "../_shared/response.ts";
+import { requireAuth } from "../_shared/auth.ts";
 
 /**
  * MAVLink Bridge Edge Function
@@ -17,6 +18,9 @@ import { jsonError } from "../_shared/response.ts";
 serve(async (req: Request) => {
   const preflight = handleCors(req);
   if (preflight) return preflight;
+
+  const auth = await requireAuth(req);
+  if (auth.error) return auth.error;
 
   try {
     const { action, packets, command } = await req.json();
