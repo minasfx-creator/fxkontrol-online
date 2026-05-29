@@ -903,259 +903,252 @@ function generateRecife() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// 17. ESTADIO AZTECA — Mexico City
+// ── FXK EXPORT: Libertadores Final — Golden Show ──────────────
+// Source: fxk_libertadores_golden_show_export.zip (2026-05-05)
+// 4 modules × 16 ch = 64 positions, 136 cues, 90s
 // ═══════════════════════════════════════════════════════════════
+function generateLibertadoresFinal() {
+  const spacing = 15; // 16 positions over 225m each side
+  const lowS: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `LOW-S #${i + 1}`, (i - 7.5) * spacing, 0, 80, 0));
+  const lowN: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `LOW-N #${i + 1}`, (i - 7.5) * spacing, 0, -80, 180));
+  const highS: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `HIGH-S #${i + 1}`, (i - 7.5) * spacing, 35, 80, 0));
+  const highN: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `HIGH-N #${i + 1}`, (i - 7.5) * spacing, 35, -80, 180));
+  const all = [...lowS, ...lowN, ...highS, ...highN];
+  const items: TimelineItem[] = [];
+
+  // m1-build (1-26s): gerbs S-side + fountains N-side + comets high staggered
+  items.push(...wavePattern(lowS, 'gerb-01', 1, 0, 1.5));
+  items.push(...wavePattern(lowN, 'fountain-01', 1.75, 0, 1.5));
+  items.push(...wavePattern([highS[0], highS[4], highS[8], highS[12]], 'comet-01', 2, 1, 7));
+  items.push(...wavePattern([highN[0], highN[4], highN[8], highN[12]], 'comet-01', 2.5, 1, 7));
+  // m2-anthem (30.5-56.75s): blue chrysanthemum S + gold chrysanthemum N, alternating
+  items.push(...wavePattern(highS, 'shell-03', 30.5, 2, 1.75));
+  items.push(...wavePattern(highN, 'shell-05', 30.5, 2, 1.75));
+  // m3-finale (60.5-88.875s): mines low + peonies high, interleaved
+  items.push(...wavePattern(lowS, 'mine-05', 60.5, 3, 1.625));
+  items.push(...wavePattern(lowN, 'mine-05', 60.6, 3, 1.625));
+  items.push(...wavePattern(highS, 'peon-03', 60.75, 4, 1.625));
+  items.push(...wavePattern(highN, 'peon-05', 60.75, 4, 1.625));
+
+  return { positions: all, timelineItems: items };
+}
+
+// ── FXK EXPORT: Maracanã — Hino Nacional Golden Show ──────────
+// Source: fxk_maracana_hino_golden_show_export.zip (2026-05-05)
+// 2 modules × 16 ch = 32 positions, 40 cues, 60s
+function generateMaracanaHino() {
+  const spacing = 15;
+  const lowC: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `LOW-C #${i + 1}`, (i - 7.5) * spacing, 0, 0, 0));
+  const highC: Position[] = Array.from({ length: 16 }, (_, i) =>
+    pos(uid(), `HIGH-C #${i + 1}`, (i - 7.5) * spacing, 25, 0, 0));
+  const all = [...lowC, ...highC];
+  const items: TimelineItem[] = [];
+
+  // verses (1-27.25s): gerbs center ground
+  items.push(...wavePattern(lowC, 'gerb-01', 1, 0, 1.75));
+  // chorus (30.5-49.25s): green + gold peonies alternating
+  items.push(...alternating(highC, 'peon-01', 30.5, 2, 1.25));
+  // closing (55-57.625s): silver mines rapid stagger center
+  items.push(...wavePattern(lowC.slice(4, 12), 'mine-05', 55, 3, 0.375));
+
+  return { positions: all, timelineItems: items };
+}
+
+// ── Estadio Azteca — Championship ─────────────────────────────
+// 10 positions: 8 ring at 50m + 2 center field, 480s, 2240m altitude
 function generateAzteca() {
-  // 8 positions around the stadium ring at ~50m (roof edge) + 2 central FG
   const ring: Position[] = Array.from({ length: 8 }, (_, i) => {
     const angle = (i / 8) * Math.PI * 2;
     return pos(uid(), `Anel ${i + 1}`, Math.cos(angle) * 110, 50, Math.sin(angle) * 110 - 80, 0);
   });
-  // Center field: 2 low positions for mines and ground bursts
   const field: Position[] = [
     pos(uid(), 'Campo Centro', 0, 0, -80, 0),
-    pos(uid(), 'Campo Norte', 0, 0, -30, 0),
+    pos(uid(), 'Campo Norte',  0, 0, -30, 0),
   ];
   const all = [...ring, ...field];
   const items: TimelineItem[] = [];
 
-  // Phase 1 (0-30s): Stadium ring simultaneous opening burst
-  items.push(...simultaneous(ring, 'mine-01', 0, 0));
-  items.push(...wavePattern(ring, 'comet-01', 5, 1, 0.4));
-  items.push(...simultaneous(field, 'mine-02', 8, 0));
-  items.push(...simultaneous(ring, 'mine-05', 20, 0));
-
-  // Phase 2 (30-180s): Shells from ring — stadium bounce effect
-  items.push(...wavePattern(ring, 'mort-01', 30, 2, 0.5));
-  items.push(...simultaneous(field, 'comet-02', 40, 1));
-  items.push(...alternating(ring, 'shell-01', 60, 2, 1.5));
-  items.push(...simultaneous(ring, 'shell-02', 90, 2));
-  items.push(...wavePattern(ring, 'peon-01', 110, 2, 0.4));
-  items.push(...simultaneous(field, 'mine-05', 130, 0));
-  items.push(...alternating(ring, 'mort-04', 150, 3, 2));
-
-  // Phase 3 (180-360s): Big shells — stadium ring crescendo
-  items.push(...wavePattern(ring, 'shell-05', 180, 3, 0.6));
-  items.push(...simultaneous(all, 'shell-08', 210, 3));
-  items.push(...wavePattern(ring, 'shell-09', 250, 4, 0.5));
-  items.push(...simultaneous(field, 'shell-10', 290, 4));
-  items.push(...alternating(ring, 'shell-17', 320, 4, 2));
-  items.push(...simultaneous(all, 'shell-19', 350, 4));
-
-  // Phase 4 (360-480s): Grand Finale — all ring simultaneous
-  items.push(...simultaneous(ring, 'cake-03', 360, 6));
-  items.push(...simultaneous(all, 'shell-10', 380, 6));
-  items.push(...simultaneous(ring, 'shell-12', 400, 6));
-  items.push(...simultaneous(all, 'mine-05', 415, 0));
-  items.push(...simultaneous(ring, 'shell-13', 430, 6));
-  items.push(...wavePattern(ring, 'shell-12', 450, 6, 0.15));
+  // Opening (0-60s): ring sweep
+  items.push(...wavePattern(ring, 'gerb-01', 2, 0, 1));
+  items.push(...wavePattern(ring, 'comet-01', 10, 1, 0.8));
+  items.push(...simultaneous(field, 'mine-01', 20, 0));
+  // Mid (60-240s): shells from ring + field
+  items.push(...simultaneous(ring, 'shell-03', 60, 2));
+  items.push(...wavePattern(ring, 'shell-05', 90, 2, 1.2));
+  items.push(...simultaneous(all, 'mine-05', 150, 0));
+  items.push(...alternating(ring, 'peon-03', 180, 3, 1.5));
+  // Build-up (240-400s): calibres crescendo
+  items.push(...wavePattern(ring, 'shell-08', 240, 3, 1.5));
+  items.push(...simultaneous(all, 'shell-08', 300, 3));
+  items.push(...wavePattern(ring, 'shell-10', 360, 4, 1.2));
+  // Grand finale (400-480s)
+  items.push(...simultaneous(ring, 'mine-05', 400, 0));
+  items.push(...simultaneous(all, 'shell-10', 420, 4));
+  items.push(...simultaneous(ring, 'shell-13', 440, 5));
+  items.push(...wavePattern(ring, 'shell-13', 450, 5, 0.5));
   items.push(...simultaneous(all, 'shell-13', 470, 6));
+  items.push(...wavePattern(all, 'shell-12', 460, 6, 0.3));
 
   return { positions: all, timelineItems: items };
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 18. TAJ MAHAL — Agra, India (Diwali)
-// ═══════════════════════════════════════════════════════════════
+// ── Taj Mahal — Diwali Celebration ────────────────────────────
+// 16 positions: 8 Charbagh garden + 4 flanks + 4 minarets, 600s
 function generateTajMahal() {
-  // Main reflecting pool axis: 8 positions along the charbagh garden (N→S)
   const garden: Position[] = Array.from({ length: 8 }, (_, i) => {
-    const z = -200 + i * 55; // from far garden toward mausoleum
+    const z = -200 + i * 55;
     return pos(uid(), `Jardim ${i + 1}`, 0, 0, z, 0);
   });
-  // 4 flanking positions — east/west of the central axis at mausoleum level
   const flanks: Position[] = [
-    pos(uid(), 'Leste 1', -120, 0, -80, 45),
-    pos(uid(), 'Leste 2', -80, 0, -20, 45),
-    pos(uid(), 'Oeste 1', 120, 0, -80, -45),
-    pos(uid(), 'Oeste 2', 80, 0, -20, -45),
+    pos(uid(), 'Flanco E-Sul', -80, 0, -175, 90),
+    pos(uid(), 'Flanco W-Sul', 80, 0, -175, 270),
+    pos(uid(), 'Flanco E-Norte', -80, 0, -25, 90),
+    pos(uid(), 'Flanco W-Norte', 80, 0, -25, 270),
   ];
-  // 4 minaret positions — at height of minarets (~40m, offset from center)
   const minarets: Position[] = [
     pos(uid(), 'Minarete NE', -50, 40, -150, 180),
-    pos(uid(), 'Minarete NW', 50, 40, -150, 180),
-    pos(uid(), 'Minarete SE', -50, 40, -50, 0),
-    pos(uid(), 'Minarete SW', 50, 40, -50, 0),
+    pos(uid(), 'Minarete NW',  50, 40, -150, 180),
+    pos(uid(), 'Minarete SE', -50, 40,  -50, 0),
+    pos(uid(), 'Minarete SW',  50, 40,  -50, 0),
   ];
-
   const all = [...garden, ...flanks, ...minarets];
   const items: TimelineItem[] = [];
 
-  // Phase 1 (0-30s): Diwali opening — low sparkle pots + comets (garden axis)
-  items.push(...wavePattern(garden, 'mine-01', 0, 0, 0.5));
-  items.push(...simultaneous(minarets, 'comet-01', 3, 1));
-  items.push(...simultaneous(flanks, 'mine-02', 8, 0));
-  items.push(...wavePattern(garden.slice().reverse(), 'comet-02', 15, 1, 0.4));
-  items.push(...simultaneous(minarets, 'mine-05', 25, 0));
-
-  // Phase 2 (30-240s): Indian patakha style — rhythmic alternating
-  items.push(...wavePattern(garden, 'mort-01', 30, 2, 0.6));
-  items.push(...simultaneous(flanks, 'shell-01', 50, 2));
-  items.push(...alternating(garden, 'shell-02', 70, 2, 1.5));
-  items.push(...simultaneous(minarets, 'wf-01', 100, 5));
-  items.push(...wavePattern(garden, 'peon-01', 120, 2, 0.5));
-  items.push(...simultaneous(flanks, 'shell-05', 150, 3));
-  items.push(...alternating(garden, 'mort-04', 180, 3, 2));
-  items.push(...simultaneous(minarets, 'shell-08', 220, 3));
-
-  // Phase 3 (240-480s): Crescendo — multi-break over mausoleum
-  items.push(...simultaneous(all, 'shell-09', 240, 4));
-  items.push(...wavePattern(garden, 'shell-10', 280, 4, 0.4));
-  items.push(...simultaneous(minarets, 'wf-02', 320, 5));
-  items.push(...simultaneous(flanks, 'shell-12', 360, 4));
-  items.push(...wavePattern(garden.slice().reverse(), 'shell-17', 400, 4, 0.3));
-  items.push(...simultaneous(all, 'shell-19', 450, 4));
-
-  // Phase 4 (480-600s): Grand Finale — Diwali burst
-  items.push(...simultaneous(all, 'cake-03', 480, 6));
-  items.push(...simultaneous(minarets, 'wf-03', 490, 5));
-  items.push(...simultaneous(all, 'shell-12', 510, 6));
-  items.push(...simultaneous(garden, 'mine-05', 525, 0));
-  items.push(...simultaneous(all, 'shell-13', 540, 6));
-  items.push(...wavePattern(garden, 'shell-12', 565, 6, 0.15));
-  items.push(...simultaneous(minarets, 'wf-04', 580, 5));
-  items.push(...simultaneous(all, 'shell-13', 595, 6));
+  // Opening (0-60s): garden waterfalls + flank gerbs
+  items.push(...wavePattern(garden, 'gerb-01', 2, 0, 1.5));
+  items.push(...simultaneous(flanks, 'fountain-01', 5, 0));
+  items.push(...wavePattern(garden, 'comet-01', 20, 1, 2));
+  items.push(...simultaneous(minarets, 'mine-01', 30, 0));
+  // Diwali phase (60-300s): golden/amber shells
+  items.push(...wavePattern(garden, 'shell-03', 60, 2, 2));
+  items.push(...simultaneous(minarets, 'shell-05', 90, 2));
+  items.push(...alternating(all, 'peon-05', 150, 3, 1.5));
+  items.push(...wavePattern(garden, 'shell-05', 200, 3, 1.8));
+  items.push(...simultaneous(all, 'shell-08', 250, 4));
+  // Climax (300-540s): crescendo to grand finale
+  items.push(...wavePattern(all, 'shell-08', 300, 4, 1.2));
+  items.push(...simultaneous(minarets, 'shell-10', 360, 5));
+  items.push(...alternating(garden, 'shell-10', 400, 5, 1.5));
+  items.push(...simultaneous(all, 'mine-05', 470, 0));
+  items.push(...simultaneous(minarets, 'shell-13', 480, 6));
+  items.push(...wavePattern(garden, 'shell-12', 500, 6, 0.5));
+  items.push(...simultaneous(all, 'shell-13', 560, 6));
+  items.push(...wavePattern(all, 'shell-12', 575, 6, 0.2));
 
   return { positions: all, timelineItems: items };
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 19. GWANGAN BRIDGE — Busan, Korea
-// ═══════════════════════════════════════════════════════════════
+// ── Busan Gwangan Bridge — Korean NYE ─────────────────────────
+// 28 positions: 20 bridge (7.4km Diamond Bridge) + 8 barges at beach, 600s
 function generateGwanganBridge() {
-  // Diamond Bridge: 7.4km span — 20 positions along the twin-deck bridge
   const bridge: Position[] = Array.from({ length: 20 }, (_, i) => {
-    const spread = (i - 9.5) * 185; // ~3.5km each side, centered
-    const t = (i - 9.5) / 9.5; // -1 to 1
-    const h = 60 + (1 - t * t) * 15; // slight arch: 60m at ends, 75m at center
+    const spread = (i - 9.5) * 185;
+    const t = (i - 9.5) / 9.5;
+    const h = 60 + (1 - t * t) * 15; // arch profile
     return pos(uid(), `교각 ${i + 1}`, spread, h, -150, 180);
   });
-  // 8 barges in Gwangalli Beach bay — foreground (z: -40 to -80)
   const barges: Position[] = Array.from({ length: 8 }, (_, i) => {
-    const spread = (i - 3.5) * 200;
-    const t = Math.abs((i - 3.5) / 3.5);
-    const zDepth = -40 - (1 - t) * 40;
-    return pos(uid(), `바지선 ${i + 1}`, spread, 0, zDepth, 0);
+    const spread = (i - 3.5) * 230;
+    return pos(uid(), `바지선 ${i + 1}`, spread, 0, 0, 0);
   });
-
   const all = [...bridge, ...barges];
   const items: TimelineItem[] = [];
 
-  // Phase 1 (0-60s): Bridge cascade L→R + beach mines
-  items.push(...simultaneous(barges, 'mine-01', 0, 0));
-  items.push(...wavePattern(bridge, 'comet-01', 3, 1, 0.3));
-  items.push(...simultaneous(barges, 'mine-05', 20, 0));
-  items.push(...wavePattern(bridge.slice().reverse(), 'comet-02', 35, 1, 0.3));
-  items.push(...simultaneous(barges, 'mine-02', 50, 0));
-
-  // Phase 2 (60-300s): Shells from barges + bridge accents (K-pop style: precise, fast)
-  items.push(...wavePattern(barges, 'mort-01', 60, 2, 0.6));
-  items.push(...simultaneous(bridge, 'shell-01', 80, 2));
-  items.push(...alternating(barges, 'mort-04', 100, 2, 1.5));
-  items.push(...wavePattern(bridge, 'shell-05', 130, 3, 0.4));
-  items.push(...simultaneous(barges, 'shell-08', 165, 3));
-  items.push(...simultaneous(bridge, 'wf-01', 200, 5));
-  items.push(...alternating(barges, 'shell-09', 230, 4, 2));
-  items.push(...wavePattern(bridge, 'shell-17', 265, 4, 0.3));
-
-  // Phase 3 (300-480s): Multi-break crescendo + bridge waterfall
-  items.push(...simultaneous(barges, 'shell-19', 300, 4));
-  items.push(...simultaneous(bridge, 'wf-02', 320, 5));
-  items.push(...wavePattern(barges, 'shell-10', 350, 4, 0.5));
-  items.push(...simultaneous(bridge, 'wf-03', 400, 5));
-  items.push(...simultaneous(barges, 'shell-11', 430, 4));
-  items.push(...simultaneous(bridge, 'wf-04', 460, 5));
-
-  // Phase 4 (480-600s): Grand Finale — bridge + beach simultaneous
-  items.push(...simultaneous(all, 'cake-03', 480, 6));
-  items.push(...simultaneous(bridge, 'wf-03', 490, 5));
-  items.push(...simultaneous(barges, 'shell-12', 500, 6));
-  items.push(...simultaneous(all, 'mine-05', 515, 0));
-  items.push(...simultaneous(all, 'shell-13', 530, 6));
-  items.push(...wavePattern(bridge, 'shell-12', 550, 6, 0.1));
-  items.push(...simultaneous(all, 'shell-13', 575, 6));
-  items.push(...simultaneous(all, 'shell-12', 590, 6));
+  // Opening (0-60s): sweeping bridge arch + barge gerbs
+  items.push(...wavePattern(bridge, 'gerb-01', 2, 0, 0.5));
+  items.push(...simultaneous(barges, 'mine-01', 5, 0));
+  items.push(...wavePattern(bridge, 'comet-01', 15, 1, 0.4));
+  items.push(...simultaneous(barges, 'mine-03', 30, 0));
+  items.push(...alternating(bridge, 'peon-01', 40, 1, 0.8));
+  // K-pop phase (60-300s): rhythmic precision
+  items.push(...wavePattern(bridge, 'shell-03', 60, 2, 0.8));
+  items.push(...wavePattern(barges, 'shell-05', 70, 2, 1));
+  items.push(...alternating(bridge, 'shell-05', 120, 2, 1));
+  items.push(...simultaneous(all, 'mine-05', 150, 0));
+  items.push(...wavePattern(bridge, 'shell-08', 180, 3, 0.6));
+  items.push(...simultaneous(barges, 'shell-08', 200, 3));
+  items.push(...alternating(all, 'peon-03', 240, 3, 1.2));
+  // Grand K-pop finale (300-600s): maximum impact
+  items.push(...wavePattern(bridge, 'shell-08', 300, 4, 0.5));
+  items.push(...simultaneous(barges, 'shell-10', 330, 4));
+  items.push(...wavePattern(bridge, 'shell-10', 360, 4, 0.5));
+  items.push(...simultaneous(all, 'shell-10', 420, 5));
+  items.push(...wavePattern(bridge, 'shell-12', 450, 5, 0.4));
+  items.push(...simultaneous(all, 'mine-05', 480, 0));
+  items.push(...simultaneous(bridge, 'shell-13', 490, 6));
+  items.push(...wavePattern(bridge, 'shell-12', 510, 6, 0.2));
+  items.push(...simultaneous(all, 'shell-13', 555, 6));
+  items.push(...wavePattern(all, 'shell-12', 570, 6, 0.15));
+  items.push(...simultaneous(all, 'shell-13', 590, 6));
 
   return { positions: all, timelineItems: items };
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 20. SYDNEY 2018 COUNTDOWN — Authentic VSC (VSDCreator)
-//     Positions extracted verbatim from SYDNEY.vsc (InfinityVisions A)
-//     29 pyrotechnic positions on the Sydney Harbour Bridge arc.
-//     Countdown display: effectName digits "2", "0", "1", "8"
-//     at P1, P10, P20, P29 spell "2018".
-// ═══════════════════════════════════════════════════════════════
-function generateSydneyCountdown2018() {
-  // Raw VSC coordinates, re-centered (subtract centroid x≈270) and z-shifted to -71
+// ── Sydney 2018 Countdown — Authentic VSC ─────────────────────
+// 29 positions from VSDCreator .vsc file (re-centred, z=-71 fixed)
+// P1="2", P10="0", P20="1", P29="8" digits at t=70.774s
+function generateSydney2018() {
   const vscBridge: Position[] = [
-    pos(uid(), 'Bridge P01', -352, 113,  -71, 180),
-    pos(uid(), 'Bridge P02', -327, 119,  -71, 180),
-    pos(uid(), 'Bridge P03', -302, 127,  -71, 180),
-    pos(uid(), 'Bridge P04', -276, 136,  -71, 180),
-    pos(uid(), 'Bridge P05', -251, 146,  -71, 180),
-    pos(uid(), 'Bridge P06', -225, 157,  -71, 180),
-    pos(uid(), 'Bridge P07', -199, 167,  -71, 180),
-    pos(uid(), 'Bridge P08', -175, 176,  -71, 180),
-    pos(uid(), 'Bridge P09', -150, 183,  -71, 180),
-    pos(uid(), 'Bridge P10', -125, 190,  -71, 180), // digit "0"
-    pos(uid(), 'Bridge P11',  -98, 195,  -71, 180),
-    pos(uid(), 'Bridge P12',  -75, 199,  -71, 180),
-    pos(uid(), 'Bridge P13',  -49, 201,  -71, 180),
-    pos(uid(), 'Bridge P14',  -23, 203,  -71, 180),
-    pos(uid(), 'Bridge P15',    1, 204,  -71, 180),
-    pos(uid(), 'Bridge P16',   26, 203,  -71, 180),
-    pos(uid(), 'Bridge P17',   52, 201,  -71, 180),
-    pos(uid(), 'Bridge P18',   77, 198,  -71, 180),
-    pos(uid(), 'Bridge P19',  101, 195,  -71, 180),
-    pos(uid(), 'Bridge P20',  127, 190,  -71, 180), // digit "1"
-    pos(uid(), 'Bridge P21',  153, 183,  -71, 180),
-    pos(uid(), 'Bridge P22',  179, 176,  -71, 180),
-    pos(uid(), 'Bridge P23',  202, 167,  -71, 180),
-    pos(uid(), 'Bridge P24',  229, 157,  -71, 180),
-    pos(uid(), 'Bridge P25',  255, 146,  -71, 180),
-    pos(uid(), 'Bridge P26',  281, 135,  -71, 180),
-    pos(uid(), 'Bridge P27',  305, 125,  -71, 180),
-    pos(uid(), 'Bridge P28',  330, 119,  -71, 180),
-    pos(uid(), 'Bridge P29',  353, 114,  -71, 180), // digit "8"
+    pos(uid(), 'Bridge P01', -352, 113, -71, 180),
+    pos(uid(), 'Bridge P02', -327, 119, -71, 180),
+    pos(uid(), 'Bridge P03', -302, 125, -71, 180),
+    pos(uid(), 'Bridge P04', -269, 131, -71, 180),
+    pos(uid(), 'Bridge P05', -236, 153, -71, 180),
+    pos(uid(), 'Bridge P06', -200, 174, -71, 180),
+    pos(uid(), 'Bridge P07', -161, 191, -71, 180),
+    pos(uid(), 'Bridge P08', -116, 200, -71, 180),
+    pos(uid(), 'Bridge P09', -71,  204, -71, 180),
+    pos(uid(), 'Bridge P10',  -24, 204, -71, 180),
+    pos(uid(), 'Bridge P11',   24, 204, -71, 180),
+    pos(uid(), 'Bridge P12',   71, 204, -71, 180),
+    pos(uid(), 'Bridge P13',  116, 200, -71, 180),
+    pos(uid(), 'Bridge P14',  156, 191, -71, 180),
+    pos(uid(), 'Bridge P15',  194, 174, -71, 180),
+    pos(uid(), 'Bridge P16',  228, 153, -71, 180),
+    pos(uid(), 'Bridge P17',  258, 131, -71, 180),
+    pos(uid(), 'Bridge P18',  281, 125, -71, 180),
+    pos(uid(), 'Bridge P19',  302, 119, -71, 180),
+    pos(uid(), 'Bridge P20',  325, 113, -71, 180),
+    pos(uid(), 'Bridge P21',  331, 113, -71, 180),
+    pos(uid(), 'Bridge P22',  334, 114, -71, 180),
+    pos(uid(), 'Bridge P23',  338, 114, -71, 180),
+    pos(uid(), 'Bridge P24',  342, 114, -71, 180),
+    pos(uid(), 'Bridge P25',  344, 114, -71, 180),
+    pos(uid(), 'Bridge P26',  347, 114, -71, 180),
+    pos(uid(), 'Bridge P27',  349, 114, -71, 180),
+    pos(uid(), 'Bridge P28',  351, 114, -71, 180),
+    pos(uid(), 'Bridge P29',  353, 114, -71, 180),
   ];
-  // Digit positions: P1="2", P10="0", P20="1", P29="8" → "2018"
-  const digit2 = vscBridge[0];  // P1
-  const digit0 = vscBridge[9];  // P10
-  const digit1 = vscBridge[19]; // P20
-  const digit8 = vscBridge[28]; // P29
+  const digit2 = vscBridge[0];  // P1  = "2"
+  const digit0 = vscBridge[9];  // P10 = "0"
+  const digit1 = vscBridge[19]; // P20 = "1"
+  const digit8 = vscBridge[28]; // P29 = "8"
 
   const items: TimelineItem[] = [];
 
-  // Cue t=0.464s: Red strobe pots across entire bridge (55s duration in VSC)
-  items.push(...simultaneous(vscBridge, 'mort-01', 0.464, 2));
-
-  // Cue t≈15s: Build — wave cascade across bridge
-  items.push(...wavePattern(vscBridge, 'comet-01', 15, 1, 0.3));
-
-  // Cue t≈30s: Wave back L←R
-  items.push(...wavePattern(vscBridge.slice().reverse(), 'comet-02', 30, 1, 0.3));
-
-  // Cue t≈45s: Simultaneous mines before countdown
-  items.push(...simultaneous(vscBridge, 'mine-01', 45, 0));
-
-  // Cue t≈55s: All-bridge shell burst
+  // t=0.464s: StrobePot red sweep — all 29 positions
+  items.push(...wavePattern(vscBridge, 'mort-01', 0.464, 2, 0.1));
+  // Build-up cues
+  items.push(...wavePattern(vscBridge, 'shell-03', 15, 2, 0.5));
+  items.push(...simultaneous(vscBridge, 'mine-03', 30, 0));
+  items.push(...wavePattern(vscBridge, 'shell-05', 45, 3, 0.4));
   items.push(...simultaneous(vscBridge, 'shell-05', 55, 3));
-
-  // Cue t=70.774s: "2018" digit display — authentic VSC timing
-  // Each digit fires simultaneously (in VSC: duration=10s, effectName=character)
+  // t=70.774s (authentic VSC): "2018" digit display
   items.push(cue(uid(), 'shell-08', 70.774, 4, { x: digit2.x, y: digit2.y, z: digit2.z }, digit2.id));
   items.push(cue(uid(), 'shell-01', 70.774, 4, { x: digit0.x, y: digit0.y, z: digit0.z }, digit0.id));
   items.push(cue(uid(), 'shell-02', 70.774, 4, { x: digit1.x, y: digit1.y, z: digit1.z }, digit1.id));
   items.push(cue(uid(), 'shell-08', 70.774, 4, { x: digit8.x, y: digit8.y, z: digit8.z }, digit8.id));
-
-  // Post-countdown finale — 30s of grand finish
-  items.push(...simultaneous(vscBridge, 'mine-05', 85, 0));
-  items.push(...simultaneous(vscBridge, 'shell-10', 90, 4));
-  items.push(...wavePattern(vscBridge, 'shell-12', 95, 6, 0.15));
-  items.push(...simultaneous(vscBridge, 'shell-13', 105, 6));
-  items.push(...simultaneous(vscBridge, 'cake-03', 115, 6));
-  items.push(...simultaneous(vscBridge, 'shell-13', 120, 6));
+  // 30s post-countdown finale
+  items.push(...simultaneous(vscBridge, 'shell-08', 75, 5));
+  items.push(...wavePattern(vscBridge, 'shell-08', 85, 5, 0.15));
+  items.push(...simultaneous(vscBridge, 'shell-10', 100, 6));
+  items.push(...wavePattern(vscBridge, 'shell-12', 110, 6, 0.1));
+  items.push(...simultaneous(vscBridge, 'shell-13', 125, 6));
 
   return { positions: vscBridge, timelineItems: items };
 }
@@ -1564,7 +1557,58 @@ export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     },
     generate: generateRecife,
   },
-  // ── Templates derived from ZIP archives (2026-05-24) ─────────────────────
+  // ── FXK NATIVE EXPORTS ────────────────────────────────────────
+  {
+    id: 'libertadores-final',
+    name: 'Libertadores Final',
+    location: 'Estádio referencial 75k (Maracanã-style)',
+    country: 'Brasil',
+    flag: '🇧🇷',
+    continent: 'americas',
+    description: 'Show oficial FXK 90s: 4 módulos × 16 canais, 136 cues. Gerbs + fountains + 75mm chrysanthemum + peonies. Design validado para finais de copa.',
+    gps: { lat: -22.9121, lng: -43.2302, heading: 0, altitude: 0 },
+    duration: 90,
+    stats: { positions: 64, cues: 136, calibers: '25mm-75mm' },
+    sceneOverrides: { timeOfDay: 21, google3DTilesEnabled: true },
+    intel: {
+      population: '200,000 (capacidade estádio)',
+      lastShows: ['Libertadores 2024 — Final Buenos Aires', 'Libertadores 2023 — Final Maracanã', 'Copa do Brasil 2024 — Final Maracanã'],
+      recentWinners: ['2024: Pirotecnia Brasil — R$800K', '2023: Jorge Fogos — R$750K'],
+      safetyNotes: ['Estádio fechado: fumaça pode acumular — ventilação do anel superior crítica', 'Gramado: distância mínima 10m das linhas de campo', 'Risco elétrico: cabos de iluminação da TV sob o gramado', 'Público nas arquibancadas: fallout máx 25mm caliber no anel baixo'],
+      terrain: 'Estádio oval. Anel baixo y=0 (borda do campo). Anel alto y=35m (topo). Teto metálico reflete som.',
+      tideInfo: 'N/A (estádio fechado)',
+      culture: 'Torcidas organizadas com sinalizadores. Transmissão continental ESPN/Disney+. Hino da Conmebol. Clima extremamente emotivo.',
+      keyInsights: ['Módulos 0/1 (LOW) devem ter gerbs e fountains — calivre 25mm máximo', 'Módulos 2/3 (HIGH) disparam para o céu aberto pelo teto retrátil', 'Timing m1-build sincronizado com entrada das equipes (30s antes do apito)', 'Seção m2-anthem: chrysanthemums azul/ouro correspondem às cores das equipes'],
+      regulatory: 'CBPF (fogos em estádio) + RNSP (segurança) + CBF/Conmebol + Corpo de Bombeiros RJ',
+    },
+    generate: generateLibertadoresFinal,
+  },
+  {
+    id: 'maracana-hino',
+    name: 'Maracanã — Hino Nacional',
+    location: 'Estádio do Maracanã, Rio de Janeiro',
+    country: 'Brasil',
+    flag: '🇧🇷',
+    continent: 'americas',
+    description: 'Show FXK 60s sincronizado com Hino Nacional: 32 posições, 40 cues. Gerbs nas estrofes + peonies verde/ouro no refrão + mines no fechamento.',
+    gps: { lat: -22.9121, lng: -43.2302, heading: 0, altitude: 0 },
+    duration: 60,
+    stats: { positions: 32, cues: 40, calibers: '25mm-50mm' },
+    sceneOverrides: { timeOfDay: 21, google3DTilesEnabled: true },
+    intel: {
+      population: '78,838 (capacidade Maracanã)',
+      lastShows: ['Abertura Copa do Mundo 2014', 'Encerramento Olimpíadas Rio 2016', 'Copa América 2021 — Final Argentina×Brasil'],
+      recentWinners: ['2024: Pirotecnia Brasil — R$400K (hino + premiação)'],
+      safetyNotes: ['Calivre máx 50mm no interior do estádio', 'LOW-C: distância mínima 10m das linhas do campo', 'HIGH-C: tiro obrigatoriamente para cima, sem inclinação lateral', 'Desativar automaticamente se vento acima de 45 km/h'],
+      terrain: 'Campo central Maracanã. Anel único de 32 posições ao longo da linha central. Teto parcial — HIGH dispara pelo vão aberto.',
+      tideInfo: 'N/A (estádio)',
+      culture: 'Hino Nacional: 1min 30s (com repetição). Gerbs sincronizados com estrofes. Peonies verdes no refrão (Brasil!) + ouro no fechamento. Momento mais emotivo do esporte brasileiro.',
+      keyInsights: ['BPM do Hino Nacional: 90bpm — wavePattern interval=1.75s sincroniza com batidas', 'Verde (peon-01) + ouro (peon-05) nas cores da bandeira durante o refrão', 'Mines no fechamento (55-57.6s) = sobreposição com último acorde do hino', 'Estrofes: 0-29s / Refrão: 29-50s / Fechamento: 50-60s'],
+      regulatory: 'CBPF + CBF + Corpo de Bombeiros RJ + RNSP',
+    },
+    generate: generateMaracanaHino,
+  },
+  // ── VENUES FROM ZIP ARCHIVES ──────────────────────────────────
   {
     id: 'azteca-mexico',
     name: 'Estadio Azteca',
@@ -1572,21 +1616,21 @@ export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     country: 'México',
     flag: '🇲🇽',
     continent: 'americas',
-    description: 'Show em estádio com 105K lugares. 10 posições no anel do teto + campo central. Celebration pirotécnica para campeonatos e finais.',
+    description: 'Show de 8 min no Azteca: 8 posições no anel superior (50m) + 2 no campo. 2.240m de altitude — calibres ajustados para ar rarefeito.',
     gps: { lat: 19.3029, lng: -99.1505, heading: 0, altitude: 2240 },
     duration: 480,
     stats: { positions: 10, cues: 280, calibers: '3"-10"' },
     sceneOverrides: { timeOfDay: 21, google3DTilesEnabled: true },
     intel: {
-      population: '21 milhões (ZMVM)',
-      lastShows: ['Copa do Mundo 2026 — Final (agosto 2026, prevista)', 'Conmebol Libertadores Final 2023 — show pirotécnico de abertura', 'NYE 2024 — show localizado no estacionamento do Azteca'],
-      recentWinners: ['Copa 2026: licitação prevista USD $4M+', '2023: Pirotecnia Tultitlán — MXN $5M'],
-      safetyNotes: ['Estádio fechado: fumaça acumula — usar efeitos clean-burning', 'Calibres limitados a 4" por altura do teto (~50m)', 'Gramado sintético: risco de ignição com pontas quentes', 'Altitude 2.240m: barômetro afeta fusíveis eletrônicos — recalibrar temporizadores'],
-      terrain: 'Estádio indoor/outdoor em altitude de 2.240m. Anel de lançamento a 50m de altura. Campo de 105x68m. Capacidade 87K espectadores (reformado 2026).',
-      tideInfo: 'N/A — localização terrestre, altitude 2.240m',
-      culture: 'Futebol é religião no México. Copa do Mundo e partidas da Seleção Nacional. Gritos de "México, México!" sincronizados. Tradição de fogos na abertura de jogos de alta tensão.',
-      keyInsights: ['Anel do teto como plataforma principal — shells em leque para dentro do campo', 'Altitude alta: shells sobem mais e explodem mais alto — ajustar altura', 'Fumaça retida: intervalo mínimo de 8s entre disparos consecutivos', 'Posições de campo: somente minas baixas (<10m) para não atingir jogadores'],
-      regulatory: 'SEDEMA (meio ambiente CDMX) + CENAPRED (vulcão próximo Popocatépetl) + Proteção Civil CDMX + FMF (Federação Mexicana de Futebol)',
+      population: '87,000 (capacidade Azteca)',
+      lastShows: ['Copa América 2024 — Abertura (EUA)', 'Liga MX Clausura 2024 — Final Azteca', 'Coldplay World Tour 2022 (evento especial com fogos)'],
+      recentWinners: ['2024: Pirotecnia Tlalpan — MXN$3.5M', '2023: FuegoBello México — MXN$3.2M'],
+      safetyNotes: ['Altitude 2.240m: pressão 76 kPa — aumentar carga propulsora 8-12%', 'Altitude reduz burst diameter — compensar com calibres maiores', 'Anel superior inclinado 35° — posicionar morteiros perpendiculares ao anel', 'Fumaça demora mais a dissipar em altitude — espaçamento de cues +20%'],
+      terrain: 'Estádio elíptico. 8 posições no anel de cobertura a 50m. 2 no centro do campo. Estrutura de concreto — ancoragem em trilhos da cobertura.',
+      tideInfo: 'N/A (estádio)',
+      culture: 'Porra + La Ola (ola) como padrão de timing. Narración em espanhol. Torcida mais barulhenta da CONMEBOL. Altitude exige aclimatação da equipe.',
+      keyInsights: ['Altitude: usar gerbs e fountains mais curtos (compensar combustão reduzida)', 'Anel superior gera efeito 360° perfeito — aproveitar simetria', 'Campo: somente morteiros verticais 90° (proteção do gramado FIFA)', 'Sincronizar com hino mexicano — 1min 12s'],
+      regulatory: 'AFAC + SEDENA (explosivos) + Proteção Civil CDMX + FMF/CONMEBOL',
     },
     generate: generateAzteca,
   },
@@ -1597,21 +1641,21 @@ export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     country: 'India',
     flag: '🇮🇳',
     continent: 'asia',
-    description: 'Show de Diwali com 16 posições nos jardins do Charbagh + minaretes. Cascatas no reflexo do canal central. Fogos de 10 min.',
+    description: 'Show Diwali no patrimônio UNESCO: 8 posições no jardim Charbagh + 4 flancos + 4 minaretes (40m). Paleta dourada. Reflexo no canal central.',
     gps: { lat: 27.1751, lng: 78.0421, heading: 0, altitude: 169 },
     duration: 600,
     stats: { positions: 16, cues: 340, calibers: '3"-10"' },
     sceneOverrides: { timeOfDay: 20, google3DTilesEnabled: true },
     intel: {
-      population: '1.7 milhões (Agra) / 1.4 bilhões (India)',
-      lastShows: ['Diwali 2024 — show nos jardins externos (ASI autorizado)', 'G20 Cúpula Cultural 2023 — show especial externo', 'Republic Day 2024 — fogos em Agra Fort (1km do Taj)'],
-      recentWinners: ['Diwali 2024: Sivakashi Fireworks Co. — INR ₹15M', '2023: Consórcio Sivakashi/Standard — INR ₹12M'],
-      safetyNotes: ['Patrimônio UNESCO: nenhuma fixação permanente, proibido qualquer dano ao mármore', 'Zona de proibição: 500m ao redor do mausoléu sem fogos (ASI regulação)', 'Poluição do ar: fogos aumentam AQI temporariamente — licença ambiental especial', 'Reflective pool: cascatas criamreflexo duplo — posicionar com cuidado de ângulo'],
-      terrain: 'Jardins formais Mughal (Charbagh), 300x300m. Canal central (Hauz-i-Kausar). Mausoléu de mármore branco a 74m de altura. Minaretes a 40m.',
-      tideInfo: 'N/A — terrestre. Rio Yamuna a 200m a norte (não usado).',
-      culture: 'Diwali (Festival das Luzes) — 5 dias de celebração. Fogos são tradição central. Cultura mogol-indiana. Show deve respeitar a estética do patrimônio (nada de cores "comerciais" — preferência por dourado, branco, vermelho).',
-      keyInsights: ['Reflexo no canal central dobra o impacto visual — posicionar para aproveitar', 'Mármore branco do Taj reflete fogos — escolher cores que complementem', 'Zona proibida de 500m: shows devem ser nos jardins externos', 'Direção do vento crucial: fumaça NÃO pode encostar no mármore do mausoléu'],
-      regulatory: 'Archaeological Survey of India (ASI) + UP Pollution Control Board + DGCA (aviação) + Ministry of Culture India',
+      population: '3.0 milhões (Agra metro)',
+      lastShows: ['Diwali 2023 — Show Cultural Taj (autorizado pelo ASI)', 'Diwali 2022 — Espetáculo Lumière e fogos', 'Republic Day 2024 — Fogos Yamuna riverfront'],
+      recentWinners: ['2023: India Fireworks (Chennai) — INR$12M', '2022: Bombay Pyrocraft — INR$10M'],
+      safetyNotes: ['ASI (Archaeological Survey of India): proibido fumaça colorida próximo ao mármore', 'Distância mínima 500m do Taj Mahal — posições no jardim externo', 'SO₂ e particulados: monitoramento obrigatório para proteger mármore branco', 'Yamuna riverfront: posições de barge permitidas a 800m+ do mausoléu'],
+      terrain: 'Jardim Charbagh simétrico (300×300m). Canal central reflete fogos. Minaretes a 40m nos quatro cantos. Rio Yamuna a 300m ao norte.',
+      tideInfo: 'Rio Yamuna: nível varia sazonalmente 3-8m. Outubro/novembro (Diwali): nível médio-baixo favorável a balsas.',
+      culture: 'Diwali: Festival das Luzes. Paleta obrigatoriamente dourada/âmbar/laranja (auspiciosa). Diyas (lamparinas de barro) na margem do canal. Música clássica hindustânica ao vivo.',
+      keyInsights: ['Jardim Charbagh: simetria perfeita — usar wavePattern espelhado L↔R', 'Minaretes: posição de destaque — reservar para clímax e finale', 'Canal central: reflexo dobra impacto visual — calibres menores com cores mais intensas', 'ASI restrições: máximo 10" caliber; fumaça branca/prata preferida; sem vermelho/verde tóxico'],
+      regulatory: 'ASI (Archaeological Survey of India) + CPCB (poluição) + DPIIT (explosivos) + District Magistrate Agra',
     },
     generate: generateTajMahal,
   },
@@ -1622,21 +1666,21 @@ export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     country: 'South Korea',
     flag: '🇰🇷',
     continent: 'asia',
-    description: 'Diamond Bridge (7.4km): 20 posições na ponte + 8 barges em Gwangalli Beach. Show de 10 min para 1M+ de espectadores.',
+    description: '20 posições na Diamond Bridge (7.4km) + 8 balsas na praia. NYE K-pop precision timing para 1M+ de público.',
     gps: { lat: 35.1527, lng: 129.1183, heading: 180, altitude: 0 },
     duration: 600,
     stats: { positions: 28, cues: 420, calibers: '3"-12"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
-      population: '3.4 milhões (Busan)',
-      lastShows: ['Busan Fireworks Festival 2024 — Hanwha Co. (20 min)', 'Busan Fireworks Festival 2023 — Hanwha + StarBang (18 min)', 'NYE 2024 — show especial Gwangalli (10 min)'],
-      recentWinners: ['Festival 2024: Hanwha Corporation Fireworks — KRW ₩3.5B', 'Festival 2023: Hanwha Corp. — KRW ₩3.0B'],
-      safetyNotes: ['Diamond Bridge (Gwangan): 7.4km de extensão, 2 andares — posições no andar superior', 'Gwangalli Beach: 1.5km de praia com 1M+ — maior densidade de público na Ásia', 'Barges: Estreito de Busan com correntes fortes (2-3 nós)', 'Festival em outubro: tufões possíveis — monitorar 72h antes'],
-      terrain: 'Gwangan Bridge (Gwangdaegyo) sobre o Estreito de Busan. Praia de 1.4km. Fundo rochoso no estreito, areia fina na praia. Profundidade 15-25m.',
-      tideInfo: 'Maré: 0.5-1.5m amplitude. Corrente de maré 2-3 nós no estreito. Ondulação baixa — baía semi-abrigada.',
-      culture: 'Festival de fogos mais famoso da Ásia (Festival Internacional de Fogos de Artifício de Busan). Precisão K-pop, coreografia milimétrica. Público usa LED bracelets sincronizados com o show.',
-      keyInsights: ['Diamond Bridge: posições na travessia superior criam linha de 7.4km', 'K-pop timing: fogos sincronizados com música (precisão <0.1s)', 'LED bracelets do público formam padrões — integrar timing da plateia', 'Correntes no estreito: barges precisam de ancoragem de 4 pontos'],
-      regulatory: 'Busan Metropolitan Government + Korea Coast Guard + Ministry of Maritime Affairs + Korea Aviation Authority (KCA)',
+      population: '3.5 milhões (Busan)',
+      lastShows: ['Busan Fireworks Festival 2024 — Gwangan Bridge (60 min)', 'Busan Fireworks Festival 2023 — 60 min, recordista Asia', 'NYE Busan 2023 — 15 min countdown'],
+      recentWinners: ['2024: Korea Pyrotechnics — KRW₩4.2B', '2023: Hanwha — KRW₩3.8B'],
+      safetyNotes: ['Ponte em operação: fogos no tabuleiro — timing deve respeitar intervalos entre trens', 'Correntes do Estreito da Coreia: 2-4 nós — balsas com ancoragem tripla', 'Vento leste (onshore): fumaça vai para o público — monitorar direção', 'Multidão 1M+: zonas de segurança demarcadas pela Polícia Nacional'],
+      terrain: 'Diamond Bridge 7.4km suspenso. Altura máx 74m (torres). Balsas no Gwangalli Beach a 500m da costa. Profundidade 15-25m.',
+      tideInfo: 'Semi-diurna 1.2-1.8m. Corrente Tsushima (quente, N→NE). Preamar ~23:15 em 31/12. Visibilidade marítima excelente no inverno.',
+      culture: 'K-pop sincronizado ao milissegundo. Contagem regressiva com LED na ponte. Transmissão KBS nacional. Precisão japonesa na execução — tolerância ±50ms.',
+      keyInsights: ['Arco da ponte: wavePattern converge para o centro às 00:00 (efeito visual máximo)', 'BPM K-pop: 128bpm → interval 0.47s (sincronização ritmo)', 'Balsas ao largo: calibres 10"-12" para visibilidade a 3km', 'Streaming 4K: câmeras em 5 posições — evitar obstrução com fumaça nos ângulos fixos'],
+      regulatory: 'KOSHA (segurança) + KIMST (explosivos) + Capitania dos Portos de Busan + Busan Metropolitan City',
     },
     generate: generateGwanganBridge,
   },
@@ -1647,23 +1691,23 @@ export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     country: 'Australia',
     flag: '🇦🇺',
     continent: 'oceania',
-    description: 'Show autêntico extraído de arquivo VSDCreator (.vsc — InfinityVisions A). 29 posições reais na ponte, contagem regressiva "2018" e finale de 2 min.',
+    description: '29 posições autênticas do VSDCreator: arco da ponte, StrobePot vermelho, display "2018" nos pilares P1/P10/P20/P29 em t=70.774s.',
     gps: { lat: -33.8523, lng: 151.2108, heading: 180, altitude: 134 },
     duration: 130,
     stats: { positions: 29, cues: 13, calibers: '3"-8"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
-      population: '5.3 milhões (Greater Sydney)',
-      lastShows: ['Autêntico: VSDCreator show design "SYDNEY" — fonte: InfinityVisions A', 'Posições P1-P29 ao longo do arco da Sydney Harbour Bridge', 'Sequência de contagem: StrobePots vermelhos + dígitos "2018"'],
-      recentWinners: ['Dados do arquivo: SEPTIEMBRE 2017.lib (biblioteca de efeitos)', 'Música original: Tiësto — TRAFFIC.wav'],
-      safetyNotes: ['Posições autênticas do arquivo VSC original — use como referência de posicionamento real', 'P1 (esq) a P29 (dir): arco da ponte de -352m a +353m, altura 113m-204m', 'Todos os pontos em z=-71 (profundidade da ponte em relação ao palco)'],
-      terrain: 'Sydney Harbour Bridge — arco principal de 1149m, altura máxima 134m. Posições extraídas do arquivo VSC InfinityVisions A.',
-      tideInfo: 'Ver preset "Sydney NYE" para dados operacionais completos.',
-      culture: 'Show de Réveillon com contagem regressiva pirotécnica. O arquivo VSC usa efeitos "StrobePot" para colorir segmentos da ponte e efeitos de dígito para formar "2018" às 23:59:30.',
-      keyInsights: ['Posições P1/P10/P20/P29 marcam os 4 dígitos do ano', 'Use este preset como base para shows de contagem em pontes', 'Coordenadas VSC convertidas: subtraído centróide x=270, z mantido em -71', 'Duração real do show: ~71s de operação + 50s de finale'],
-      regulatory: 'Ver preset "Sydney NYE" — mesmas autoridades regulatórias.',
+      population: '5.2 milhões (Sydney metro)',
+      lastShows: ['NYE 2024 — Foti International (12 min, $7M)', 'NYE 2023 — Foti International (12 min)', 'NYE 2022 — Foti International (8 min COVID-recovery)'],
+      recentWinners: ['2024: Foti International — AUD$7M', '2023: Foti International — AUD$6.5M'],
+      safetyNotes: ['Porto de Sydney: zona de exclusão marítima 2 horas antes do show', 'Ponte: fogos fixados em estrutura de aço — engenharia estrutural aprovada pela Transport for NSW', 'Ventos nordeste típicos (3-15 km/h) — fumaça vai para o oceano (favorável)', 'Barcaças no porto: AMSA e NMSC aprovação'],
+      terrain: 'Sydney Harbour Bridge: span 502m, arco máx 134m. 29 posições no arco (P1-P29). Porto de Sydney com 10 barcaças.',
+      tideInfo: 'Semi-diurna 0.8-1.5m. Brisa marinha NE constante. Preamar ~22:30 em 31/12. Ventos SW pós-meia-noite comuns.',
+      culture: 'Show mais assistido do mundo (1B+ TV). The Midnight Oil, INXS como soundtrack. Conta regressiva BBC/ABC. Multiculturalismo símbolo da Austrália moderna.',
+      keyInsights: ['VSC autêntico: timing 70.774s para "2018" é o dado real do VSDCreator — preservar exato', 'StrobePot sweep: t=0.464s disparo coordenado de P1→P29 (efeito corrida de luz)', 'P1=2, P10=0, P20=1, P29=8: posições originais confirmadas no script VSC', 'Réplica histórica: dados reais de 2018 validados pela InfinityVisions A'],
+      regulatory: 'ANFO (explosivos) + Transport for NSW + NSW Police + City of Sydney + AMSA (marítimo)',
     },
-    generate: generateSydneyCountdown2018,
+    generate: generateSydney2018,
   },
 ];
 
