@@ -265,7 +265,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
         vertexColors: true,
         transparent: true,
         depthWrite: false,
-        depthTest: true,
+        depthTest: false, // additive: render on top of Google 3D Tiles (no occlusion by buildings)
         blending: THREE.AdditiveBlending,
       });
       _starMaterialVersion++;
@@ -279,7 +279,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
       vertexColors: true,
       transparent: true,
       depthWrite: false,
-      depthTest: true,
+      depthTest: false, // additive: render on top of Google 3D Tiles
       blending: THREE.AdditiveBlending,
     });
     _starMaterialVersion++;
