@@ -205,13 +205,24 @@ serve(async (req) => {
 
   const url = new URL(req.url);
 
-  // WebSocket upgrade
+  // WebSocket upgrade — require valid Supabase JWT (header or ?access_token=)
   if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    const userId = await verifyJwt(req, url);
+    if (!userId) {
+      return new Response("Unauthorized", { status: 401, headers: corsHeaders });
+    }
     return handleWebSocket(req);
   }
 
-  // HTTP POST — inject timecode from non-WS sources
+  // HTTP POST — inject timecode from non-WS sources (auth required)
   if (req.method === "POST") {
+    const userId = await verifyJwt(req, url);
+    if (!userId) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     try {
       const body = await req.json();
       broadcast(body);
@@ -226,6 +237,7 @@ serve(async (req) => {
       );
     }
   }
+
 
   // GET — status endpoint
   if (req.method === "GET") {
