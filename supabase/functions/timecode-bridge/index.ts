@@ -1,5 +1,33 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+/**
+ * Validate Supabase JWT passed either via Authorization header or
+ * `?access_token=` query-string parameter (browsers cannot set headers
+ * on WebSocket upgrades, so query-string is the standard fallback).
+ * Returns the user id when valid, null otherwise.
+ */
+async function verifyJwt(req: Request, url: URL): Promise<string | null> {
+  const headerAuth = req.headers.get("Authorization");
+  const queryToken = url.searchParams.get("access_token");
+  const token = headerAuth?.startsWith("Bearer ")
+    ? headerAuth.slice(7)
+    : queryToken;
+  if (!token) return null;
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: `Bearer ${token}` } } },
+    );
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) return null;
+    return user.id;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Timecode Bridge — WebSocket relay for external LTC/MTC timecode.
