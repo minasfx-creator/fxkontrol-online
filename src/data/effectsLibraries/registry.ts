@@ -29,6 +29,7 @@ export type EffectManufacturer =
   | 'Magic'
   | 'Winda'
   | 'Amazon Fireworks'
+  | 'Finale 3D'
   | 'Other';
 
 export interface MergedEffectEntry {
@@ -92,7 +93,7 @@ export function findFinalePartByEffectId(id: string): FinalePart | undefined {
 
 // ── Manufacturer detection ───────────────────────────────────────────
 const MANUFACTURER_PRIORITY: EffectManufacturer[] = [
-  'Curated', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon Fireworks', 'Other',
+  'Curated', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon Fireworks', 'Finale 3D', 'Other',
 ];
 
 function manufacturerOf(e: Effect, source: 'curated' | 'fwsim' | 'finale' | 'standard-effects'): EffectManufacturer {
@@ -105,6 +106,7 @@ function manufacturerOf(e: Effect, source: 'curated' | 'fwsim' | 'finale' | 'sta
   if (e.id.startsWith('fl-magic-')) return 'Magic';
   if (e.id.startsWith('fl-winda-')) return 'Winda';
   if (e.id.startsWith('fl-amazon-')) return 'Amazon Fireworks';
+  if (e.id.startsWith('fl-finale-')) return 'Finale 3D';
   return 'Other';
 }
 
@@ -135,7 +137,7 @@ export function getMergedEffectsCatalog(): MergedEffectsCatalog {
   const byFp = new Map<string, MergedEffectEntry>();
   const byManufacturer: Record<EffectManufacturer, number> = {
     Curated: 0, FWsim: 0, Showven: 0, Lidu: 0, Magic: 0, Winda: 0,
-    'Amazon Fireworks': 0, Other: 0,
+    'Amazon Fireworks': 0, 'Finale 3D': 0, Other: 0,
   };
 
   for (const { src, list } of sources) {
@@ -182,6 +184,7 @@ const MANUFACTURER_BY_SLUG: Record<FinaleLibraryId, string> = {
   magic:   'Magic Fireworks',
   winda:   'Winda',
   amazon:  'Amazon Fireworks',
+  finale:  'Finale 3D',
 };
 
 /** Per-manufacturer summary entry. */

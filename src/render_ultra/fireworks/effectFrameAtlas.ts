@@ -89,6 +89,15 @@ export interface SecondaryEffect {
   particleType: ParticleTypeId;
   gravityScale: number;
   dragScale: number;
+  /**
+   * Fraction of parent star velocity inherited by secondary particles (0–1).
+   * Physically: how much momentum carries through the secondary ignition.
+   *   - crossette  ≈ 0.6  (daughter stars keep flying outward along arm)
+   *   - dragon_egg ≈ 0.45 (moderate carry-through)
+   *   - willow     ≈ 0.10 (heavy stars, ignition resets momentum)
+   * Defaults to 0.25 when omitted (back-compat).
+   */
+  velocityInheritance?: number;
 }
 
 /** SFX audio event relative to the burst moment (t=0) */
@@ -367,11 +376,12 @@ const ATLAS: Record<string, EffectAtlasEntry> = {
         particleType: PTYPE.STAR,
       },
       {
-        // Willow arc: stars reach peak then cascade downward
+        // Willow arc: stars reach peak then cascade downward.
+        // biasUpward raised 0 → 1.8 so chorão stars crest before drooping.
         name: 'star_arc',
         tStart: 0.02, tEnd: 0.40,
         emissionRate: 0,
-        vel: { speedMin: 16, speedMax: 24, coneHalfAngle: 180, axisElevation: 40, biasUpward: 0 },
+        vel: { speedMin: 16, speedMax: 24, coneHalfAngle: 180, axisElevation: 40, biasUpward: 1.8 },
         tempKStart: 3200, tempKEnd: 2400,
         sizeStart: 1.8, sizeEnd: 1.6,
         gravityScale: 1.0,
@@ -425,6 +435,7 @@ const ATLAS: Record<string, EffectAtlasEntry> = {
         tempK: 2000, size: 0.25, lifetime: 0.8,
         particleType: PTYPE.CRACKLE,
         gravityScale: 2.0, dragScale: 1.2,
+        velocityInheritance: 0.10,  // heavy Fe stars — ignition resets momentum
       },
     ],
     sfxProfile: [
@@ -463,11 +474,14 @@ const ATLAS: Record<string, EffectAtlasEntry> = {
         particleType: PTYPE.STAR,
       },
       {
-        // Kamuro arc — slower than peony, graceful drape
+        // Kamuro arc — slower than peony, graceful drape.
+        // biasUpward raised from 0 → 2.5: sustains upward loft during the arc phase
+        // so stars reach peak altitude before curtaining down. Without this, kamuro
+        // drapes immediately and appears too low.
         name: 'golden_drape',
         tStart: 0.04, tEnd: 0.55,
         emissionRate: 0,
-        vel: { speedMin: 10, speedMax: 20, coneHalfAngle: 180, axisElevation: 45, biasUpward: 0 },
+        vel: { speedMin: 10, speedMax: 20, coneHalfAngle: 180, axisElevation: 45, biasUpward: 2.5 },
         tempKStart: 3200, tempKEnd: 2200,
         sizeStart: 1.7, sizeEnd: 1.5,
         gravityScale: 1.5,      // noticeable droop characteristic
@@ -648,6 +662,7 @@ const ATLAS: Record<string, EffectAtlasEntry> = {
         tempK: 3800, size: 1.2, lifetime: 1.4,
         particleType: PTYPE.STAR,
         gravityScale: 1.0, dragScale: 0.9,
+        velocityInheritance: 0.6,   // daughter stars keep flying outward along the arm
       },
     ],
     sfxProfile: [

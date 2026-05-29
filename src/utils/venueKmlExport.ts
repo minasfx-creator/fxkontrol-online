@@ -10,7 +10,7 @@
  * Output is NOTAM-friendly and openable in Google Earth / QGIS.
  * Read-only: no safety state, no hardware. All claims documentary.
  */
-import JSZip from 'jszip';
+// jszip loaded dynamically inside buildVenueKmz — kept out of initial bundle.
 import type { VenueShowPreset } from '@/lib/showVenuePresets';
 import { nfpaMinDistanceM } from '@/utils/joiGeoHelpers';
 
@@ -163,6 +163,7 @@ export function buildVenueKml(preset: VenueShowPreset): string {
 /** Build a KMZ (ZIP containing doc.kml) blob for a venue preset. */
 export async function buildVenueKmz(preset: VenueShowPreset): Promise<Blob> {
   const kml = buildVenueKml(preset);
+  const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
   zip.file('doc.kml', kml);
   zip.file(

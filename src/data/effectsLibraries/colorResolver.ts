@@ -43,11 +43,32 @@ const NAME_RGB: Record<string, [number, number, number]> = {
   ruby: [242, 25, 76], lavender: [160, 63, 255], turquoise: [40, 163, 204],
   violet: [204, 102, 255], indigo: [127, 63, 255], plum: [178, 25, 127],
   peach: [204, 127, 25], lime: [89, 178, 28], fuchsia: [216, 89, 229],
-  // Portuguese aliases (Magic + Amazon use these)
+  // Portuguese aliases (Magic + Amazon + Finale 3D Brazilian library)
   vermelho: [242, 25, 25], verde: [38, 178, 28], azul: [76, 102, 255],
-  branco: [191, 191, 216], prateado: [216, 226, 232], dourado: [255, 210, 122],
-  amarelo: [255, 226, 74], laranja: [229, 102, 25], roxo: [191, 63, 255],
+  branco: [191, 191, 216], prateado: [216, 226, 232], prata: [216, 226, 232],
+  dourado: [255, 210, 122], ouro: [255, 210, 122],
+  amarelo: [255, 226, 74], laranja: [229, 102, 25],
+  roxo: [191, 63, 255], roxa: [191, 63, 255], lilás: [178, 89, 229],
   rosa: [216, 89, 191], ciano: [81, 163, 204],
+  // Abbreviations used in Finale 3D Brazilian libraries
+  vd: [38, 178, 28],    // Vd = Verde
+  vm: [242, 25, 25],    // Vm = Vermelho
+  az: [76, 102, 255],   // Az = Azul
+  am: [255, 226, 74],   // Am = Amarelo
+  // Other common names in Brazilian pyrotechnics
+  argento: [216, 226, 232],            // Italian "argento" = silver (used in Brazil)
+  'amarelo canário': [255, 235, 50],   // Canary yellow — bright citric yellow
+  água: [81, 163, 204],               // Água = water/cyan
+  agua: [81, 163, 204],
+  misto: [255, 210, 122],             // Misto = mixed → warm gold default
+  multicolor: [255, 210, 122],        // Multicolor → warm gold default
+  // Additional Brazilian-library names found in Réveillon 2025 show data
+  tiziu: [255, 226, 74],             // Tiziu bird = canary yellow
+  prata: [216, 226, 232],            // Prata = silver (duplicate of prateado)
+  violeta: [204, 102, 255],          // Violeta = violet
+  lilás: [178, 89, 229],             // Lilás = lilac
+  'outros': [255, 210, 122],         // Outros/Other = warm gold default
+  'other': [255, 210, 122],
 };
 
 function parseHex(input: string): [number, number, number] | null {
@@ -100,4 +121,42 @@ export function resolveEffectColor(raw: string | null | undefined): ResolvedColo
 /** Convenience for callers that only care about the hex (idempotent). */
 export function resolveEffectColorHex(raw: string | null | undefined): string {
   return resolveEffectColor(raw).hex;
+}
+
+/**
+ * Chemical spectral emission color for use in cinemaBurstShader `uChemicalColor`.
+ *
+ * Maps Brazilian pyrotechnic color names → physical emission spectra of the
+ * corresponding chemical compounds, as [R, G, B] normalized to [0,1].
+ *
+ * Source: Weingart "Pyrotechnics" (1947) + Lancaster "Fireworks" (1992).
+ *   Strontium   → red    (SrCl₂)  ~650 nm
+ *   Barium      → green  (BaCl₂)  ~514 nm
+ *   Copper      → blue   (CuCl₂)  ~430 nm
+ *   Sodium      → yellow (NaNO₃)  ~589 nm
+ *   Magnesium/Ti → white (blackbody ~5000K)
+ *   Iron/charcoal→ gold  (blackbody ~2200K)
+ */
+export function resolveChemicalEmissionColor(raw: string | null | undefined): [number, number, number] {
+  const lower = (raw ?? '').toLowerCase().trim();
+  // Strontium: red family
+  if (/vermelho|red|ruby|cerise|scarlet/i.test(lower)) return [1.0, 0.06, 0.02];
+  // Barium: green family
+  if (/verde|green|lime|esmeralda/i.test(lower)) return [0.04, 1.0, 0.10];
+  // Copper chloride: blue family
+  if (/azul|blue|ciano|cyan|turquoise|aqua/i.test(lower)) return [0.05, 0.20, 1.0];
+  // Sodium: yellow family
+  if (/amarelo|yellow|canário|limão|lemon/i.test(lower)) return [1.0, 0.88, 0.02];
+  // Rubidium / lithium: violet/purple
+  if (/roxo|roxa|violeta|violet|purple|lilás|lilas/i.test(lower)) return [0.72, 0.08, 1.0];
+  // Strontium + sodium mix: orange
+  if (/laranja|orange|peach/i.test(lower)) return [1.0, 0.32, 0.02];
+  // Strontium + copper: pink/rose
+  if (/rosa|pink|magenta|fuchsia/i.test(lower)) return [1.0, 0.12, 0.55];
+  // Magnesium / titanium: white-hot (near-blackbody, slight blue cast)
+  if (/branco|white|prata|argento|silver|prateado/i.test(lower)) return [0.95, 0.98, 1.0];
+  // Iron / charcoal: warm gold (blackbody ~2200K)
+  if (/ouro|gold|dourado|brocade|brocado|willow|chor[aã]o/i.test(lower)) return [1.0, 0.72, 0.10];
+  // Default: warm gold (most common pyrotechnic emission)
+  return [1.0, 0.72, 0.10];
 }

@@ -1,13 +1,13 @@
 /**
  * FX KONTROL · Drone LED Light System
- * Realistic LED emission with HDR bloom halos and distance falloff.
+ * Realistic LED emission with HDR bloom halos, distance falloff, and pulse animation.
  */
 
 import * as THREE from 'three';
 
 export interface DroneLightConfig {
   color: THREE.Color;
-  intensity: number;      // HDR multiplier
+  intensity: number;      // HDR multiplier (default 3.5)
   radius: number;         // falloff distance
   pulseFreq: number;      // Hz, 0 = static
   haloSize: number;       // volumetric halo scale
@@ -50,8 +50,9 @@ export function createLEDHaloMaterial(color: THREE.Color, intensity: number): TH
 
 /**
  * Create a complete drone light rig (main LED + nav lights).
+ * Returns an `update(time)` callback for pulse animation.
  */
-export function createDroneLightRig(mainColor: THREE.Color, hdrMult = 3.5) {
+export function createDroneLightRig(mainColor: THREE.Color, hdrMult = 3.5, pulseFreq = 0) {
   const group = new THREE.Group();
 
   // Main LED — bottom-center
@@ -71,11 +72,31 @@ export function createDroneLightRig(mainColor: THREE.Color, hdrMult = 3.5) {
   rearSprite.position.set(0, 0, -0.5);
   group.add(rearSprite);
 
+  let _color = mainColor.clone();
+  let _hdrMult = hdrMult;
+  let _pulseFreq = pulseFreq;
+
   return {
     group,
-    updateColor(color: THREE.Color) {
+
+    updateColor(color: THREE.Color, intensity = _hdrMult, freq = _pulseFreq) {
+      _color = color.clone();
+      _hdrMult = intensity;
+      _pulseFreq = freq;
       (mainHalo.material as THREE.SpriteMaterial).dispose();
-      mainHalo.material = createLEDHaloMaterial(color, hdrMult);
+      mainHalo.material = createLEDHaloMaterial(color, intensity);
+    },
+
+    /** Call every frame with elapsed time (seconds) to animate pulse. */
+    update(time: number) {
+      if (_pulseFreq <= 0) return;
+      // Sine pulse: smooth brightness oscillation
+      const pulse = 0.5 + 0.5 * Math.sin(time * _pulseFreq * Math.PI * 2);
+      const mat = mainHalo.material as THREE.SpriteMaterial;
+      mat.opacity = Math.min(pulse * Math.min(_hdrMult / 5, 1), 1);
+      // Scale breathe: slightly larger at peak
+      const s = 3.5 + pulse * 1.0;
+      mainHalo.scale.set(s, s, 1);
     },
   };
 }

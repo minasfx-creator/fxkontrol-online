@@ -149,10 +149,7 @@ fn blackbody_full(temp_k: f32) -> vec3<f32> {
   return vec3<f32>(r, g, b);
 }
 
-// Legacy alias used by brightness falloff (kept for backward compat)
-fn blackbody_tint(temp: f32) -> vec3<f32> {
-  return blackbody_full(temp);
-}
+// (blackbody_full is the only entry point — no legacy alias needed)
 
 fn soft_pulse(t: f32) -> f32 {
   return 0.65 + 0.35 * sin(t * 6.28318 + sin(t * 13.7) * 0.5);
@@ -163,6 +160,12 @@ fn update_particle(p: ptr<function, Particle>) {
 
   let age = part.pos.w;
   let life = max(part.vel.w, 0.0001);
+
+  // Skip dead particles — don't waste compute or corrupt their positions.
+  // (age written back each tick, so once age≥life the slot stays inert
+  //  until the CPU compacts or reuses it.)
+  if (age >= life) { return; }
+
   let t_norm = saturate(age / life);       // 0=birth, 1=death
   let alive = 1.0 - t_norm;
 
@@ -228,9 +231,13 @@ fn update_particle(p: ptr<function, Particle>) {
     part.vel.w
   );
 
-  // Rational drag (stable for large dt)
-  let drag_force = 1.0 / (1.0 + drag * length(part.vel.xyz) * params.dt);
-  part.vel = vec4<f32>(part.vel.xyz * drag_force, part.vel.w);
+  // Rational drag (stable for large dt).
+  // Extra guard: clamp velocity magnitude before drag so a dt spike (tab switch,
+  // GC pause) cannot overdamp a particle to near-zero and make it "pop" frozen.
+  let rawSpeed = length(part.vel.xyz);
+  let cappedVel = select(part.vel.xyz, part.vel.xyz * (200.0 / rawSpeed), rawSpeed > 200.0);
+  let drag_force = 1.0 / (1.0 + drag * length(cappedVel) * params.dt);
+  part.vel = vec4<f32>(cappedVel * drag_force, part.vel.w);
 
   // Position integration
   part.pos = vec4<f32>(
@@ -248,7 +255,11 @@ fn update_particle(p: ptr<function, Particle>) {
   let thermal_floor = 800.0;  // residual ember temperature
   // temperature decay: T(t) = T0 * exp(-k * t^0.5 / life^0.5)
   let t_sqrt = sqrt(t_norm);
-  let k_decay = 1.8 + 1.2 * (1.0 - thermal_init / 8000.0); // hotter = slower relative decay
+  // Clamp thermal_init to [1000, 8000] before k_decay to prevent:
+  //   • k_decay < 0 when thermal_init > 8000 K (titanium, Mg) → infinite glow
+  //   • k_decay > 3.0 when thermal_init < 1000 K → instant blackout
+  let t_clamped = clamp(thermal_init, 1000.0, 8000.0);
+  let k_decay = clamp(1.8 + 1.2 * (1.0 - t_clamped / 8000.0), 0.4, 3.2);
   let current_temp = mix(thermal_init, thermal_floor, saturate(1.0 - exp(-k_decay * t_sqrt)));
 
   // Brightness: energy proportional to temperature^4 (Stefan-Boltzmann radiation)
@@ -472,11 +483,6 @@ function cpuBlackbodyFull(tempK: number): [number, number, number] {
   else b = Math.max(0, Math.min(1, 0.5432067891 * Math.log(t - 10) - 1.1962540185));
 
   return [r, g, b];
-}
-
-// Legacy alias
-function cpuBlackbodyTint(temp: number): [number, number, number] {
-  return cpuBlackbodyFull(temp);
 }
 
 function cpuSoftPulse(t: number): number {
