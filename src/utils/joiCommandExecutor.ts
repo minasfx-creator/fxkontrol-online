@@ -617,7 +617,7 @@ function executeCommand(cmd: JoiCommand): JoiCommandResult {
         }
 
         // Cake/candle reserva janela própria (não empilha cues em cima)
-        let lastByPos = new Map<number, number>();
+        const lastByPos = new Map<number, number>();
         cueList.forEach((c: any) => {
           const posId = posMap.get(c.positionIndex);
           const last = lastByPos.get(c.positionIndex) ?? -Infinity;

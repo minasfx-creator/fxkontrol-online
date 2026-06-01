@@ -12,7 +12,7 @@
 
 import type { ValidationContext, ValidationIssue, Validator } from '../types';
 import { useProjectStore } from '@/store/useProjectStore';
-import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 
 interface DeviceRule {
   matchCategory: RegExp;
@@ -47,7 +47,7 @@ const RULES: DeviceRule[] = [
 ];
 
 function effectCategory(effectId: string): string {
-  const e = EFFECT_LIBRARY.find((x) => x.id === effectId);
+  const e = findEffectById(effectId);
   // EffectLibrary entries vary; try a few common keys.
   const anyE = e as unknown as { category?: string; type?: string; name?: string };
   return (anyE?.category ?? anyE?.type ?? anyE?.name ?? '').toString();

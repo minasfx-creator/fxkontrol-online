@@ -12,7 +12,7 @@
  */
 
 import { useProjectStore } from '@/store/useProjectStore';
-import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 import type { TimelineItem } from '@/types/projectTypes';
 
 export interface FireOneExportResult {
@@ -44,7 +44,7 @@ function csvEscape(v: string | number | undefined | null): string {
 }
 
 function effectMeta(effectId: string) {
-  return EFFECT_LIBRARY.find((e) => e.id === effectId);
+  return findEffectById(effectId);
 }
 
 export function exportFireOneFDB(): FireOneExportResult {

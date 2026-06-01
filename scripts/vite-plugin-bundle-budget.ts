@@ -113,15 +113,15 @@ export function bundleBudget(opts: Options = {}): Plugin {
 
       rows.sort((a, b) => b.gzip - a.gzip);
 
-      // eslint-disable-next-line no-console
+       
       console.log('\n[bundle-budget] synchronous initial payload (gzip):');
       for (const r of rows) {
-        // eslint-disable-next-line no-console
+         
         console.log(`  ${fmt(r.gzip).padStart(9)}  ${r.file}`);
       }
-      // eslint-disable-next-line no-console
+       
       console.log(`  ─────────────────`);
-      // eslint-disable-next-line no-console
+       
       console.log(`  ${fmt(total).padStart(9)}  TOTAL  (budget: ${maxKB} KB)`);
 
       if (total > maxBytes) {
@@ -135,7 +135,7 @@ export function bundleBudget(opts: Options = {}): Plugin {
           this.warn?.(msg);
         }
       } else {
-        // eslint-disable-next-line no-console
+         
         console.log(`[bundle-budget] ✓ within budget (${fmt(maxBytes - total)} headroom)\n`);
       }
     },

@@ -66,7 +66,7 @@ export class EcsWorld {
   /** Allocate a slot; returns -1 if full. */
   spawn(d: SpawnDescriptor): number {
     const cap = this.capacity;
-    let i = this._cursor;
+    const i = this._cursor;
     for (let n = 0; n < cap; n++) {
       const idx = (i + n) % cap;
       if ((this.flags[idx] & FLAG.ALIVE) === 0) {

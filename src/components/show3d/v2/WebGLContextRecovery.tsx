@@ -23,12 +23,12 @@ export function WebGLContextRecovery({
     const canvas = gl.domElement;
     const handleLost = (e: Event) => {
       e.preventDefault(); // tell browser we want it back
-      // eslint-disable-next-line no-console
+       
       console.warn('[SkyCanvas2] webglcontextlost — pausing render');
       onChange(true);
     };
     const handleRestored = () => {
-      // eslint-disable-next-line no-console
+       
       console.info('[SkyCanvas2] webglcontextrestored — resuming render');
       onChange(false);
     };

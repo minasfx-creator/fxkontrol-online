@@ -20,7 +20,7 @@ export default function SegmentToolButton({ tool, disabled }: Props) {
   const onClick = () => {
     const res = executeViewportCommand(tool);
     if (!res.ok) {
-      // eslint-disable-next-line no-console
+       
       console.warn('[viewport-tools] command rejected', tool.command, res.reason);
     }
   };

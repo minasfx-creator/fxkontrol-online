@@ -144,7 +144,7 @@ export function parseFinaleLightingScript(csvText: string): LightingScriptImport
   const seen = new Set<string>();
   const cues: DMXCue[] = [];
   const fixtureSet = new Set<string>();
-  let eventSet = new Set<number>();
+  const eventSet = new Set<number>();
 
   for (let idx = 0; idx < rawRows.length; idx++) {
     const row = rawRows[idx];

@@ -51,7 +51,7 @@ export function getAiShowBuilderLayoutMode(): AiShowBuilderLayoutMode {
  */
 export function getPipelineModel(
   plan: ShowPlan,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   _layoutMode: AiShowBuilderLayoutMode,
 ): AiShowPipelineModel {
   return {

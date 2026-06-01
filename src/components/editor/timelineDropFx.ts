@@ -11,7 +11,7 @@
  *     drop-flash (fxk-drop-flash) at exactly the snapped timestamp.
  */
 import { useSyncExternalStore } from 'react';
-import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 import {
   getActiveGrid,
   snapTime,
@@ -96,7 +96,7 @@ const BEAT_SNAP_PX = 8;
 function effectDurationFor(effectId?: string, durationOverride?: number): number {
   if (typeof durationOverride === 'number') return durationOverride;
   if (!effectId) return 2;
-  const e = EFFECT_LIBRARY.find((ef) => ef.id === effectId);
+  const e = findEffectById(effectId);
   return e?.duration ?? 2;
 }
 

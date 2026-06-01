@@ -16,7 +16,7 @@
  */
 
 import { useProjectStore } from '@/store/useProjectStore';
-import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 
 export interface ShowvenExportResult {
   filename: string;
@@ -63,7 +63,7 @@ export function exportShowvenPCX(): ShowvenExportResult {
   for (const it of sorted) {
     if (written >= MAX_CUES) break;
 
-    const eff = EFFECT_LIBRARY.find((e) => e.id === it.effectId);
+    const eff = findEffectById(it.effectId);
     const color = it.colorOverride ?? eff?.color ?? '';
 
     // Derive group/channel

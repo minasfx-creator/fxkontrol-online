@@ -577,7 +577,7 @@ export default function SkyCanvasPage() {
 
   // Cue drop handlers
   const dropEffectAt = useCallback((effectId: string, t: number) => {
-    const fx = EFFECT_LIBRARY.find((e) => e.id === effectId);
+    const fx = findEffectById(effectId);
     if (!fx) return;
     useProjectStore.getState().addCueMarker({
       id: `cue-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
