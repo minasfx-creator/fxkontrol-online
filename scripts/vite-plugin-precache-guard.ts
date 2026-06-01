@@ -88,7 +88,7 @@ export function precacheGuard(opts: PrecacheGuardOptions = {}): PrecacheGuardRes
     apply: "build",
     buildStart() {
       if (oversized.length === 0) {
-        // eslint-disable-next-line no-console
+         
         console.log(
           `\n[precache-guard] OK — nenhum arquivo em ${publicDir}/ excede ${fmtBytes(maxBytes)}.\n`,
         );
@@ -105,7 +105,7 @@ export function precacheGuard(opts: PrecacheGuardOptions = {}): PrecacheGuardRes
       if (failOnExceed) {
         this.error(banner);
       } else {
-        // eslint-disable-next-line no-console
+         
         console.warn(banner);
       }
     },

@@ -101,7 +101,7 @@ describe('Show3DEngine playback auto-advance', () => {
     const engine = new Show3DEngine();
     engine.loadPlan(plan());
     patchRenderer(engine);
-    let lastSnap = engine.subscribePlayback(() => {});
+    const lastSnap = engine.subscribePlayback(() => {});
     lastSnap(); // unsubscribe immediately, we'll re-subscribe to capture
     let snap: { playing: boolean; time: number } | null = null;
     engine.subscribePlayback((s) => { snap = s; });

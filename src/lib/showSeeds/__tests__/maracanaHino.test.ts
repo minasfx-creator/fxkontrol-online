@@ -73,7 +73,7 @@ describe('Maracanã Hino · Phase 1 exit certification', () => {
   it('produces ZERO error-severity verification failures', () => {
     const errs = result.issues.filter((i) => !i.passed && i.severity === 'error');
     if (errs.length > 0) {
-      // eslint-disable-next-line no-console
+       
       console.error('Maracanã verification errors:', errs.map((e) => `${e.id}: ${e.detail}`));
     }
     expect(errs).toEqual([]);

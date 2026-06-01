@@ -17,7 +17,7 @@ let _head = 0;
 let _filled = 0;
 let _smoothDelta = 1 / 60;
 let _fps = 60;
-let _fpsHistory = new Float64Array(60);
+const _fpsHistory = new Float64Array(60);
 let _fpsHead = 0;
 let _fpsFilled = 0;
 

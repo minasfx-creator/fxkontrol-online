@@ -33,7 +33,7 @@ let seekOffset = 0;
 let playbackSpeed = 1.0;
 let bpm = 120;
 let cues: CueData[] = [];
-let firedCueIds = new Set<string>();
+const firedCueIds = new Set<string>();
 let lastTickTime = 0;
 
 // Pre-allocated DMX buffer (512 channels)

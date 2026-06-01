@@ -62,7 +62,7 @@ describe('Phase 1 exit criterion · entire catalog', () => {
       it('emits ZERO error-severity verification failures', () => {
         const errs = result.issues.filter((i) => !i.passed && i.severity === 'error');
         if (errs.length > 0) {
-          // eslint-disable-next-line no-console
+           
           console.error(
             `[${entry.id}] verification errors:`,
             errs.map((e) => `${e.id}: ${e.detail}`),

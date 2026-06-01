@@ -357,7 +357,7 @@ function buildPresetVelocities(
     tp[i] = Math.random() * Math.PI * 2;
     sparkle[i] = Math.random() * 999 + i;
     let vx = 0, vy = 0, vz = 0;
-    let life = (lifeAvg + (Math.random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
+    const life = (lifeAvg + (Math.random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
 
     switch (preset.geometry) {
       case 'ring': {

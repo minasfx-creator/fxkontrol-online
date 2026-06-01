@@ -70,10 +70,10 @@ export function sitemapFromRegistry(options: SitemapPluginOptions = {}): Plugin 
 
       const count = (xml.match(/<url>/g) || []).length;
       const rel = path.relative(root, outputPath) || outputPath;
-      // eslint-disable-next-line no-console
+       
       console.log(`[sitemap] wrote ${rel} (${count} URLs from publicRoutes.mjs)`);
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('[sitemap] generation failed — keeping previous sitemap.xml:', err);
       // Don't break the build / dev server over a sitemap glitch.
     }

@@ -42,9 +42,9 @@ export function stepTs(world: EcsWorld, dt: number): void {
     const c4 = i * 4;
 
     // 1. gravity
-    let ax = accel[p3];
+    const ax = accel[p3];
     let ay = accel[p3 + 1];
-    let az = accel[p3 + 2];
+    const az = accel[p3 + 2];
     if (f & FLAG.HAS_GRAVITY) ay += GRAVITY_Y;
 
     // 2. integrate velocity

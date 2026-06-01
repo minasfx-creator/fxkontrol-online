@@ -51,6 +51,6 @@ export function assertRuntimeEnv(): void {
     throw new Error(msg);
   }
   // Dev: just warn — local devs without .env still need the app to render.
-  // eslint-disable-next-line no-console
+   
   console.warn(msg);
 }

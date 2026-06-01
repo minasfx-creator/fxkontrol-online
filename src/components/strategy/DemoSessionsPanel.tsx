@@ -59,7 +59,7 @@ export function DemoSessionsPanel() {
     setLoading(false);
   };
 
-  useEffect(() => { reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user?.id]);
+  useEffect(() => { reload();   }, [user?.id]);
 
   const submit = async () => {
     if (!user) return;

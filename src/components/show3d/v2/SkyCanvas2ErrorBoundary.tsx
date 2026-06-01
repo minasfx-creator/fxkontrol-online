@@ -32,7 +32,7 @@ export class SkyCanvas2ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(err: Error, info: ErrorInfo): void {
-    // eslint-disable-next-line no-console
+     
     console.warn('[SkyCanvas2] viewport crashed →', err.message, info.componentStack);
     this.props.onError?.(err, info);
   }

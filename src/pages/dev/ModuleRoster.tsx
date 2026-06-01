@@ -90,7 +90,7 @@ export default function ModuleRoster() {
       }
     }
     return [...seen, ...gaps].sort((a, b) => a.address - b.address);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [state.modules, state.cable.lastReplyAt, state.radio.lastReplyAt]);
 
   const counts = useMemo(() => {
