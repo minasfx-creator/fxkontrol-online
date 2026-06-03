@@ -30,14 +30,24 @@ export type BridgeTransport =
 
 export type BridgeCommandType =
   | 'FIRE' | 'BATCH' | 'GPIO' | 'ESTOP'                // Physical — never retried
-  | 'CONT' | 'CDS' | 'STATUS' | 'HEARTBEAT' | 'VERSION' | 'CONFIRM'; // Read — may retry
+  | 'CONT' | 'CDS' | 'STATUS' | 'HEARTBEAT' | 'VERSION' | 'CONFIRM' // Read — may retry
+  | 'UNKNOWN';                                          // Fallback for untyped/legacy callers
 
 export type BridgeReasonCode =
   | 'NOT_CONNECTED'
   | 'LINK_NOT_HEALTHY'
   | 'TRANSPORT_DISCONNECTED'
   | 'STALE_SESSION'
-  | 'RETRY_RATE_LIMITED';
+  | 'RETRY_RATE_LIMITED'
+  | 'HEARTBEAT_TIMEOUT'
+  | 'COMMAND_TIMEOUT';
+
+/** Re-exported retry classification rule used by bridgeCommandPolicy. */
+export interface BridgeRetryRule {
+  commandType: BridgeCommandType;
+  retryable: boolean;
+  rationale?: string;
+}
 
 export type LinkHealth = 'disconnected' | 'handshaking' | 'healthy';
 
