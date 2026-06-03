@@ -16,7 +16,7 @@ import { getFwsimGraphics, getFwsimBloomCalibration } from '@/data/fwsimGraphics
 // Safe AGX resolution: postprocessing v7+ may rename or drop AGX enum value.
 // Fall back to ACES_FILMIC (perceptually similar) rather than crashing.
 const _AGX: ToneMappingMode = ('AGX' in ToneMappingMode)
-  ? (ToneMappingMode as Record<string, ToneMappingMode>).AGX
+  ? ((ToneMappingMode as unknown) as Record<string, ToneMappingMode>).AGX
   : ToneMappingMode.ACES_FILMIC;
 
 const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {

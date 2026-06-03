@@ -64,9 +64,7 @@ const NAME_RGB: Record<string, [number, number, number]> = {
   multicolor: [255, 210, 122],        // Multicolor → warm gold default
   // Additional Brazilian-library names found in Réveillon 2025 show data
   tiziu: [255, 226, 74],             // Tiziu bird = canary yellow
-  prata: [216, 226, 232],            // Prata = silver (duplicate of prateado)
   violeta: [204, 102, 255],          // Violeta = violet
-  lilás: [178, 89, 229],             // Lilás = lilac
   'outros': [255, 210, 122],         // Outros/Other = warm gold default
   'other': [255, 210, 122],
 };

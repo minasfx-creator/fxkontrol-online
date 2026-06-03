@@ -48,6 +48,8 @@ export class USBConnectionError extends Error {
     message: string,
     public readonly code: 'NOT_SUPPORTED' | 'ACCESS_DENIED' | 'NOT_FOUND' | 'ALREADY_CONNECTED' | 'UNKNOWN' = 'UNKNOWN',
     public readonly cause?: unknown,
+    /** Optional UX hint shown to the operator under the error message. */
+    public readonly hint?: string,
   ) {
     super(message);
     this.name = 'USBConnectionError';

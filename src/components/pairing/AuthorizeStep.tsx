@@ -33,7 +33,7 @@ export function AuthorizeStep({ onBack, onAuthorized, onError }: Props) {
     } catch (e) {
       const ce = e instanceof USBConnectionError
         ? e
-        : new USBConnectionError((e as Error)?.message ?? 'Erro desconhecido', 'unknown');
+        : new USBConnectionError((e as Error)?.message ?? 'Erro desconhecido', 'UNKNOWN');
       setErr(ce);
       onError(ce);
     } finally {

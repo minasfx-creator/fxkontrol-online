@@ -254,6 +254,8 @@ export function toJSONFormat(plan: FlightPlan): string {
 
 export interface FlightPlanValidationResult {
   valid: boolean;
+  /** Alias for `valid` — kept for legacy UI consumers. */
+  ok?: boolean;
   errors: string[];
   warnings: string[];
 }

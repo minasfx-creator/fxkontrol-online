@@ -56,7 +56,7 @@ export default function ContinuityMatrix() {
 
   const provenanceLabel =
     provenance.mode === 'not_integrated' ? 'NOT INTEGRATED'
-    : provenance.mode === 'live' ? 'LIVE'
+    : provenance.mode === 'live_read_only' ? 'LIVE'
     : provenance.mode.toUpperCase().replace(/_/g, ' ');
 
   const armBannerLabel = isPassingForArm

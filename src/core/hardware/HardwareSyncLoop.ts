@@ -171,16 +171,18 @@ class HardwareSyncLoop {
     // Single batched commit — Zustand fires subscribers exactly once.
     if (universesChanged || bridgeChanged) {
       useHardwareSyncStore.setState((s) => {
+        const next: Partial<typeof s> = {};
         if (universesChanged) {
-          s.activeUniverses = nextUniverses;
+          next.activeUniverses = nextUniverses;
           for (const uni of this._dirtyUniverses) {
             this._committedRefs.set(uni, nextUniverses[uni]);
           }
         }
         if (bridgeChanged) {
-          s.bridgeStatus = nextBridge as typeof s.bridgeStatus;
+          next.bridgeStatus = nextBridge as typeof s.bridgeStatus;
         }
-        s.lastSyncAt = Date.now();
+        next.lastSyncAt = Date.now();
+        return next;
       });
       this._commits++;
     } else {
