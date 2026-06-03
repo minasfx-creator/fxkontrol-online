@@ -73,6 +73,11 @@ class JoiContextBuilder {
         effectsSummary,
         recentItems,
       },
+      // Legacy stubs — Joi no longer inspects software/hardware.
+      hardware: { totalAdapters: 0, simulatedCount: 0, errors: 0, healthScore: 100, devices: [] },
+      verification: { failed: 0, blockers: [] },
+      readiness: { status: 'READY_FOR_DESIGN', issues: [] },
+      operational: { currentMode: 'design' },
     };
   }
 
