@@ -139,7 +139,7 @@ describe('applyAudioTrim / resetAudioTrim', () => {
       audioInPoint: 5,
       audioOutPoint: 10,
       audioOriginalDuration: 20,
-      audioTrimHistory: { prevIn: 0, prevOut: null, delta: 5, removedItems: [], timestamp: 0 },
+      audioTrimHistory: { prevIn: 0, prevOut: null, delta: 5, removedItems: [], removedCueMarkers: [], timestamp: 0 },
     });
     useProjectStore.getState().setAudioUrl('b.mp3');
     const after = useProjectStore.getState();

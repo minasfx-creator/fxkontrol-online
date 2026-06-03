@@ -30,7 +30,7 @@ const NotFound = () => {
         <div className="flex justify-center">
           <div className="h-16 w-16 rounded border-2 flex items-center justify-center"
             style={{ borderColor: 'hsl(32 100% 50% / 0.3)', background: 'hsl(32 100% 50% / 0.05)' }}>
-            <AlertTriangle className="h-8 w-8" style={{ color: 'hsl(32 100% 50% / 0.6)' }} />
+            <AlertTriangle className="h-8 w-8 text-primary/60" />
           </div>
         </div>
         <div>

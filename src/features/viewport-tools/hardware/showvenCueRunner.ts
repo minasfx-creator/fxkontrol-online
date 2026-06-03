@@ -161,7 +161,9 @@ export class ShowvenCueRunner {
       throw new Error(`run() requires status 'armed' (current: ${this.status}).`);
     }
     const ctrl = getPBusController();
-    const st: PBusTransportState = ctrl.getState();
+    const st: PBusTransportState = (typeof (ctrl as unknown as { getState?: () => PBusTransportState }).getState === 'function')
+      ? (ctrl as unknown as { getState: () => PBusTransportState }).getState()
+      : (ctrl.isConnected ? 'connected' : 'disconnected');
     if (st !== 'connected' && st !== 'degraded') {
       throw new Error(`PBus not connected (state=${st}). Connect via Web Serial first.`);
     }

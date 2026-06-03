@@ -128,7 +128,7 @@ export default function EffectsLibrariesPage() {
             </thead>
             <tbody>
               {results.map(({ part, lib }) => {
-                const eff = finalePartToEffect(part, { librarySlug: lib.slug });
+                const eff = finalePartToEffect(part as unknown as Parameters<typeof finalePartToEffect>[0], { librarySlug: lib.slug });
                 return (
                   <tr
                     key={`${lib.slug}:${part.partNumber}`}
