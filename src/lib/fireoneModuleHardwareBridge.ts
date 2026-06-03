@@ -134,6 +134,8 @@ export interface BridgeStatus {
   /** Populated by the host hook after parsing MODEL:… from VER response. */
   deviceModel?: string;
   channelCount?: number;
+  /** Human-readable last error string (UI mirror of lastErrorCode). */
+  lastError?: string;
 }
 
 export type BridgeEventHandler = (event: string, data: unknown) => void;
