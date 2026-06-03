@@ -21,6 +21,20 @@ export interface JoiSystemContext {
     effectsSummary: string;
     recentItems: string;
   };
+  /** @deprecated Joi no longer inspects hardware — kept as empty stub for legacy consumers. */
+  hardware?: {
+    totalAdapters: number;
+    simulatedCount: number;
+    errors: number;
+    healthScore: number;
+    devices: { mode: string }[];
+  };
+  /** @deprecated stub for legacy consumers. */
+  verification?: { failed: number; blockers: string[] };
+  /** @deprecated stub for legacy consumers. */
+  readiness?: { status: string; issues: string[] };
+  /** @deprecated stub for legacy consumers. */
+  operational?: { currentMode: string };
 }
 
 class JoiContextBuilder {
