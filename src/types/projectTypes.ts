@@ -36,6 +36,8 @@ export interface TimelineItem {
   positionIds?: string[];
   cueHeading?: number;
   cuePitch?: number;
+  /** Optional per-item color override (hex, e.g. '#ff8000'). */
+  colorOverride?: string;
 }
 
 export type PositionType = 'pyro' | 'drone-pad' | 'light';
