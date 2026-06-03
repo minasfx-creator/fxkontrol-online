@@ -402,7 +402,7 @@ export function generateBurst(
     } else if (pattern === 'candle') {
       // Roman candle star: single narrow upward column, exits sequentially from tube.
       // Stars fan ≤10° off the axis with a mild swirl component from tube rotation.
-      const tubeSwirl = (i / cfg.count) * Math.PI * 4; // slow tube rotation over sequence
+      const tubeSwirl = (i / cfg.starCount) * Math.PI * 4; // slow tube rotation over sequence
       const fanAngle  = Math.random() * Math.PI * 0.10; // ≤~10° half-cone
       const swirl     = tubeSwirl + Math.random() * 0.4;
       const speed     = cfg.velocity * scale * (0.92 + Math.random() * 0.08);

@@ -77,7 +77,7 @@ export async function createShowPlan(input: CreateShowPlanInput): Promise<Create
   }
 
   // Atomic reset — replaceProjectState wipes prior state in a single set().
-  useProjectStore.getState().replaceProjectState({
+  (useProjectStore.getState() as unknown as { replaceProjectState: (patch: unknown) => void }).replaceProjectState({
     projectId: showId,
     projectName: name,
     segments,

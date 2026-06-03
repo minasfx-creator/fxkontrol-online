@@ -475,7 +475,7 @@ function processSubEmitters(system: NiagaraSystem, events: EmitterEvent[]) {
         // Persist world offset so spawnParticles() can apply it to *every* new particle
         // (not just those already alive — there are none at creation time).
         // Cast to mutable to attach the field without adding it to the public interface.
-        (subEmitter as Record<string, unknown>)._spawnWorldOffset = event.position.clone();
+        ((subEmitter as unknown) as Record<string, unknown>)._spawnWorldOffset = event.position.clone();
 
         // Offset any pre-existing particles (warmup case)
         for (const p of subEmitter.particles) {
@@ -490,7 +490,7 @@ function processSubEmitters(system: NiagaraSystem, events: EmitterEvent[]) {
 
 /** Internal: apply world offset stored by processSubEmitters to freshly spawned particles */
 function applySubEmitterOffset(emitter: NiagaraEmitter, particles: NiagaraParticle[]) {
-  const offset = (emitter as Record<string, unknown>)._spawnWorldOffset as THREE.Vector3 | undefined;
+  const offset = ((emitter as unknown) as Record<string, unknown>)._spawnWorldOffset as THREE.Vector3 | undefined;
   if (!offset) return;
   for (const p of particles) p.position.add(offset);
 }
@@ -551,7 +551,7 @@ export function warmupSystem(system: NiagaraSystem, warmupSeconds?: number) {
   // scheduled times, not immediately (warmup drains the burst queue).
   for (const emitter of system.emitters) {
     emitter.burstsFired = 0;
-    if ('burstTimer'   in emitter) (emitter as Record<string, number>).burstTimer   = 0;
+    if ('burstTimer'   in emitter) ((emitter as unknown) as Record<string, number>).burstTimer   = 0;
     if ('elapsedTime'  in emitter) emitter.elapsedTime  = 0;
   }
   system.elapsedTime = 0;

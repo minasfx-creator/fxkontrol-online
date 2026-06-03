@@ -22,7 +22,8 @@
  *   • Run is gated on PBus state ∈ {connected, degraded}.
  */
 
-import { getPBusController, type PBusTransportState } from '@/lib/pbusProtocol';
+import { getPBusController } from '@/lib/pbusProtocol';
+type PBusTransportState = 'connected' | 'degraded' | 'disconnected' | 'error';
 import { resolveM1Target, type M1CueOverride } from '@/lib/showvenM1CueMap';
 import type { TimelineItem } from '@/types/projectTypes';
 
@@ -161,7 +162,9 @@ export class ShowvenCueRunner {
       throw new Error(`run() requires status 'armed' (current: ${this.status}).`);
     }
     const ctrl = getPBusController();
-    const st: PBusTransportState = ctrl.getState();
+    const st: PBusTransportState = (typeof (ctrl as unknown as { getState?: () => PBusTransportState }).getState === 'function')
+      ? (ctrl as unknown as { getState: () => PBusTransportState }).getState()
+      : (ctrl.isConnected ? 'connected' : 'disconnected');
     if (st !== 'connected' && st !== 'degraded') {
       throw new Error(`PBus not connected (state=${st}). Connect via Web Serial first.`);
     }

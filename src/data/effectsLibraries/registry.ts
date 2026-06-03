@@ -283,12 +283,17 @@ export interface SearchResult {
 export function searchFinaleParts(opts: {
   manufacturers?: string[];
   query?: string;
+  partTypes?: string[];
+  limit?: number;
 }): SearchResult[] {
   const libs = listFinaleLibraries();
   const results: SearchResult[] = [];
   for (const lib of libs) {
     if (opts.manufacturers && !opts.manufacturers.includes(lib.manufacturer)) continue;
     for (const part of lib.parts) {
+      if (opts.partTypes && opts.partTypes.length > 0) {
+        if (!opts.partTypes.includes(part.category ?? '')) continue;
+      }
       if (opts.query) {
         const q = opts.query.toLowerCase();
         const haystack = [
@@ -301,6 +306,7 @@ export function searchFinaleParts(opts: {
         if (!haystack.includes(q)) continue;
       }
       results.push({ part, lib });
+      if (opts.limit && results.length >= opts.limit) return results;
     }
   }
   return results;
