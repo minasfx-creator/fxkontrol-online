@@ -70,6 +70,9 @@ const FLAGS = {
   safety_gate_strict: false,
   swarmgpt_panel: false,
   swarmgpt_apply_to_show: false,
+  swarmgpt_fps_sampling: false,
+  swarmgpt_hungarian_optimal: false,
+  swarmgpt_physics_repair: false,
   training_v2_cinematic: true,
 } as const;
 
