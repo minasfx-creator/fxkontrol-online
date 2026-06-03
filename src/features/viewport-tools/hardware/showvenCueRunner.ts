@@ -22,7 +22,8 @@
  *   • Run is gated on PBus state ∈ {connected, degraded}.
  */
 
-import { getPBusController, type PBusTransportState } from '@/lib/pbusProtocol';
+import { getPBusController } from '@/lib/pbusProtocol';
+type PBusTransportState = 'connected' | 'degraded' | 'disconnected' | 'error';
 import { resolveM1Target, type M1CueOverride } from '@/lib/showvenM1CueMap';
 import type { TimelineItem } from '@/types/projectTypes';
 

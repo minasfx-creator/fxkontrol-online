@@ -17,7 +17,8 @@
  */
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
-import type { Plugin, NormalizedOutputOptions, OutputBundle, OutputChunk } from 'vite';
+import type { Plugin } from 'vite';
+import type { NormalizedOutputOptions, OutputBundle, OutputChunk } from 'rollup';
 
 interface Options {
   /** Synchronous-path gzip budget in kilobytes. Default: 180. */

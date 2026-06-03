@@ -153,9 +153,9 @@ export function useAudioMasterClock(
         // a non-destructive trim and/or a ruler-drop start offset are
         // applied. We read both on every pump so adjustments take effect
         // instantly without tearing down the RAF loop.
-        const st = useProjectStore.getState();
+        const st = useProjectStore.getState() as unknown as { audioInPoint: number; audioStartOffset?: number };
         const inP = st.audioInPoint;
-        const startOffset = st.audioStartOffset;
+        const startOffset = st.audioStartOffset ?? 0;
         timelineClock.syncExternalTime(startOffset + (t - inP));
       } else if (masterEngaged) {
         // Audio is no longer advancing (autoplay block, stall, decode error).
