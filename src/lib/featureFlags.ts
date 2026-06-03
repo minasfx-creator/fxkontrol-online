@@ -63,6 +63,14 @@ const FLAGS = {
   r_fwsim_launch_sparks_mine: true,
   /** Expose FWsim PresetColors_ palette to renderers (read-only lookup via getFwsimPresetHex). */
   fwsim_extended_palette: true,
+  // ── Additive feature gates (default off — wired only where the flag is read) ──
+  realityscan_import_ui: false,
+  realityscan_quality_analysis: false,
+  module_pairing_mobilelink: false,
+  safety_gate_strict: false,
+  swarmgpt_panel: false,
+  swarmgpt_apply_to_show: false,
+  training_v2_cinematic: true,
 } as const;
 
 export type FeatureFlag = keyof typeof FLAGS;
