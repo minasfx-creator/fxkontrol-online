@@ -113,10 +113,9 @@ function App() {
           <Toaster />
           <Sonner />
           <AppRouter>
-            <Suspense fallback={null}>
-              <PageTransitionOverlay />
-            </Suspense>
+            {/* PageTransitionOverlay is purely cosmetic — defer to after first route mount */}
             <Suspense fallback={<Fallback />}>
+              <PageTransitionOverlay />
               <Routes>
                 {/* ── Auth ──────────────────────────────────────────────────── */}
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />

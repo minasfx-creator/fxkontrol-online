@@ -83,13 +83,9 @@ setTimeout(() => sessionStorage.removeItem("__fxk_chunk_reload"), 30_000);
 
 
 
-// Dismiss splash screen after React mounts — use idle callback to let browser paint first
-const dismissSplash = () => (window as any).__splashDone?.();
-if (typeof requestIdleCallback === 'function') {
-  requestIdleCallback(dismissSplash, { timeout: 1500 });
-} else {
-  setTimeout(dismissSplash, 100);
-}
+// Dismiss splash on next frame after React mounts — let the browser paint
+// the React shell once, then fade. No idle delay (was adding up to 1.5s).
+requestAnimationFrame(() => requestAnimationFrame(() => (window as any).__splashDone?.()));
 
 // ── PWA Service Worker Registration ──
 // Only register in production and NOT inside iframes/preview hosts
