@@ -44,6 +44,9 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,wasm}"],
         maximumFileSizeToCacheInBytes: 3_900_000, // 3.9 MB — strict precache ceiling
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         globIgnores: [
           "**/lovable-uploads/**",
           "**/vendor-export-*.js",
@@ -108,6 +111,33 @@ export default defineConfig(({ mode }) => ({
             options: {
               cacheName: "lazy-diagrams",
               expiration: { maxEntries: 10, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\/assets\/.*\.(?:js|css|woff2?)$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "hashed-assets",
+              expiration: { maxEntries: 200, maxAgeSeconds: 365 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\.(?:png|jpg|jpeg|gif|webp|avif|svg|ico)$/i,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "static-images",
+              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\.(?:woff2?|ttf|otf|eot)$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "local-fonts",
+              expiration: { maxEntries: 30, maxAgeSeconds: 365 * 24 * 60 * 60 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
