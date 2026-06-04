@@ -44,6 +44,9 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,wasm}"],
         maximumFileSizeToCacheInBytes: 3_900_000, // 3.9 MB — strict precache ceiling
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         globIgnores: [
           "**/lovable-uploads/**",
           "**/vendor-export-*.js",
