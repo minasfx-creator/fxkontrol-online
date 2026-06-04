@@ -6,10 +6,14 @@ import { BrowserRouter, HashRouter, Routes, Route, Navigate } from "react-router
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { Suspense, lazy } from "react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
-import MainLayout from "@/layouts/MainLayout";
-import Auth from "@/pages/Auth";
-import NotFound from "@/pages/NotFound";
-import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
+
+// Heavy shells / pages — lazy so they never block first paint.
+// MainLayout pulls SidebarProvider, ambient sound, dock & sidebar; Auth pulls
+// the auth UI; NotFound is rarely hit; PageTransitionOverlay is purely cosmetic.
+const MainLayout = lazy(() => import("@/layouts/MainLayout"));
+const Auth = lazy(() => import("@/pages/Auth"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const PageTransitionOverlay = lazy(() => import("@/components/ui/PageTransitionOverlay"));
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.
 const AppRouter = (window as any).electronBridge ? HashRouter : BrowserRouter;
