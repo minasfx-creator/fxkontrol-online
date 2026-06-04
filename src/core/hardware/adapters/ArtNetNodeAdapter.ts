@@ -5,7 +5,7 @@
  */
 
 import type { HardwareAdapter, HardwareCapabilities, HardwareStatusSnapshot, DeviceConnectionState, LinkHealthState } from '../types';
-import { createNotIntegratedProvenance, markHandshakeOk, markHandshakeLost, type ProvenanceInfo } from '../provenance';
+import { createSimulatedProvenance, type ProvenanceInfo } from '../provenance';
 
 export interface ArtNetNodeState {
   node_ip: string;
@@ -19,7 +19,7 @@ export class ArtNetNodeAdapter implements HardwareAdapter<ArtNetNodeState> {
   readonly deviceId = 'artnet-node-01';
   readonly deviceType = 'artnet-node' as const;
   readonly label = 'Art-Net Node — DMX Bridge';
-  private _provenance: ProvenanceInfo = createNotIntegratedProvenance('ethernet_udp');
+  private _provenance: ProvenanceInfo = createSimulatedProvenance('ethernet_udp');
 
   private _connected: DeviceConnectionState = 'disconnected';
   private _state: ArtNetNodeState = {
@@ -87,25 +87,11 @@ export class ArtNetNodeAdapter implements HardwareAdapter<ArtNetNodeState> {
 
   reset(): void {
     this._connected = 'disconnected';
-    markHandshakeLost(this._provenance);
     this._state = {
       node_ip: '0.0.0.0', universes: [], packets_per_second: 0,
       link: { protocol: 'Art-Net 4', connected: false, latency_ms: 0, packet_loss: 0, degraded: false, last_packet: 0 },
       artpoll_responses: 0,
     };
-  }
-
-  markHandshakeOk(host: string): void {
-    this._connected = 'connected';
-    this._state.node_ip = host;
-    this._state.link.connected = true;
-    markHandshakeOk(this._provenance, 'ethernet_udp');
-  }
-
-  markHandshakeLost(): void {
-    this._connected = 'disconnected';
-    this._state.link.connected = false;
-    markHandshakeLost(this._provenance);
   }
 
   simulateConnect(ip: string = '192.168.1.100', universes: number[] = [1, 2, 3]): void {

@@ -1,31 +1,18 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-
-// Web Vitals — deferred to idle so it never competes with LCP
-const bootWebVitals = () => {
-  import("@/lib/webVitals").then(m => m.initWebVitals()).catch(() => {});
-};
-if (typeof requestIdleCallback === "function") {
-  requestIdleCallback(bootWebVitals, { timeout: 4000 });
-} else {
-  setTimeout(bootWebVitals, 2500);
-}
-
+import { initWebVitals } from "@/lib/webVitals";
 
 createRoot(document.getElementById("root")!).render(<App />);
 
 // ── Dynamic chunk-load recovery ──
-// Triggers a hard reload (with cache-bust + SW/cache flush) when the browser
-// can't load a JS chunk referenced by the current HTML. Common after a redeploy
-// because Vite's hashed filenames no longer exist on the CDN.
-const CHUNK_ERROR_RE =
-  /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Loading chunk [\d]+ failed|Loading CSS chunk [\d]+ failed/i;
-const isChunkLoadMessage = (msg: string) => CHUNK_ERROR_RE.test(msg || "");
-const isChunkAsset = (url: string) =>
-  /\/assets\/.*\.(?:m?js|css)(?:\?|$)/i.test(url || "") ||
-  /\.vite\/deps\//i.test(url || "");
-
+// "Importing a module script failed" / "Failed to fetch dynamically imported module"
+// happens when the HTML references a chunk hash that no longer exists on the CDN
+// (typical right after a redeploy). Reload once to pick up fresh hashes.
+const isChunkLoadError = (msg: string) =>
+  /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(
+    msg || "",
+  );
 const hardReloadCacheBust = () => {
   const url = new URL(window.location.href);
   url.searchParams.set("__fxk_cb", Date.now().toString(36));
@@ -49,43 +36,26 @@ const recoverFromStaleChunk = async () => {
     hardReloadCacheBust();
   }
 };
-
-// 1) Window error events — message-based detection.
 window.addEventListener("error", (e) => {
-  if (isChunkLoadMessage(e.message)) recoverFromStaleChunk();
+  if (isChunkLoadError(e.message)) recoverFromStaleChunk();
 });
-// 2) Unhandled promise rejections (most dynamic import() failures land here).
 window.addEventListener("unhandledrejection", (e) => {
-  const reason: any = e.reason;
-  const msg = (reason && (reason.message || String(reason))) || "";
-  if (isChunkLoadMessage(msg) || reason?.name === "ChunkLoadError") {
-    recoverFromStaleChunk();
-  }
+  const msg = (e.reason && (e.reason.message || String(e.reason))) || "";
+  if (isChunkLoadError(msg)) recoverFromStaleChunk();
 });
-// 3) Capture-phase listener catches <script>/<link> load failures that don't
-//    bubble to the window error handler (Safari, some Chromium versions).
-window.addEventListener(
-  "error",
-  (e) => {
-    const target = e.target as (HTMLScriptElement | HTMLLinkElement | null);
-    if (!target || target === (window as any)) return;
-    const src =
-      (target as HTMLScriptElement).src ||
-      (target as HTMLLinkElement).href ||
-      "";
-    if (src && isChunkAsset(src)) recoverFromStaleChunk();
-  },
-  true,
-);
-
-// Clear the guard after a stable window so future deploys can recover again.
+// Clear the guard after a successful render-stable window so future deploys can recover again.
 setTimeout(() => sessionStorage.removeItem("__fxk_chunk_reload"), 30_000);
 
+// Initialize Web Vitals RUM instrumentation
+initWebVitals();
 
-
-// Dismiss splash on next frame after React mounts — let the browser paint
-// the React shell once, then fade. No idle delay (was adding up to 1.5s).
-requestAnimationFrame(() => requestAnimationFrame(() => (window as any).__splashDone?.()));
+// Dismiss splash screen after React mounts — use idle callback to let browser paint first
+const dismissSplash = () => (window as any).__splashDone?.();
+if (typeof requestIdleCallback === 'function') {
+  requestIdleCallback(dismissSplash, { timeout: 1500 });
+} else {
+  setTimeout(dismissSplash, 100);
+}
 
 // ── PWA Service Worker Registration ──
 // Only register in production and NOT inside iframes/preview hosts

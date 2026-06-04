@@ -36,8 +36,6 @@ export interface TimelineItem {
   positionIds?: string[];
   cueHeading?: number;
   cuePitch?: number;
-  /** Optional per-item color override (hex, e.g. '#ff8000'). */
-  colorOverride?: string;
 }
 
 export type PositionType = 'pyro' | 'drone-pad' | 'light';
@@ -113,10 +111,6 @@ export interface DroneFormation {
   color: string;
   endColor?: string;
   colorTransition?: 'instant' | 'linear' | 'pulse' | 'rainbow' | 'wave' | 'rgb_cycle' | 'cascade' | 'sparkle';
-  /** HDR multiplier for the main LED halo. Default 3.5 */
-  ledIntensity?: number;
-  /** LED pulse frequency in Hz. 0 = static. Default 0 */
-  ledPulseFreq?: number;
   points: { x: number; z: number }[];
 }
 

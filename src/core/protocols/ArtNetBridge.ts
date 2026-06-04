@@ -8,9 +8,6 @@
 
 import { blackbox } from '@/core/reliability/blackBoxRecorder';
 
-/** Art-Net 4 cap: ~33 packets/s per universe → minimum interval ~30ms */
-export const ARTNET_MIN_INTERVAL_MS = 30;
-
 export type ArtNetOpCode = 'ArtDmx' | 'ArtPoll' | 'ArtPollReply' | 'ArtSync';
 
 export interface ArtNetPacket {
@@ -32,16 +29,13 @@ export interface ArtNetNode {
 
 export type ArtNetState = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-export class ArtNetBridge {
+class ArtNetBridge {
   private _ws: WebSocket | null = null;
   private _state: ArtNetState = 'disconnected';
   private _sequence = 0;
   private _nodes: ArtNetNode[] = [];
   private _packetsSent = 0;
   private _packetsReceived = 0;
-  private _throttledCount = 0;
-  /** Per-universe last-send timestamp (ms, from performance.now()) */
-  private _lastSendByUniverse = new Map<number, number>();
   private _listeners = new Set<(state: ArtNetState) => void>();
 
   /** Connect to Art-Net WebSocket relay. */
@@ -94,37 +88,26 @@ export class ArtNetBridge {
     this._notify();
   }
 
-  /** Send DMX data to a universe.
-   * Returns true if sent, false if throttled or not connected.
-   * `critical: true` bypasses the rate cap (still updates last-send marker).
-   */
-  sendDmx(universe: number, channels: Uint8Array, opts?: { critical?: boolean }): boolean {
-    if (this._state !== 'connected' || !this._ws) return false;
+  /** Send DMX data to a universe. */
+  sendDmx(universe: number, channels: Uint8Array): void {
+    if (this._state !== 'connected' || !this._ws) return;
 
-    const now = performance.now();
-    const last = this._lastSendByUniverse.get(universe) ?? -Infinity;
-
-    if (!opts?.critical && now - last < ARTNET_MIN_INTERVAL_MS) {
-      this._throttledCount++;
-      return false;
-    }
-
-    // Update last-send marker (both critical and non-critical)
-    this._lastSendByUniverse.set(universe, now);
-
-    const seq = this._nextSequence();
-    // Zero-GC: encode as base64 to avoid JSON.stringify of a 512-element Array
-    const data = _uint8ToBase64(channels);
+    const packet: ArtNetPacket = {
+      opCode: 'ArtDmx',
+      universe,
+      sequence: this._nextSequence(),
+      data: channels,
+      timestamp: Date.now(),
+    };
 
     this._ws.send(JSON.stringify({
       op: 'ArtDmx',
       uni: universe,
-      seq,
-      data,
+      seq: packet.sequence,
+      data: Array.from(channels),
     }));
 
     this._packetsSent++;
-    return true;
   }
 
   /** Send ArtPoll for node discovery. */
@@ -182,21 +165,8 @@ export class ArtNetBridge {
   getState(): ArtNetState { return this._state; }
   getNodes(): Readonly<ArtNetNode[]> { return this._nodes; }
   getStats() {
-    return {
-      sent: this._packetsSent,
-      received: this._packetsReceived,
-      nodes: this._nodes.length,
-      throttled: this._throttledCount,
-    };
+    return { sent: this._packetsSent, received: this._packetsReceived, nodes: this._nodes.length };
   }
-}
-
-/** Encode Uint8Array as base64 without allocating intermediate JS Array */
-function _uint8ToBase64(buf: Uint8Array): string {
-  let binary = '';
-  const len = buf.length;
-  for (let i = 0; i < len; i++) binary += String.fromCharCode(buf[i]);
-  return btoa(binary);
 }
 
 export const artNetBridge = new ArtNetBridge();

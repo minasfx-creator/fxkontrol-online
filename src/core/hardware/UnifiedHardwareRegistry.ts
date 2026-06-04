@@ -15,8 +15,6 @@ import { batteryMonitorAdapter } from './adapters/BatteryMonitorAdapter';
 import { artNetNodeAdapter } from './adapters/ArtNetNodeAdapter';
 import { fireOneProfileAdapter } from './adapters/FireOneProfileAdapter';
 import { dmxUniverseAdapter } from './adapters/DMXUniverseAdapter';
-import { fxk16ModuleAdapter } from './adapters/FXK16ModuleAdapter';
-import { fxk32qModuleAdapter } from './adapters/FXK32QModuleAdapter';
 
 class UnifiedHardwareRegistry {
   private _adapters = new Map<string, HardwareAdapter<unknown>>();
@@ -34,8 +32,6 @@ class UnifiedHardwareRegistry {
     this.registerAdapter(artNetNodeAdapter);
     this.registerAdapter(fireOneProfileAdapter);
     this.registerAdapter(dmxUniverseAdapter);
-    this.registerAdapter(fxk16ModuleAdapter);
-    this.registerAdapter(fxk32qModuleAdapter);
   }
 
   registerAdapter(adapter: HardwareAdapter<unknown>): void {

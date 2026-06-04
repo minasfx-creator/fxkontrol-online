@@ -2,12 +2,10 @@
  * FireOneExportConsole — FireOne .fir script preview/export + UltraFire
  * Download to Panel (advisory in design/simulation).
  */
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { generateFireOneScript, downloadFireOneScript } from '@/core/export/FireOneExporter';
 import { useVerificationEngine } from '@/core/verification/useVerificationEngine';
 import { showPlanManager } from '@/core/showplan/ShowPlanManager';
-import { deviceAggregator } from '@/core/discovery/DeviceAggregator';
-import { resolveControllerProfile } from '@/core/discovery/controllerRegistry';
 import { cn } from '@/lib/utils';
 import { FileOutput, Download, CheckCircle2, XOctagon, RefreshCw, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,24 +17,9 @@ export default function FireOneExportConsole() {
   const [preview, setPreview] = useState<string>('');
   const [exportErrors, setExportErrors] = useState<string[]>([]);
   const [verified, setVerified] = useState<boolean | null>(null);
-  const [devices, setDevices] = useState(() => deviceAggregator.getDevices());
   const { level, result, runVerification } = useVerificationEngine();
   const sp = showPlanManager.current;
   const canExport = level === 'READY_FOR_EXPORT' || level === 'READY_FOR_FIELD';
-
-  useEffect(() => {
-    setDevices(deviceAggregator.getDevices());
-    const unsub = deviceAggregator.watch(() => setDevices(deviceAggregator.getDevices()));
-    return unsub;
-  }, []);
-
-  // Honest mode: LIVE-RO when an online FXK16/FireOne device is visible.
-  const isLive = devices.some((d) => {
-    try {
-      const p = resolveControllerProfile(d as Parameters<typeof resolveControllerProfile>[0]);
-      return (p.kind === 'fxk16' || p.kind === 'fireone') && (d as { online?: boolean }).online === true;
-    } catch { return false; }
-  });
 
   const generatePreview = useCallback(() => {
     runVerification();
@@ -67,15 +50,6 @@ export default function FireOneExportConsole() {
               <span className="text-xs font-mono font-bold tracking-widest text-foreground uppercase">FireOne Export</span>
             </div>
             <div className="flex items-center gap-2">
-              {/* Honesty badge: live hardware vs. simulated */}
-              <span className={cn(
-                'text-[8px] font-mono font-bold px-1.5 py-0.5 rounded border',
-                isLive
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                  : 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-              )}>
-                {isLive ? 'LIVE-RO' : 'SIMULATED'}
-              </span>
               <span className={cn(
                 'text-[8px] font-mono font-bold px-1.5 py-0.5 rounded border',
                 canExport ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :

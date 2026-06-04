@@ -1,16 +1,10 @@
 #!/usr/bin/env bun
 /**
- * Pre-parses the 5 XLSX Finale libraries (Showven/Lidu/Magic/Winda/Amazon)
+ * Pre-parses the 5 Finale libraries (Showven/Lidu/Magic/Winda/Amazon)
  * into a single canonical JSON consumed by src/data/effectsLibraries.
  *
  * Run manually after updating any xlsx in public/finale-libraries/.
  *   bun scripts/build-finale-libraries.mjs
- *
- * NOTE: The Finale 3D general library ("efeitos finale.csv", 1941 parts)
- * is parsed and merged separately via:
- *   node scripts/add-finale-csv.mjs
- * Source: C:/Users/marco/OneDrive/Desktop/MINAS PIROTÉCNICA/efeitos finale.csv
- * Always run add-finale-csv.mjs AFTER this script when doing a full rebuild.
  */
 import * as XLSX from 'xlsx';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';

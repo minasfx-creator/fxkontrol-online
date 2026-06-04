@@ -2,7 +2,7 @@
  * FireworkRenderer — FireworkBurst particle system, TimelineEffects orchestrator,
  * LiveSFXEffects, and supporting helpers extracted from SkyCanvas.
  */
-import React, { useRef, useMemo, useEffect, useCallback } from 'react';
+import React, { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -27,8 +27,6 @@ import { clampNiagaraHDR, getNiagaraBudgets } from '@/lib/niagaraBlenderRules';
 import { isEnabled } from '@/lib/featureFlags';
 import { thermalColor, autoMatchFormulation } from '@/render_ultra/fireworks/particleChemistry';
 import { getBurstConfig, type BurstPattern } from '@/render_ultra/fireworks/burstSimulation';
-import { getAtlasTempKAtTNorm } from '@/render_ultra/fireworks/effectFrameAtlas';
-import { useSfxEngine, resumeSfxContext } from '@/hooks/useSfxEngine';
 import {
   hexToCompound,
   getEffectById,
@@ -66,7 +64,6 @@ import {
   RocketEffect,
 } from '../effects';
 import QuadcopterModel from '../QuadcopterModel';
-import EffectVectorOverlay from '../effects/debug/EffectVectorOverlay';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -107,63 +104,23 @@ const STAR_FRAGMENT_SHADER = `
   varying float vSize;
 
   void main() {
-    vec2  uv   = gl_PointCoord - 0.5;
+    vec2 uv = gl_PointCoord - 0.5;
     float dist = length(uv);
-
-    // ── Point-spread function layers ─────────────────────────────────────
-    // Core: tight Gaussian — diffraction-limited hot nucleus
-    float core   = exp(-dist * dist * 88.0);
-    // Inner: colour-saturated emission zone
-    float inner  = exp(-dist * dist * 22.0);
-    // Outer: Lorentzian (Moffat β≈1) — physically closer to real optical
-    // point-spread than a Gaussian; produces the characteristic soft "glow
-    // skirt" seen on all aerial combustion sources.
-    float moffat = 1.0 / (1.0 + dist * dist * 14.0);
-    // Wide corona: extremely dim large-scale haze
-    float corona = exp(-dist * dist * 2.6);
-
-    // ── Alpha (soft, physics-motivated) ──────────────────────────────────
-    float alpha = core + inner * 0.65 + moffat * 0.22 + corona * 0.04;
-    float edge  = 1.0 - smoothstep(0.44, 0.50, dist);
-
-    // ── Chromatic aberration at limb — prismatic diffraction ring ─────────
-    // Stars are optical point sources; lenses and the human eye both show
-    // wavelength-dependent PSF width → blue fringe inside, red outside.
-    float ringDist = dist - 0.31;
-    float ringMask = exp(-ringDist * ringDist * 130.0);
-    // Fade chroma ring as star ages (less bright = less aberration)
-    float chromaAge = max(0.0, 1.0 - vLife * 2.2);
-    vec3  chromaShift = vec3(0.08, -0.01, 0.16) * ringMask * chromaAge;
-
-    // ── Temperature-driven reference colours ─────────────────────────────
-    // ~8500 K — peak of Mg/Al/Ti combustion
-    vec3 blazeWhite  = vec3(1.24, 1.17, 1.10);
-    // ~1600 K — dying Fe/C ember colour
-    vec3 emberHue = vec3(0.92, 0.27, 0.02);
-
-    // ── Colour composition ────────────────────────────────────────────────
-    // Layer 1: wide Moffat halo in the star's chemical colour
-    vec3 col = vColor * moffat * 0.50;
-    // Layer 2: inner zone — pull toward saturated chemical colour
-    col = mix(col, vColor * 1.14, inner * 0.62);
-    // Layer 3: core — white-hot blaze overrides chemical colour
-    col = mix(col, blazeWhite, core * 0.64);
-    // Layer 4: chromatic limb fringe
-    col += chromaShift;
-
-    // Youth incandescence: first ~25 % of life = extra white flash
-    // (models the initial ignition overpressure / peak temperature spike)
+    
+    float core = exp(-dist * dist * 80.0);
+    float inner = exp(-dist * dist * 25.0);
+    float outer = exp(-dist * dist * 8.0);
+    
+    float alpha = core * 1.0 + inner * 0.7 + outer * 0.15;
+    
+    vec3 whiteHot = vec3(1.18, 1.08, 0.90);
+    vec3 col = mix(vColor, whiteHot, core * 0.45);
+    col += vColor * outer * 0.35;
+    
     float youth = max(0.0, 1.0 - vLife * 4.0);
-    col += blazeWhite * youth * 0.44;
-
-    // Ember tail: last ~35 % of life → warm orange-red glow
-    // (models cooling combustion residue — Fe₂O₃ / carbon char)
-    float emberT = smoothstep(0.55, 0.95, vLife);
-    col = mix(col, emberHue, emberT * 0.50);
-
-    // Limb darkening: gentle intensity roll-off toward particle edge
-    // (analogous to solar limb darkening — less column depth at edge)
-    col *= max(0.55, 1.0 - dist * 0.28);
+    col += mix(vColor, whiteHot, 0.4) * youth * 0.35;
+    
+    float edge = 1.0 - smoothstep(0.42, 0.5, dist);
 
     gl_FragColor = vec4(col, alpha * edge);
   }
@@ -204,18 +161,6 @@ const STAR_VERTEX_SHADER_V2 = `
   }
 `;
 
-// ── v2 Shader: velocity-stretched sprite + full V1 PSF layers merged ──
-// Pass 2 of realism refinement. Retains v2's velocity-elongated core streak
-// while restoring v1's physically motivated PSF stack:
-//   · Moffat β≈1 (Lorentzian) outer glow — circular, not elongated.
-//     Closer to real optical PSF than a pure Gaussian; produces the
-//     characteristic soft "glow skirt" on aerial combustion sources.
-//   · Wide corona layer (very faint large-scale haze)
-//   · Chromatic aberration ring — computed on raw (un-stretched) dist
-//     so the prismatic fringe remains circular regardless of motion.
-//   · Limb darkening — analogous to solar limb darkening.
-//   · Ember tail — physically calibrated ~1600 K Fe/C char colour.
-//   · Break flash HDR pop retained from v2 (bloom-amplified percept).
 const STAR_FRAGMENT_SHADER_V2 = `
   varying vec3 vColor;
   varying float vLife;
@@ -231,64 +176,33 @@ const STAR_FRAGMENT_SHADER_V2 = `
     float stretch = 1.0 + vSpeedFactor * 1.6;
     uvAligned.x *= stretch;        // narrower across velocity
     uvAligned.y /= stretch;        // longer along velocity
-    float dist    = length(uvAligned);   // stretched — drives elongated core
-    float distRaw = length(uv);          // unmodified — drives circular halos
+    float dist = length(uvAligned);
 
-    // ── Point-spread function layers ─────────────────────────────────────
-    // Core + inner: elongated motion streak (use stretched dist)
-    float core   = exp(-dist * dist * 88.0);
-    float inner  = exp(-dist * dist * 22.0);
-    // Moffat (Lorentzian) outer PSF — circular radial glow halo (raw dist)
-    // β≈1 Moffat is physically closer to real optics than Gaussian;
-    // produces the characteristic soft "glow skirt" on aerial combustion.
-    float moffat = 1.0 / (1.0 + distRaw * distRaw * 14.0);
-    // Wide corona: extremely dim large-scale haze (raw dist, circular)
-    float corona = exp(-distRaw * distRaw * 2.6);
+    float core = exp(-dist * dist * 80.0);
+    float inner = exp(-dist * dist * 25.0);
+    float outer = exp(-dist * dist * 8.0);
+    float alpha = core * 1.0 + inner * 0.7 + outer * 0.15;
 
-    float alpha = core + inner * 0.65 + moffat * 0.22 + corona * 0.04;
-    float edge  = 1.0 - smoothstep(0.44, 0.50, dist);
+    vec3 whiteHot = vec3(1.18, 1.08, 0.90);
+    vec3 col = mix(vColor, whiteHot, core * 0.45);
+    col += vColor * outer * 0.35;
 
-    // ── Chromatic aberration at limb — prismatic diffraction ring ─────────
-    // Wavelength-dependent PSF width → blue fringe inside, red outside.
-    // Raw (non-stretched) dist: ring stays circular regardless of motion.
-    float ringDist = distRaw - 0.31;
-    float ringMask = exp(-ringDist * ringDist * 130.0);
-    float chromaAge = max(0.0, 1.0 - vLife * 2.2);
-    vec3  chromaShift = vec3(0.08, -0.01, 0.16) * ringMask * chromaAge;
+    // Ember temperature ramp — dying stars warm toward amber
+    // (Planckian-locus inspired; chem layer still owns absolute brightness)
+    vec3 emberHue = vec3(1.0, 0.34, 0.08);
+    float emberMix = smoothstep(0.55, 0.95, vLife);
+    col = mix(col, emberHue * (0.45 + vColor.r * 0.55), emberMix * 0.55);
 
-    // ── Temperature-driven reference colors ───────────────────────────────
-    vec3 blazeWhite = vec3(1.24, 1.17, 1.10);   // ~8500K Mg/Al/Ti peak
-    vec3 emberHue   = vec3(0.92, 0.27, 0.02);   // ~1600K dying Fe/C ember
-
-    // ── Colour composition (V1 layered approach + V2 velocity PSF) ───────
-    // Layer 1: wide Moffat halo in the star's chemical colour
-    vec3 col = vColor * moffat * 0.50;
-    // Layer 2: inner zone — pull toward saturated chemical colour
-    col = mix(col, vColor * 1.14, inner * 0.62);
-    // Layer 3: core — white-hot blaze overrides chemical colour
-    col = mix(col, blazeWhite, core * 0.64);
-    // Layer 4: chromatic limb fringe (circular — raw dist)
-    col += chromaShift;
-
-    // Youth incandescence: first ~25% of life = extra white flash
-    // (models the initial ignition overpressure / peak temperature spike)
-    float youth = max(0.0, 1.0 - vLife * 4.0);
-    col += blazeWhite * youth * 0.44;
-
-    // Ember tail: last ~35% of life → warm orange-red glow
-    // (models cooling combustion residue — Fe₂O₃ / carbon char)
-    float emberT = smoothstep(0.55, 0.95, vLife);
-    col = mix(col, emberHue, emberT * 0.50);
-
-    // Break flash — HDR pop in first ~80ms (V2 key feature)
-    // Pushes colour above 1.0 → bloom amplifies → perceived concussive flash
+    // Break flash — HDR pop in first ~80ms, decays exp(-life*35)*5.5
+    // Pushes color above 1.0 → bloom amplifies → perceived flash
     float breakFlash = exp(-vLife * 35.0) * 5.5;
-    col += vColor * breakFlash + blazeWhite * breakFlash * 0.45;
+    col += vColor * breakFlash + whiteHot * breakFlash * 0.45;
 
-    // Limb darkening: gentle intensity roll-off toward particle edge
-    // (analogous to solar limb darkening — less column depth at edge)
-    col *= max(0.55, 1.0 - dist * 0.28);
+    // Youth retention (preserved from v1)
+    float youth = max(0.0, 1.0 - vLife * 4.0);
+    col += mix(vColor, whiteHot, 0.4) * youth * 0.30;
 
+    float edge = 1.0 - smoothstep(0.42, 0.5, dist);
     gl_FragColor = vec4(col, alpha * edge);
   }
 `;
@@ -308,7 +222,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
         vertexColors: true,
         transparent: true,
         depthWrite: false,
-        depthTest: false, // additive: render on top of Google 3D Tiles (no occlusion by buildings)
+        depthTest: true,
         blending: THREE.AdditiveBlending,
       });
       _starMaterialVersion++;
@@ -322,7 +236,7 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
       vertexColors: true,
       transparent: true,
       depthWrite: false,
-      depthTest: false, // additive: render on top of Google 3D Tiles
+      depthTest: true,
       blending: THREE.AdditiveBlending,
     });
     _starMaterialVersion++;
@@ -357,7 +271,7 @@ function buildPresetVelocities(
     tp[i] = Math.random() * Math.PI * 2;
     sparkle[i] = Math.random() * 999 + i;
     let vx = 0, vy = 0, vz = 0;
-    const life = (lifeAvg + (Math.random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
+    let life = (lifeAvg + (Math.random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
 
     switch (preset.geometry) {
       case 'ring': {
@@ -497,12 +411,12 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
       {/* Halo sphere */}
       <mesh renderOrder={101}>
         <sphereGeometry args={[radius, 14, 14]} />
-        <meshBasicMaterial color={colorHex} transparent opacity={opacity} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={false} />
+        <meshBasicMaterial color={colorHex} transparent opacity={opacity} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
       </mesh>
       {/* Bright core */}
       <mesh renderOrder={102}>
         <sphereGeometry args={[radius * 0.45, 10, 10]} />
-        <meshBasicMaterial color="#FFEFCB" transparent opacity={Math.min(1, opacity * 1.8)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={false} />
+        <meshBasicMaterial color="#FFEFCB" transparent opacity={Math.min(1, opacity * 1.8)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
       </mesh>
     </group>
   );
@@ -512,35 +426,26 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
 // FireworkBurst — Niagara-inspired GPU particle system
 // ═══════════════════════════════════════════════════════════════════════
 export const FireworkBurst = React.forwardRef<THREE.Group, {
-  position: [number, number, number]; color: string; progress: number;
+  position: [number, number, number]; color: string; progress: number; 
   caliber?: number; pattern?: string;
   angleOffset?: number; trailType?: string; noTrail?: boolean;
   secondaryColor?: string; colorTransition?: string;
   hasPistil?: boolean; pistilColor?: string;
   presetId?: string;
-  /** Launch heading (°, 0=north) from the angle gizmo — rotates the burst symmetry axis in XZ */
-  launchHeading?: number;
-  /** Launch pitch (°, 90=vertical) from the angle gizmo — tilts the burst away from vertical */
-  launchPitch?: number;
-  /** World-space Y floor (mortar ground level). Particles/trails below this are culled. */
-  groundY?: number;
   niagaraProfile?: {
     starCount: number; lifetime: number; velocity: number;
     drag: number; gravityScale: number; sparkleRate: number;
     glowIntensity: number; fadeProfile: 'linear' | 'exponential' | 'ember';
   };
-}>(function FireworkBurst({
+}>(function FireworkBurst({ 
   position, color, progress, caliber = 4, pattern = 'peony',
   angleOffset = 0, trailType, noTrail, secondaryColor, colorTransition,
   hasPistil, pistilColor, niagaraProfile, presetId,
-  launchHeading = 0, launchPitch = 85, groundY,
 }, _ref) {
   const pointsRef = useRef<THREE.Points>(null);
   const trailRef = useRef<THREE.LineSegments>(null);
   const pistilRef = useRef<THREE.Points>(null);
-  const crossetteSubRef = useRef<THREE.Points>(null);
   const crossetteSplitRef = useRef<Set<number>>(new Set());
-  const prevProgressRef = useRef(0);
   useEffect(() => { crossetteSplitRef.current.clear(); }, [pattern, color]);
   
   const lod = useLOD(position);
@@ -580,12 +485,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   const tailFactor = burstCfg?.tailFactor ?? 1.0;
   
   const starLife = useMemo(() => {
-    // Base star lifetime calibrated from FFIC TR-2726000004-08 effect-charge weights
-    // (NEB/T M-251 / REG/T NO.02 test campaign, Changsha Customs Lab, Jan 2026):
-    //   ≤2.5" (51.8 g effect) → 3.8 s | 3" (86.4 g) → 4.5 s | 4" (201.7 g) → 6.0 s
-    //   5" (348.9 g) → 7.5 s | 6" (660.4 g) → 9.5 s
-    const baseLife = caliber <= 2.5 ? 3.8 : caliber <= 3 ? 4.5 : caliber <= 4 ? 6.0
-      : caliber <= 5 ? 7.5 : caliber <= 6 ? 9.5 : caliber <= 8 ? 12.0 : caliber <= 10 ? 14.5 : 17.0;
+    const baseLife = caliber <= 3 ? 1.6 : caliber <= 4 ? 2.2 : caliber <= 5 ? 2.8
+      : caliber <= 6 ? 3.5 : caliber <= 8 ? 4.5 : caliber <= 10 ? 6.0 : 7.5;
     if (shellPreset) {
       // Use the preset's own MaximumLifetime; tail/decay margin handled outside.
       return Math.max(0.6, shellPreset.lifeMax);
@@ -598,7 +499,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     if (pattern === 'dragon_egg') return baseLife * 1.8;
     if (pattern === 'multi_break') return baseLife * 1.4;
     if (pattern === 'time_rain') return baseLife * 4.0;
-    if (pattern === 'falling_leaves') return baseLife * 2.6; // behavior map lifeMul=2.6
+    if (pattern === 'falling_leaves') return baseLife * 3.5;
     if (pattern === 'glitter') return baseLife * 2.5;
     if (pattern === 'horsetail') return baseLife * 3.5;
     if (pattern === 'brocade_crown') return baseLife * 1.8;
@@ -611,18 +512,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   const baseColor = useMemo(() => new THREE.Color(color), [color]);
   const secondaryBaseColor = useMemo(() => secondaryColor ? new THREE.Color(secondaryColor) : null, [secondaryColor]);
   const compound = useMemo(() => hexToCompound(color), [color]);
-
-  // Atlas-derived burst flash colour: sample blackbody temperature at tNorm=0
-  // (the instant of detonation) to get the correct chemical flash colour for
-  // each pattern.  Dahlia (7000K) → near blue-white; brocade (5800K) → warm
-  // white; dragon_egg (4500K) → saturated golden.
-  const flashColor = useMemo(() => {
-    const tempK = getAtlasTempKAtTNorm(pattern || 'peony', 0.0);
-    if (tempK >= 6500) return '#FFF9F6';   // blue-shifted white — Mg/Al combustion
-    if (tempK >= 5000) return '#FFFDF0';   // warm white  — standard star flash
-    if (tempK >= 3800) return '#FFE8C8';   // gold-white  — barium/copper flash
-    return '#FFCC90';                       // orange-gold — dragon_egg / iron flash
-  }, [pattern]);
   
   const { velocities, lifetimes, twinklePhases, sparkleSeeds } = useMemo(() => {
     if (shellPreset) {
@@ -781,51 +670,26 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           break;
         }
         case 'spider_web': {
-          // Spider web: 10 radial arms + 3 concentric rings as connectors
-          // 2/3 of stars form arms (evenly distributed across 10 arms, along-arm)
-          // 1/3 of stars form 3 concentric rings (evenly spaced angularly per ring)
+          // Spider web: radial arms + concentric ring connectors
           const swArmCount = 10;
           const isArm = (i % 3) !== 2;
           if (isArm) {
-            // Arm star: distributed at varying distances along one of 10 arms
             const arm = i % swArmCount;
             const armAngle = (arm / swArmCount) * Math.PI * 2;
-            const jitter = (Math.random() - 0.5) * 0.045; // ±2.6° — tight arm
-            const spd = breakSpeed * (0.55 + Math.random() * 0.45); // graduated distances
+            const jitter = (Math.random() - 0.5) * 0.04;
+            const spd = breakSpeed * (0.7 + Math.random() * 0.3);
             vx = Math.cos(armAngle + jitter) * spd;
-            vy = (Math.random() - 0.5) * spd * 0.06 + 0.28;
+            vy = (Math.random() - 0.5) * spd * 0.08 + 0.3;
             vz = Math.sin(armAngle + jitter) * spd;
           } else {
-            // Ring connector: 3 distinct concentric rings at 33%, 63%, 93% of max radius
-            // Stars distributed evenly around full circle per ring
-            const ringCount = 3;
-            const ringStarSeq = Math.floor(i / 3); // which ring star (0-based within ring stars)
-            const ringLevel = ringStarSeq % ringCount; // which ring (0, 1, or 2)
-            const ringFrac = Math.floor(ringStarSeq / ringCount); // position along this ring
-            const ringTotalPerRing = Math.max(1, Math.floor(STAR_COUNT / (3 * ringCount)));
-            const ringAngle = (ringFrac / ringTotalPerRing) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-            // Rings at 33%, 63%, 93% of max arm radius
-            const ringRadius = (ringLevel + 1) / (ringCount + 0.2);
-            const spd = breakSpeed * ringRadius * 0.93;
-            vx = Math.cos(ringAngle) * spd;
-            vy = (Math.random() - 0.5) * spd * 0.06 + 0.18;
-            vz = Math.sin(ringAngle) * spd;
+            const ringR = 0.3 + Math.random() * 0.7;
+            const ringA = Math.random() * Math.PI * 2;
+            const spd = breakSpeed * ringR;
+            vx = Math.cos(ringA) * spd;
+            vy = (Math.random() - 0.5) * spd * 0.1 + 0.2;
+            vz = Math.sin(ringA) * spd;
           }
-          life = starLife * (0.75 + Math.random() * 0.5);
-          break;
-        }
-        case 'crackle':
-        case 'crackling': {
-          // Crackling/crackle: fast-expanding spherical burst of short-lived
-          // rice-grain sparks. High velocity but tiny life — the "pop-and-fade"
-          // signature of Ti/Bi crackle compound.
-          // Velocity: 1.4–1.8× breakSpeed (fast spread like Dahlia)
-          // Life: 0.12–0.22× starLife (much shorter than peony)
-          const crSpd = breakSpeed * (1.35 + Math.random() * 0.45) * speedVar;
-          vx = sx * crSpd;
-          vy = sy * crSpd + breakSpeed * 0.18; // slight upward bias
-          vz = sz * crSpd;
-          life = starLife * (0.12 + Math.random() * 0.10);
+          life = starLife * (0.8 + Math.random() * 0.5);
           break;
         }
         default: {
@@ -847,26 +711,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       l[i] = life;
     }
 
-    // ── Rotate all velocities to align burst axis with launch direction ──
-    // pitchAngle=0 means vertical (90° pitch), anything else tilts the burst.
-    const _headRad = launchHeading * Math.PI / 180;
-    const _pitchRad = launchPitch * Math.PI / 180;
-    const _pitchAngle = -(Math.PI / 2 - _pitchRad); // deviation from vertical
-    if (Math.abs(_pitchAngle) > 0.01 || Math.abs(_headRad) > 0.01) {
-      const _rotQ = new THREE.Quaternion();
-      _rotQ.setFromEuler(new THREE.Euler(0, -_headRad, 0, 'YZX'));
-      const _pitchAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(_rotQ);
-      _rotQ.multiply(new THREE.Quaternion().setFromAxisAngle(_pitchAxis, _pitchAngle));
-      const _vel = new THREE.Vector3();
-      for (let i = 0; i < STAR_COUNT; i++) {
-        _vel.set(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
-        _vel.applyQuaternion(_rotQ);
-        v[i * 3] = _vel.x; v[i * 3 + 1] = _vel.y; v[i * 3 + 2] = _vel.z;
-      }
-    }
-
     return { velocities: v, lifetimes: l, twinklePhases: tp, sparkleSeeds: sparkle };
-  }, [STAR_COUNT, breakSpeed, starLife, pattern, shellPreset, launchHeading, launchPitch]);
+  }, [STAR_COUNT, breakSpeed, starLife, pattern, shellPreset]);
 
   // ── Pistil velocities (25% star count, 40% speed, inner burst) ──
   const PISTIL_COUNT = hasPistil ? Math.max(8, Math.round(STAR_COUNT * 0.25)) : 0;
@@ -884,24 +730,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       pv[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
       pl[i] = starLife * (0.5 + Math.random() * 0.3);
     }
-    // Rotate pistil to match launch direction
-    const _pHeadRad = launchHeading * Math.PI / 180;
-    const _pPitchRad = launchPitch * Math.PI / 180;
-    const _pPitchAngle = -(Math.PI / 2 - _pPitchRad);
-    if (Math.abs(_pPitchAngle) > 0.01 || Math.abs(_pHeadRad) > 0.01) {
-      const _pRotQ = new THREE.Quaternion();
-      _pRotQ.setFromEuler(new THREE.Euler(0, -_pHeadRad, 0, 'YZX'));
-      const _pPitchAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(_pRotQ);
-      _pRotQ.multiply(new THREE.Quaternion().setFromAxisAngle(_pPitchAxis, _pPitchAngle));
-      const _pVel = new THREE.Vector3();
-      for (let i = 0; i < PISTIL_COUNT; i++) {
-        _pVel.set(pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]);
-        _pVel.applyQuaternion(_pRotQ);
-        pv[i * 3] = _pVel.x; pv[i * 3 + 1] = _pVel.y; pv[i * 3 + 2] = _pVel.z;
-      }
-    }
     return { velocities: pv, lifetimes: pl };
-  }, [PISTIL_COUNT, breakSpeed, starLife, launchHeading, launchPitch]);
+  }, [PISTIL_COUNT, breakSpeed, starLife]);
 
   const pistilBuffers = useMemo(() => {
     if (!PISTIL_COUNT) return null;
@@ -919,11 +749,10 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     if (!CROSSETTE_SUB_COUNT) return null;
     return {
       velocities: new Float32Array(CROSSETTE_SUB_COUNT * 3),
-      spawnPos: new Float32Array(CROSSETTE_SUB_COUNT * 3),   // world-space birth position
-      curPos: new Float32Array(CROSSETTE_SUB_COUNT * 3),     // current frame position (→ geometry)
-      curColors: new Float32Array(CROSSETTE_SUB_COUNT * 3),  // current frame color
-      curSizes: new Float32Array(CROSSETTE_SUB_COUNT),       // current frame point size
-      curLives: new Float32Array(CROSSETTE_SUB_COUNT),       // aLife uniform (0–1 fade)
+      positions: new Float32Array(CROSSETTE_SUB_COUNT * 3),
+      colors: new Float32Array(CROSSETTE_SUB_COUNT * 3),
+      sizes: new Float32Array(CROSSETTE_SUB_COUNT),
+      lives: new Float32Array(CROSSETTE_SUB_COUNT),
       activeCount: 0,
       spawnTimes: new Float32Array(CROSSETTE_SUB_COUNT),
     };
@@ -956,7 +785,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         trailRef.current.geometry.dispose();
         if (trailRef.current.material instanceof THREE.Material) trailRef.current.material.dispose();
       }
-      if (crossetteSubRef.current) crossetteSubRef.current.geometry.dispose();
     };
   }, []);
 
@@ -976,19 +804,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     const tPos = particleBuffers.trailPos;
     const tCol = particleBuffers.trailCol;
     const t = progress * (starLife * 0.88);
-
-    // ── Crossette replay reset: if progress jumped backward, clear split state ──
-    if (crossetteSubData && (progress < prevProgressRef.current - 0.12 || progress < 0.008)) {
-      crossetteSplitRef.current.clear();
-      crossetteSubData.activeCount = 0;
-    }
-    prevProgressRef.current = progress;
-
     const trailDt = (pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade') ? 0.020
-      : pattern === 'palm' ? 0.025
-      : (pattern === 'crackle' || pattern === 'crackling') ? 0.008  // very tight trail: rice-grain sparks
-      : pattern === 'time_rain' ? 0.012                              // tight silver threads during rain phase
-      : 0.035;
+      : pattern === 'palm' ? 0.025 : 0.035;
     const w = getWindForce('ember', position[1]);
     const time = clock.getElapsedTime();
     const _adaptiveExposure = getAdaptiveExposure();
@@ -996,15 +813,13 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     // Reduced drag for larger calibers — heavier stars travel further
     const baseDrag = caliber <= 3 ? 0.058 : caliber <= 4 ? 0.048 : caliber <= 5 ? 0.040
       : caliber <= 6 ? 0.034 : caliber <= 8 ? 0.026 : caliber <= 10 ? 0.020 : 0.016;
-    const isTrailingPattern = pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade' || pattern === 'palm' || pattern === 'horsetail' || pattern === 'brocade_crown' || pattern === 'falling_leaves'; // behavior map tail='willow-drag'
+    const isTrailingPattern = pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade' || pattern === 'palm' || pattern === 'horsetail' || pattern === 'brocade_crown';
     // Pre-cache wind for trailing patterns — avoids 1600 store reads/frame
     const wTrail = isTrailingPattern ? getWindAtPosition(position[0], position[1], position[2], 'ember') : w;
     // Pattern-specific drag multiplier — heavier stars = less air resistance
-    // crackle/crackling: Ti/Bi rice grains are very light → high drag (1.4×)
     const dragMult = pattern === 'kamuro' ? 0.55 : pattern === 'willow' ? 0.55
       : pattern === 'horsetail' ? 0.40 : pattern === 'brocade' ? 0.60
-      : pattern === 'brocade_crown' ? 0.55 : pattern === 'palm' ? 0.75
-      : (pattern === 'crackle' || pattern === 'crackling') ? 1.4 : 1.0;
+      : pattern === 'brocade_crown' ? 0.55 : pattern === 'palm' ? 0.75 : 1.0;
     const dragCoeff = baseDrag * dragMult;
     
     // Larger star sizes for bigger calibers — was 0.9 for 6", now 1.4
@@ -1024,11 +839,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       const fade = Math.max(0, 1 - starAge);
       const fadeSmooth = fade * fade * (3 - 2 * fade);
       // Exponential decay for peony/chrysanthemum — holds brightness longer then drops naturally
-      // Peony: 2.2x slower decay so trails stay vivid through ~65% of life
-      // Chrysanthemum: 2.0x to match long luminous Na/Mg trail signature
       const useExpFade = pattern === 'peony' || pattern === 'chrysanthemum';
-      const expFadeK = pattern === 'chrysanthemum' ? 2.0 : 2.2;
-      const fadeCubed = useExpFade ? Math.exp(-starAge * expFadeK) : fade * fade * fade;
+      const fadeCubed = useExpFade ? Math.exp(-starAge * 3.5) : fade * fade * fade;
       
       let px: number, py: number, pz: number;
       
@@ -1068,14 +880,13 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           pz = hangPz + w[2] * 0.6 + columnScatter * 0.7 + w[2] * rainT * 0.08;
         }
       } else if (pattern === 'falling_leaves') {
-        // Falling leaves — behavior map: gravity=4.5 m/s², drag=0.65, swirl rpm=22.
-        // rpm=22 → 22/60 ≈ 0.367 Hz tumble cycle; range 0.33–0.65 Hz (20–40 rpm).
-        const LEAF_DRAG = 0.65; // behavior map motion.drag
-        const tumbleFreq = 0.33 + (sparkleSeeds[i] % 5) * 0.065; // ~0.33–0.59 Hz
+        // Falling leaves: aerodynamic tumble — multi-axis sinusoidal flutter + heavy gravity
+        // Each star tumbles at its own frequency/amplitude (from sparkleSeeds)
+        const tumbleFreq = 1.8 + (sparkleSeeds[i] % 5) * 0.6;
         const tumbleAmp = 0.6 + (sparkleSeeds[i] % 7) * 0.12;
-        const basePx = dragPos(vx, t, LEAF_DRAG);
-        const basePy = dragPos(vy, t, LEAF_DRAG) + 0.5 * GRAVITY * (4.5 / 9.81) * t * t; // effective gravity=4.5 m/s²
-        const basePz = dragPos(vz, t, LEAF_DRAG);
+        const basePx = dragPos(vx, t, dragCoeff * 0.5); // reduced drag = wider drift
+        const basePy = dragPos(vy, t, dragCoeff * 0.35) + 0.5 * GRAVITY * 1.8 * t * t;
+        const basePz = dragPos(vz, t, dragCoeff * 0.5);
         const tumblePhase = twinklePhases[i];
         // Multi-axis tumble: primary lateral + secondary vertical wobble + perpendicular sway
         const tumbleScale = starAge * (1 + starAge); // amplifies as leaf slows
@@ -1140,72 +951,12 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         px = dragPos(vx, t, dragCoeff * 0.7) + w[0] * t * t * 0.4;
         py = dragPos(vy, t, dragCoeff) + 0.5 * GRAVITY * kamGravMult * t * t;
         pz = dragPos(vz, t, dragCoeff * 0.7) + w[2] * t * t * 0.4;
-      } else if (pattern === 'saturn') {
-        // Saturn: 60 % of stars form the equatorial ring (i / STAR_COUNT < 0.6).
-        // Ring stars have near-zero vertical gravity — they coast tangentially in
-        // the equatorial plane, producing the characteristic flat-ring silhouette.
-        // Polar stars (remaining 40 %) burst normally with gravityMult = 0.8.
-        const isRingStar = (i / STAR_COUNT) < 0.6;
-        const satGravMult = isRingStar
-          ? gravityMult * 0.28                      // ring: almost weightless radially
-          : gravityMult;                             // polar: normal descent
-        const satDragH = isRingStar
-          ? dragCoeff * 0.60                         // ring: less horizontal drag
-          : dragCoeff;
-        const satWindBias = isRingStar ? 0.08 : 0.3;
-        px = dragPos(vx, t, satDragH)   + w[0] * t * t * satWindBias;
-        py = dragPos(vy, t, dragCoeff) + 0.5 * GRAVITY * satGravMult * t * t;
-        pz = dragPos(vz, t, satDragH)   + w[2] * t * t * satWindBias;
-      } else if (pattern === 'dragon_egg') {
-        // Dragon egg: Bi₂O₃/Mg pellets — heavy stars with strong initial buoyancy
-        // (tight initial burst, then sharp gravity-driven droop at ~55% life as fuel exhausts)
-        const deGravMult = starAge < 0.55
-          ? gravityMult * 0.85                                          // early: moderate gravity
-          : gravityMult * (0.85 + (starAge - 0.55) / 0.45 * 2.15);   // late: ramp to ~3x
-        // Micro-oscillation: Bi₂O₃ stars have ~15 Hz strobe burn — add sub-pixel jitter
-        // that matches the strobeFlicker twinkle frequency visually
-        const eggJitterX = Math.sin(time * 94.2 + sparkleSeeds[i] * 4.1) * 0.012 * (1 - starAge);
-        const eggJitterZ = Math.cos(time * 94.2 + sparkleSeeds[i] * 2.7) * 0.012 * (1 - starAge);
-        px = dragPos(vx, t, dragCoeff * 0.9) + w[0] * t * t * 0.3 + eggJitterX;
-        py = dragPos(vy, t, dragCoeff) + 0.5 * GRAVITY * deGravMult * t * t;
-        pz = dragPos(vz, t, dragCoeff * 0.9) + w[2] * t * t * 0.3 + eggJitterZ;
-      } else if (pattern === 'strobe') {
-        // Strobe: potassium perchlorate + aluminium — ultra-low-drag, near-weightless stars
-        // (the strobe pellet maintains altitude during each flash cycle)
-        // gravityMult for strobe = 0.1 from BURST_CONFIGS
-        const strobeGravMult = starAge < 0.3
-          ? gravityMult * 0.08    // flash: essentially weightless at peak temperature
-          : THREE.MathUtils.lerp(gravityMult * 0.08, gravityMult * 0.25, (starAge - 0.3) / 0.7);
-        px = dragPos(vx, t, dragCoeff * 0.5) + w[0] * t * t * 0.15;
-        py = dragPos(vy, t, dragCoeff * 0.5) + 0.5 * GRAVITY * strobeGravMult * t * t;
-        pz = dragPos(vz, t, dragCoeff * 0.5) + w[2] * t * t * 0.15;
-      } else if (pattern === 'palm') {
-        // Palm: fronds climb with reduced gravity, then gracefully droop
-        // burstConfig gravityMult=1.6 → initial gravity ~0.88×, ramps to ~2.64× after 45% life
-        const palmGravMult = starAge < 0.45
-          ? gravityMult * 0.55
-          : gravityMult * (0.55 + (starAge - 0.45) / 0.55 * 2.1);
-        // Subtle frond oscillation — mimics palm branches swaying in the updraft
-        const swayAmp = 0.07 * Math.min(1, starAge * 4); // grows with frond extension
-        const swayX = Math.sin(time * 1.1 + twinklePhases[i]) * swayAmp;
-        const swayZ = Math.cos(time * 0.9 + twinklePhases[i] + 1.1) * swayAmp * 0.6;
-        px = dragPos(vx, t, dragCoeff) + w[0] * t * t * 0.35 + swayX;
-        py = dragPos(vy, t, dragCoeff) + 0.5 * GRAVITY * palmGravMult * t * t;
-        pz = dragPos(vz, t, dragCoeff) + w[2] * t * t * 0.35 + swayZ;
       } else {
         px = dragPos(vx, t, dragCoeff) + w[0] * t * t * 0.3;
         py = dragPos(vy, t, dragCoeff) + 0.5 * GRAVITY * gravityMult * t * t;
         pz = dragPos(vz, t, dragCoeff) + w[2] * t * t * 0.3;
       }
       pos[i * 3] = px; pos[i * 3 + 1] = py; pos[i * 3 + 2] = pz;
-
-      // ── Ground collision: cull any particle whose world-Y dips below mortar level ──
-      if (groundY !== undefined && position[1] + py < groundY) {
-        sizes[i] = 0;
-        cols[i * 3] = 0; cols[i * 3 + 1] = 0; cols[i * 3 + 2] = 0;
-        lives[i] = starAge;
-        continue; // skip trail computation for this particle
-      }
 
       // Pass 1 (r_star_stretch_v2): analytical current velocity for shader
       // stretch attribute. Drag uses generic dragCoeff (pattern-specific
@@ -1247,17 +998,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         } else {
           twinkle = 0.5; // pre-ignition: subdued glow
         }
-      } else if (pattern === 'crackle' || pattern === 'crackling') {
-        // Crackling (Ti/Bi rice-grain): violent high-frequency on/off pops at ~20–40 Hz.
-        // Each star has its own random crackle period (25–50ms) for organic scatter.
-        // On-phase (bright pop) ≈ 8ms; off-phase (dark) ≈ 30ms per cycle.
-        const crPeriod = 0.030 + (sparkleSeeds[i] % 30) / 1500; // 30–50ms
-        const crPhase  = (time + sparkleSeeds[i] * 0.0073) % crPeriod;
-        const crPop    = crPhase < 0.008
-          ? Math.exp(-crPhase / 0.003) * 2.4   // very bright pop at onset
-          : 0;
-        const crEmber  = 0.08; // dim between cracks — near-invisible
-        twinkle = crEmber + crPop;
       } else if (isMagnaliumOrDragonEgg) {
         // Dragon eggs: "oscillatory burning much more vigorous than strobe mix" — Chemistry of Pyrotechnics
         // Lead/bismuth oxide + magnalium = ~15Hz violent oscillation (vs 10Hz standard strobe)
@@ -1265,17 +1005,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         const smolder = isDragonEgg ? 0.04 : 0.06;
         const burn = isDragonEgg ? 0.025 : 0.04;
         twinkle = strobeFlicker(sparkleSeeds[i], time, smolder, burn) * (isDragonEgg ? 1.3 : 1.0);
-      } else if (pattern === 'strobe') {
-        // Strobe: KClO₄/Al — hard on/off at ~10 Hz.
-        // burn phase ≈ 25 ms (bright), smolder ≈ 75 ms (near-dark).
-        // strobeFlicker(seed, t, smolderSec, burnSec) — smolderSec is the dark phase.
-        twinkle = strobeFlicker(sparkleSeeds[i], time, 0.075, 0.025) * 1.55;
-      } else if (pattern === 'falling_leaves') {
-        // Tumbling leaf: brightness oscillates with the tumble rotation axis.
-        // As the flat leaf face turns toward/away from viewer the apparent area changes.
-        const tumbleFreq = 1.8 + (sparkleSeeds[i] % 5) * 0.6;
-        const faceFactor = 0.35 + 0.65 * Math.abs(Math.sin(time * tumbleFreq + twinklePhases[i]));
-        twinkle = faceFactor * (0.75 + (sparkleSeeds[i] % 30) / 120);
       } else if (isTrailingPattern) {
         // Nishiki detection: kamuro + gold-like base color → high-freq aluminum shimmer
         const isNishiki = pattern === 'kamuro' && baseColor.r > 0.85 && baseColor.g > 0.7 && baseColor.b < 0.4;
@@ -1283,17 +1012,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           // 25Hz shimmer overlay modeling aluminum/charcoal combustion oscillation
           const shimmer = Math.sin(time * 50 + sparkleSeeds[i] * 3.7) * 0.15;
           twinkle = temporalFlicker(sparkleSeeds[i], time, 0.70, 0.30, 0.12) + shimmer;
-        } else if (pattern === 'brocade' || pattern === 'brocade_crown') {
-          // Brocade: Bi/Ti crackle trails cause irregular high-frequency pops.
-          // Baseline slow shimmer + stochastic crackle pop overlay.
-          const baseShimmer = temporalFlicker(sparkleSeeds[i], time, 0.80, 0.16, 0.08);
-          // Crackle overlay: random 2-8 Hz pops modeled as narrow exponential pulses
-          const cracklePeriod = 0.12 + (sparkleSeeds[i] % 40) / 400;   // 120–220ms
-          const cracklePhase  = (time + sparkleSeeds[i] * 0.019) % cracklePeriod;
-          const cracklePop    = cracklePhase < 0.018
-            ? Math.exp(-cracklePhase / 0.006) * 0.55
-            : 0;
-          twinkle = baseShimmer + cracklePop;
         } else {
           twinkle = temporalFlicker(sparkleSeeds[i], time, 0.82, 0.15, 0.10);
         }
@@ -1301,21 +1019,15 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         // Chemical-compound-specific flicker params
         const fp = getFlickerParams(compoundStr);
         twinkle = temporalFlicker(sparkleSeeds[i], time, fp.base, fp.amplitude, fp.popStrength);
-
+        
         // ── Discrete blink pattern for non-trailing patterns ──
         const blinkVal = Math.sin(time * 18.0 + twinklePhases[i] * 6.28);
         if (pattern === 'crossette') {
           twinkle *= blinkVal > 0.0 ? 1.0 : 0.08; // 50% duty, strong blink
-          // Re-ignition flash at split (secondary charge fires at ~62% life) — ±5% window
-          const splitFrac = Math.max(0, 1 - Math.abs(starAge - 0.62) / 0.05);
-          twinkle += splitFrac * 1.5; // brief white-hot flare at fork point
         } else if (pattern === 'peony' || pattern === 'chrysanthemum') {
           twinkle *= blinkVal > -0.4 ? 1.0 : 0.35; // 70% duty, subtle
         } else if (pattern === 'heart') {
           twinkle *= blinkVal > -0.6 ? 1.0 : 0.5; // 80% duty, gentle
-        } else if (pattern === 'saturn') {
-          // Ring stars: gentle slow pulse (visible gas-dynamic oscillation of the ring)
-          twinkle *= 0.85 + Math.sin(time * 4.5 + twinklePhases[i] * 3.14) * 0.15;
         }
       }
       
@@ -1327,13 +1039,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         blendR = secondaryBaseColor.r; blendG = secondaryBaseColor.g; blendB = secondaryBaseColor.b;
       } else if (secondaryBaseColor && colorTransition) {
         if (colorTransition === 'to') {
-          // Sigmoid: hold primary 0→35%, sharp transition 35→65%, hold secondary 65→100%
-          // Much more dramatic and visible than a linear lerp across the whole lifetime.
-          const tNorm = THREE.MathUtils.clamp((starAge - 0.35) / 0.30, 0, 1);
-          const tSmooth = tNorm * tNorm * (3 - 2 * tNorm); // smoothstep
-          blendR = THREE.MathUtils.lerp(baseColor.r, secondaryBaseColor.r, tSmooth);
-          blendG = THREE.MathUtils.lerp(baseColor.g, secondaryBaseColor.g, tSmooth);
-          blendB = THREE.MathUtils.lerp(baseColor.b, secondaryBaseColor.b, tSmooth);
+          blendR = THREE.MathUtils.lerp(baseColor.r, secondaryBaseColor.r, starAge);
+          blendG = THREE.MathUtils.lerp(baseColor.g, secondaryBaseColor.g, starAge);
+          blendB = THREE.MathUtils.lerp(baseColor.b, secondaryBaseColor.b, starAge);
         } else if (colorTransition === 'changing') {
           const pingPong = Math.sin(starAge * Math.PI);
           blendR = THREE.MathUtils.lerp(baseColor.r, secondaryBaseColor.r, pingPong);
@@ -1372,28 +1080,10 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
 
       cols[i * 3] = safeR; cols[i * 3 + 1] = safeG; cols[i * 3 + 2] = safeB;
       
-      // Size-over-life:  fast expansion at ignition (PSF grows as star burns out),
-      // broad plateau through peak luminance, then a gentle shrink + final extinguish.
-      // Uses a smooth quartic for the shrink tail so very old stars don't "pop" off.
-      const isCrackle = pattern === 'crackle' || pattern === 'crackling';
-      // Crackle: tiny rice-grain sparks — 30% baseSize, rapidly shrinking
-      const crackSizeMult = isCrackle ? 0.30 : 1.0;
-      const sizeOverLife = starAge < 0.04
-        ? 0.5 + starAge * 14.0                                  // rapid flash expansion
-        : starAge < 0.50
-          ? 1.06 - starAge * 0.12                               // slow plateau sag
-          : Math.max(0.08, Math.pow(1.0 - (starAge - 0.50) / 0.50, 2.0) * 0.85 + 0.08);
-      sizes[i] = baseSize * crackSizeMult * Math.max(0.08, sizeOverLife) * (1 + flashIntensity * 0.9);
-      // Glitter: apparent size surges in sync with stochastic flash — a bright pop is also a bigger pop.
-      // When smoldering (twinkle≈0.1) the star is also slightly smaller, concentrating the visual contrast.
-      if (pattern === 'glitter') {
-        sizes[i] *= Math.max(0.65, Math.min(2.2, twinkle * 0.82 + 0.38));
-      }
-      // Strobe: size gated by the flash cycle — near-invisible in dark phase, full size in burn phase.
-      // KClO₄/Al composition: hard on/off with no smoldering residue between pulses.
-      if (pattern === 'strobe') {
-        sizes[i] *= Math.min(1.0, twinkle * 1.15);
-      }
+      const sizeOverLife = starAge < 0.05 
+        ? 0.6 + starAge * 8
+        : starAge < 0.4 ? 1.0 : 1.0 - (starAge - 0.4) / 0.6 * 0.7;
+      sizes[i] = isClusterDiadem ? 0 : baseSize * Math.max(0.1, sizeOverLife) * (1 + flashIntensity * 0.8);
       lives[i] = starAge;
 
       for (let s = 0; s < TRAIL_LENGTH; s++) {
@@ -1408,8 +1098,6 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         let trailGrav1 = gravityMult;
         let trailDragH0 = dragCoeff;
         let trailDragH1 = dragCoeff;
-        let trailDragV0 = dragCoeff; // vertical drag — overrideable per pattern
-        let trailDragV1 = dragCoeff;
         
         if (pattern === 'horsetail') {
           trailGrav0 = segAge0 < 0.5 ? gravityMult * 1.2 : gravityMult * (1.2 + (segAge0 - 0.5) / 0.5 * 5.5);
@@ -1432,24 +1120,13 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           trailGrav0 = segAge0 < hangStart ? gravityMult * 0.15 : segAge0 < hangEnd ? gravityMult * 0.05 : gravityMult * 2.5;
           trailGrav1 = segAge1 < hangStart ? gravityMult * 0.15 : segAge1 < hangEnd ? gravityMult * 0.05 : gravityMult * 2.5;
         } else if (pattern === 'crossette') {
-          // After split (62% life) parent star descends faster — gravity ramps up
-          trailGrav0 = segAge0 > 0.62 ? gravityMult * 1.8 : gravityMult;
-          trailGrav1 = segAge1 > 0.62 ? gravityMult * 1.8 : gravityMult;
+          trailGrav0 = segAge0 > 0.4 ? gravityMult * 1.5 : gravityMult;
+          trailGrav1 = segAge1 > 0.4 ? gravityMult * 1.5 : gravityMult;
         } else if (pattern === 'kamuro') {
           trailGrav0 = segAge0 < 0.4 ? gravityMult * 0.8 : gravityMult * (0.8 + (segAge0 - 0.4) / 0.6 * 2.7);
           trailGrav1 = segAge1 < 0.4 ? gravityMult * 0.8 : gravityMult * (0.8 + (segAge1 - 0.4) / 0.6 * 2.7);
           trailDragH0 = dragCoeff * 0.7;
           trailDragH1 = dragCoeff * 0.7;
-        } else if (pattern === 'dragon_egg') {
-          trailGrav0 = segAge0 < 0.55 ? gravityMult * 0.85 : gravityMult * (0.85 + (segAge0 - 0.55) / 0.45 * 2.15);
-          trailGrav1 = segAge1 < 0.55 ? gravityMult * 0.85 : gravityMult * (0.85 + (segAge1 - 0.55) / 0.45 * 2.15);
-          trailDragH0 = dragCoeff * 0.9;
-          trailDragH1 = dragCoeff * 0.9;
-        } else if (pattern === 'strobe') {
-          trailGrav0 = segAge0 < 0.3 ? gravityMult * 0.08 : THREE.MathUtils.lerp(gravityMult * 0.08, gravityMult * 0.25, (segAge0 - 0.3) / 0.7);
-          trailGrav1 = segAge1 < 0.3 ? gravityMult * 0.08 : THREE.MathUtils.lerp(gravityMult * 0.08, gravityMult * 0.25, (segAge1 - 0.3) / 0.7);
-          trailDragH0 = dragCoeff * 0.5;
-          trailDragH1 = dragCoeff * 0.5;
         } else if (pattern === 'saturn') {
           // Ring stars (first 60%) get reduced gravity to stay flat
           const isRingStar = (i / STAR_COUNT) < 0.6;
@@ -1457,55 +1134,20 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
             trailGrav0 = gravityMult * 0.3;
             trailGrav1 = gravityMult * 0.3;
           }
-        } else if (pattern === 'falling_leaves') {
-          // Behavior map: gravity=4.5/9.81 × g, drag=0.65 on all axes (willow-drag tail)
-          trailGrav0 = 4.5 / 9.81;
-          trailGrav1 = 4.5 / 9.81;
-          trailDragH0 = 0.65;
-          trailDragH1 = 0.65;
-          trailDragV0 = 0.65;
-          trailDragV1 = 0.65;
-        } else if (pattern === 'palm') {
-          // Match position code: low-gravity climb (0→45%), then progressive droop (45→100%).
-          // Without this, trail segments use a flat gravityMult that mis-shapes early fronds.
-          trailGrav0 = segAge0 < 0.45 ? gravityMult * 0.55 : gravityMult * (0.55 + (segAge0 - 0.45) / 0.55 * 2.1);
-          trailGrav1 = segAge1 < 0.45 ? gravityMult * 0.55 : gravityMult * (0.55 + (segAge1 - 0.45) / 0.55 * 2.1);
-        } else if (pattern === 'brocade_crown') {
-          // Brocade crown: moderate charcoal-star droop in second half (heavier than brocade 1.3×,
-          // lighter than horsetail 6×). Gives the drooping "crown" silhouette after peak spread.
-          trailGrav0 = segAge0 < 0.50 ? gravityMult * 0.90 : gravityMult * (0.90 + (segAge0 - 0.50) / 0.50 * 1.8);
-          trailGrav1 = segAge1 < 0.50 ? gravityMult * 0.90 : gravityMult * (0.90 + (segAge1 - 0.50) / 0.50 * 1.8);
-          trailDragH0 = dragCoeff * 0.60;
-          trailDragH1 = dragCoeff * 0.60;
         }
-
+        
         // Trail segment start
         const sx0 = dragPos(vx, t0, trailDragH0);
-        let sy0 = dragPos(vy, t0, trailDragV0) + 0.5 * GRAVITY * trailGrav0 * t0 * t0;
+        const sy0 = dragPos(vy, t0, dragCoeff) + 0.5 * GRAVITY * trailGrav0 * t0 * t0;
         const sz0 = dragPos(vz, t0, trailDragH0);
-
-        // Trail segment end
-        const sx1 = dragPos(vx, t1, trailDragH1);
-        let sy1 = dragPos(vy, t1, trailDragV1) + 0.5 * GRAVITY * trailGrav1 * t1 * t1;
-        const sz1 = dragPos(vz, t1, trailDragH1);
-
-        // ── Ground clamp for trail segments ──
-        // Clamp relative-Y trail points so trails never penetrate the ground plane.
-        let trailGroundMult = 1;
-        if (groundY !== undefined) {
-          const relGroundY = groundY - position[1];
-          if (sy0 < relGroundY && sy1 < relGroundY) {
-            trailGroundMult = 0; // both points below ground — make invisible
-          } else {
-            if (sy0 < relGroundY) sy0 = relGroundY;
-            if (sy1 < relGroundY) sy1 = relGroundY;
-          }
-        }
-
         tPos[base2] = sx0 + wTrail[0] * t0 * t0 * 0.3;
         tPos[base2 + 1] = sy0;
         tPos[base2 + 2] = sz0 + wTrail[2] * t0 * t0 * 0.3;
-
+        
+        // Trail segment end
+        const sx1 = dragPos(vx, t1, trailDragH1);
+        const sy1 = dragPos(vy, t1, dragCoeff) + 0.5 * GRAVITY * trailGrav1 * t1 * t1;
+        const sz1 = dragPos(vz, t1, trailDragH1);
         tPos[base2 + 3] = sx1 + wTrail[0] * t1 * t1 * 0.3;
         tPos[base2 + 4] = sy1;
         tPos[base2 + 5] = sz1 + wTrail[2] * t1 * t1 * 0.3;
@@ -1513,185 +1155,113 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         const segFrac = s / TRAIL_LENGTH;
         const segFade = fadeCubed * Math.pow(1 - segFrac, 2.5) * 0.95;
         const endFade = fadeCubed * Math.pow(1 - (s + 1) / TRAIL_LENGTH, 2.5) * 0.95;
-
-        // trailWarmth: 0 at segment head → 1 at segment tail
+        
         const trailWarmth = Math.pow(segFrac, 0.4);
-
-        // ── Atlas-driven thermal trail head colour ─────────────────────────
-        // Sample the atlas blackbody temperature at this star's lifecycle
-        // position to derive the trail head colour physically.
-        // tempK range: ~8000K (burst flash, near-white) → ~900K (dying ember,
-        // deep orange-red).  Map linearly to a white-hot / ember-orange blend.
-        const atlasT = getAtlasTempKAtTNorm(pattern, starAge);
-        // Normalise: 900K=0 (ember), 6500K=1 (white-hot)
-        const tempNorm = THREE.MathUtils.clamp((atlasT - 900) / (6500 - 900), 0, 1);
-        // White-hot (high T) → chemical colour (mid T) → ember orange (low T)
-        const headR = THREE.MathUtils.lerp(
-          THREE.MathUtils.lerp(0.90, r, tempNorm),       // ember → chemical
-          1.20,                                            // white-hot peak
-          tempNorm * tempNorm                              // quadratic, so heat is concentrated at flash
-        );
-        const headG = THREE.MathUtils.lerp(
-          THREE.MathUtils.lerp(0.24, g, tempNorm),
-          1.12,
-          tempNorm * tempNorm
-        );
-        const headB = THREE.MathUtils.lerp(
-          THREE.MathUtils.lerp(0.02, b, tempNorm),
-          1.05,
-          tempNorm * tempNorm
-        );
-
-        // Tail of trail: fades to chemical colour at reduced brightness
-        const tailR = r * 0.72;
-        const tailG = g * 0.55;  // was 0.48 — green channel retained better for cool colours
-        const tailB = b * 0.52;  // was 0.18 — blue/cyan trails no longer turn warm brown
-
-        const trR = THREE.MathUtils.lerp(headR, tailR, trailWarmth);
-        const trG = THREE.MathUtils.lerp(headG, tailG, trailWarmth);
-        const trB = THREE.MathUtils.lerp(headB, tailB, trailWarmth);
-
-        tCol[base2] = trR * segFade * trailGroundMult;
-        tCol[base2 + 1] = trG * segFade * trailGroundMult;
-        tCol[base2 + 2] = trB * segFade * trailGroundMult;
-        tCol[base2 + 3] = trR * endFade * trailGroundMult;
-        tCol[base2 + 4] = trG * endFade * trailGroundMult;
-        tCol[base2 + 5] = trB * endFade * trailGroundMult;
+        // Ember glow: late-phase stars (>60% life) get warm amber trail instead of fading out
+        const isEmberPhase = starAge > 0.6;
+        const emberGlow = isEmberPhase ? Math.max(0, 1 - (starAge - 0.6) / 0.4) * 0.4 : 0;
+        const trR = THREE.MathUtils.lerp(0.9, r * 0.75, trailWarmth) + (isEmberPhase ? 0.5 * emberGlow : 0);
+        const trG = THREE.MathUtils.lerp(0.55, g * 0.5, trailWarmth) + (isEmberPhase ? 0.2 * emberGlow : 0);
+        const trB = THREE.MathUtils.lerp(0.25, b * 0.2, trailWarmth) + (isEmberPhase ? 0.05 * emberGlow : 0);
+        tCol[base2] = trR * segFade;
+        tCol[base2 + 1] = trG * segFade;
+        tCol[base2 + 2] = trB * segFade;
+        tCol[base2 + 3] = trR * endFade;
+        tCol[base2 + 4] = trG * endFade;
+        tCol[base2 + 5] = trB * endFade;
       }
     }
 
-    // ── Crossette sub-breaks: 4 arms fork from each star at ~62% lifetime ──
-    // Real crossette: parent star reaches apogee then detonates into 4 perpendicular
-    // sub-stars; these have their own dedicated render buffer (crossetteSubRef).
+    // ── Crossette sub-breaks: spawn exactly 4 directional arms at 40% life ──
     if (pattern === 'crossette' && crossetteSubData) {
-      // Phase 1: spawn — detect apogee fraction (0.62) and fork 4 arms
       for (let i = 0; i < STAR_COUNT; i++) {
         const lt = lifetimes[i];
         const starAge = Math.min(1, t / lt);
-        if (starAge > 0.62 && !crossetteSplitRef.current.has(i)) {
+        if (starAge > 0.4 && !crossetteSplitRef.current.has(i)) {
           crossetteSplitRef.current.add(i);
           const parentPx = pos[i * 3], parentPy = pos[i * 3 + 1], parentPz = pos[i * 3 + 2];
           const pvx = velocities[i * 3], pvy = velocities[i * 3 + 1], pvz = velocities[i * 3 + 2];
-          // Build two perpendicular axes to parent travel direction
+          // Compute perpendicular axes to parent velocity for 4-arm cross
           const pSpeed = Math.sqrt(pvx * pvx + pvy * pvy + pvz * pvz) || 1;
           const dxN = pvx / pSpeed, dyN = pvy / pSpeed, dzN = pvz / pSpeed;
-          // First perp: horizontal cross with up-axis (fallback to right if nearly vertical)
+          // Find a perpendicular vector (cross with up, fallback to right)
           let perpX = -dzN, perpY = 0, perpZ = dxN;
           const perpLen = Math.sqrt(perpX * perpX + perpZ * perpZ);
           if (perpLen < 0.01) { perpX = 1; perpY = 0; perpZ = 0; }
           else { perpX /= perpLen; perpZ /= perpLen; }
-          // Second perp via cross product
+          // Second perpendicular via cross product
           const perp2X = dyN * perpZ - dzN * perpY;
           const perp2Y = dzN * perpX - dxN * perpZ;
           const perp2Z = dxN * perpY - dyN * perpX;
-
-          const subSpeed = breakSpeed * 0.52; // faster arms for dramatic split
-          for (let s = 0; s < 4 && crossetteSubData.activeCount < CROSSETTE_SUB_COUNT; s++) {
+          
+          const subSpeed = breakSpeed * 0.4;
+          const subCount = 4; // exactly 4 arms — crossette = cross
+          for (let s = 0; s < subCount && crossetteSubData.activeCount < CROSSETTE_SUB_COUNT; s++) {
             const idx = crossetteSubData.activeCount;
             const armAngle = (s / 4) * Math.PI * 2;
-            const jitter = ((sparkleSeeds[i] + s * 17.3) % 1) * 0.14 - 0.07; // ±4° spread
+            const jitter = (sparkleSeeds[i] + s * 17.3) % 1 * 0.14 - 0.07; // ±4° cone
             const cosA = Math.cos(armAngle + jitter), sinA = Math.sin(armAngle + jitter);
+            // Arm direction in the plane perpendicular to parent velocity
             const armDx = perpX * cosA + perp2X * sinA;
             const armDy = perpY * cosA + perp2Y * sinA;
             const armDz = perpZ * cosA + perp2Z * sinA;
-            crossetteSubData.velocities[idx * 3]     = armDx * subSpeed;
+            crossetteSubData.velocities[idx * 3] = armDx * subSpeed;
             crossetteSubData.velocities[idx * 3 + 1] = armDy * subSpeed;
             crossetteSubData.velocities[idx * 3 + 2] = armDz * subSpeed;
-            crossetteSubData.spawnPos[idx * 3]     = parentPx;
-            crossetteSubData.spawnPos[idx * 3 + 1] = parentPy;
-            crossetteSubData.spawnPos[idx * 3 + 2] = parentPz;
+            crossetteSubData.positions[idx * 3] = parentPx;
+            crossetteSubData.positions[idx * 3 + 1] = parentPy;
+            crossetteSubData.positions[idx * 3 + 2] = parentPz;
             crossetteSubData.spawnTimes[idx] = t;
             crossetteSubData.activeCount++;
           }
         }
       }
-
-      // Phase 2: simulate → write to dedicated curPos/curColors/curSizes buffers
-      const SUB_LIFE = 0.62; // sub-stars burn ~0.62 s after split
+      // Simulate crossette sub-particles with increased gravity
       for (let i = 0; i < crossetteSubData.activeCount; i++) {
         const subAge = t - crossetteSubData.spawnTimes[i];
-        if (subAge < 0) { crossetteSubData.curSizes[i] = 0; continue; }
-        const subFade = Math.max(0, 1 - subAge / SUB_LIFE);
-        // Brief ignition flash at split (50 ms) — chemical detonation
-        const splitFlash = subAge < 0.05 ? (1 - subAge / 0.05) * 1.8 : 0;
-        const brightness = Math.min(1.8, subFade + splitFlash);
-
+        const subFade = Math.max(0, 1 - subAge / 0.8);
         const svx = crossetteSubData.velocities[i * 3];
         const svy = crossetteSubData.velocities[i * 3 + 1];
         const svz = crossetteSubData.velocities[i * 3 + 2];
-        const sx0 = crossetteSubData.spawnPos[i * 3];
-        const sy0 = crossetteSubData.spawnPos[i * 3 + 1];
-        const sz0 = crossetteSubData.spawnPos[i * 3 + 2];
-
-        const spx = sx0 + dragPos(svx, subAge, dragCoeff * 0.9);
-        const spy = sy0 + dragPos(svy, subAge, dragCoeff * 0.9) + 0.5 * GRAVITY * 1.2 * subAge * subAge;
-        const spz = sz0 + dragPos(svz, subAge, dragCoeff * 0.9);
-
-        // Ground cull (same worldspace check as main stars)
-        const subGndMult = (position[1] + spy) < 0 ? 0 : 1;
-
-        crossetteSubData.curPos[i * 3]     = spx;
-        crossetteSubData.curPos[i * 3 + 1] = spy;
-        crossetteSubData.curPos[i * 3 + 2] = spz;
-        crossetteSubData.curColors[i * 3]     = Math.min(1.8, baseColor.r * brightness) * subGndMult;
-        crossetteSubData.curColors[i * 3 + 1] = Math.min(1.8, baseColor.g * brightness) * subGndMult;
-        crossetteSubData.curColors[i * 3 + 2] = Math.min(1.8, baseColor.b * brightness) * subGndMult;
-        crossetteSubData.curSizes[i] = subFade > 0.01 ? baseSize * 0.65 * Math.max(0.2, subFade) * subGndMult : 0;
-        crossetteSubData.curLives[i] = subFade;
+        const spx = crossetteSubData.positions[i * 3] + dragPos(svx, subAge, dragCoeff * 1.2);
+        const spy = crossetteSubData.positions[i * 3 + 1] + dragPos(svy, subAge, dragCoeff * 1.2) + 0.5 * GRAVITY * 1.5 * subAge * subAge;
+        const spz = crossetteSubData.positions[i * 3 + 2] + dragPos(svz, subAge, dragCoeff * 1.2);
+        // Write into reserved tail region of buffer (last 15%)
+        const reserveStart = Math.floor(STAR_COUNT * 0.85);
+        const targetIdx = reserveStart + (i % (STAR_COUNT - reserveStart));
+        if (subFade > 0.01) {
+          pos[targetIdx * 3] = spx; pos[targetIdx * 3 + 1] = spy; pos[targetIdx * 3 + 2] = spz;
+          cols[targetIdx * 3] = baseColor.r * subFade; cols[targetIdx * 3 + 1] = baseColor.g * subFade; cols[targetIdx * 3 + 2] = baseColor.b * subFade;
+          sizes[targetIdx] = baseSize * 0.6 * subFade;
+        }
       }
     }
 
-    // ── Multi-break: 2nd break at 35–50% + 3rd break at 60–75% ───────────
-    // Atlas:  second_break tTrigger=0.35, parentFraction=0.35, 8 sub-stars
-    //         third_break  tTrigger=0.60, parentFraction=0.20, 6 sub-stars
-    // Implementation: every star participates in both sub-bursts but only
-    // 35% / 20% of stars (selected by seed) show the extra sub-burst visual.
+    // ── Multi-break: secondary burst at 50% star life ──
     if (pattern === 'multi_break') {
       for (let i = 0; i < STAR_COUNT; i++) {
         const lt = lifetimes[i];
         const starAge = Math.min(1, t / lt);
-
-        // ── 2nd break (tTrigger 0.35) ─────────────────────────────────────
-        if (starAge > 0.35 && starAge < 0.90 && (sparkleSeeds[i] % 100) < 35) {
-          // Only the 35%-selected stars show the 2nd sub-burst
-          const subAge2  = (starAge - 0.35) / 0.55;
-          const subFade2 = Math.max(0, 1 - subAge2 * subAge2);
-          const reIgn2   = subAge2 < 0.05 ? (1 - subAge2 / 0.05) * 1.8 : 0;
-          const sub2Theta = sparkleSeeds[i] * 6.28;
-          const sub2Phi   = Math.acos(2 * ((sparkleSeeds[i] * 3.7) % 1) - 1);
-          const sub2Speed = breakSpeed * 0.30 * (0.5 + ((sparkleSeeds[i] * 7.3) % 1) * 0.5);
-          const sub2T     = (starAge - 0.35) * lt / (starLife * 0.88) * 0.75;
-          const parentPx2 = pos[i * 3], parentPy2 = pos[i * 3 + 1], parentPz2 = pos[i * 3 + 2];
-          const sv2x = Math.sin(sub2Phi) * Math.cos(sub2Theta) * sub2Speed;
-          const sv2y = Math.cos(sub2Phi) * sub2Speed;
-          const sv2z = Math.sin(sub2Phi) * Math.sin(sub2Theta) * sub2Speed;
-          pos[i * 3]     = parentPx2 + dragPos(sv2x, sub2T, dragCoeff * 1.2);
-          pos[i * 3 + 1] = parentPy2 + dragPos(sv2y, sub2T, dragCoeff * 1.2) + 0.5 * GRAVITY * sub2T * sub2T;
-          pos[i * 3 + 2] = parentPz2 + dragPos(sv2z, sub2T, dragCoeff * 1.2);
-          const bright2 = (subFade2 + reIgn2) * 0.85;
-          cols[i * 3] = baseColor.r * bright2; cols[i * 3 + 1] = baseColor.g * bright2; cols[i * 3 + 2] = baseColor.b * bright2;
-          sizes[i] = baseSize * 0.75 * Math.max(0.18, subFade2);
-        }
-
-        // ── 3rd break (tTrigger 0.60) — 20% of stars, smaller/dimmer ─────
-        if (starAge > 0.60 && starAge < 0.95 && (sparkleSeeds[i] % 100) < 20) {
-          const subAge3  = (starAge - 0.60) / 0.35;
-          const subFade3 = Math.max(0, 1 - subAge3 * subAge3);
-          const reIgn3   = subAge3 < 0.04 ? (1 - subAge3 / 0.04) * 1.5 : 0;
-          const sub3Theta = (sparkleSeeds[i] * 2.71) % (Math.PI * 2);
-          const sub3Phi   = Math.acos(2 * ((sparkleSeeds[i] * 5.13) % 1) - 1);
-          const sub3Speed = breakSpeed * 0.22 * (0.4 + ((sparkleSeeds[i] * 11.7) % 1) * 0.6);
-          const sub3T     = (starAge - 0.60) * lt / (starLife * 0.88) * 0.65;
-          const parentPx3 = pos[i * 3], parentPy3 = pos[i * 3 + 1], parentPz3 = pos[i * 3 + 2];
-          const sv3x = Math.sin(sub3Phi) * Math.cos(sub3Theta) * sub3Speed;
-          const sv3y = Math.cos(sub3Phi) * sub3Speed;
-          const sv3z = Math.sin(sub3Phi) * Math.sin(sub3Theta) * sub3Speed;
-          pos[i * 3]     = parentPx3 + dragPos(sv3x, sub3T, dragCoeff * 1.3);
-          pos[i * 3 + 1] = parentPy3 + dragPos(sv3y, sub3T, dragCoeff * 1.3) + 0.5 * GRAVITY * sub3T * sub3T;
-          pos[i * 3 + 2] = parentPz3 + dragPos(sv3z, sub3T, dragCoeff * 1.3);
-          const bright3 = (subFade3 + reIgn3) * 0.70;
-          cols[i * 3] = baseColor.r * bright3; cols[i * 3 + 1] = baseColor.g * bright3; cols[i * 3 + 2] = baseColor.b * bright3;
-          sizes[i] = baseSize * 0.55 * Math.max(0.15, subFade3);
+        if (starAge > 0.5 && starAge < 0.95) {
+          const subAge = (starAge - 0.5) / 0.45;
+          const subFade = Math.max(0, 1 - subAge * subAge);
+          const reigniteFlash = subAge < 0.05 ? (1 - subAge / 0.05) * 2.0 : 0;
+          const subTheta = sparkleSeeds[i] * 6.28;
+          const subPhi = Math.acos(2 * ((sparkleSeeds[i] * 3.7) % 1) - 1);
+          const subSpeed = breakSpeed * 0.35 * (0.5 + ((sparkleSeeds[i] * 7.3) % 1) * 0.5);
+          const subT = (starAge - 0.5) * lt / (starLife * 0.88) * 0.8;
+          const parentPx = pos[i * 3], parentPy = pos[i * 3 + 1], parentPz = pos[i * 3 + 2];
+          const svx = Math.sin(subPhi) * Math.cos(subTheta) * subSpeed;
+          const svy = Math.cos(subPhi) * subSpeed;
+          const svz = Math.sin(subPhi) * Math.sin(subTheta) * subSpeed;
+          pos[i * 3] = parentPx + dragPos(svx, subT, dragCoeff * 1.2);
+          pos[i * 3 + 1] = parentPy + dragPos(svy, subT, dragCoeff * 1.2) + 0.5 * GRAVITY * subT * subT;
+          pos[i * 3 + 2] = parentPz + dragPos(svz, subT, dragCoeff * 1.2);
+          const secBright = (subFade + reigniteFlash) * 0.8;
+          cols[i * 3] = baseColor.r * secBright;
+          cols[i * 3 + 1] = baseColor.g * secBright;
+          cols[i * 3 + 2] = baseColor.b * secBright;
+          sizes[i] = baseSize * 0.7 * Math.max(0.2, subFade);
         }
       }
     }
@@ -1763,37 +1333,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     const tColAttr = lGeo.getAttribute('color') as THREE.BufferAttribute;
     if (tPosAttr) { tPosAttr.array = tPos; tPosAttr.needsUpdate = true; }
     if (tColAttr) { tColAttr.array = tCol; tColAttr.needsUpdate = true; }
-
-    // ── Upload crossette sub-star geometry to dedicated render buffer ──
-    if (crossetteSubRef.current && crossetteSubData && crossetteSubData.activeCount > 0) {
-      const cGeo = crossetteSubRef.current.geometry;
-      const cPos = cGeo.getAttribute('position') as THREE.BufferAttribute;
-      const cCol = cGeo.getAttribute('color') as THREE.BufferAttribute;
-      const cSz  = cGeo.getAttribute('aSize') as THREE.BufferAttribute;
-      const cLf  = cGeo.getAttribute('aLife') as THREE.BufferAttribute;
-      if (cPos) { cPos.array = crossetteSubData.curPos;    cPos.needsUpdate = true; }
-      if (cCol) { cCol.array = crossetteSubData.curColors; cCol.needsUpdate = true; }
-      if (cSz)  { cSz.array  = crossetteSubData.curSizes;  cSz.needsUpdate = true; }
-      if (cLf)  { cLf.array  = crossetteSubData.curLives;  cLf.needsUpdate = true; }
-    }
   });
 
   const flashSize = 0.6 + caliber * 0.8;
-  // Salute: titanium-flash concussive detonation — much brighter sphere + shockwave,
-  // no lingering smoke or ember debris (fast Ti oxidation leaves minimal residue).
-  const isSalute = pattern === 'salute';
-  // Pattern-specific flash/halo/shockwave scaling factors
-  const flashSphereR   = isSalute ? flashSize * 2.6                      : flashSize * 0.3;
-  const flashDuration  = isSalute ? 0.055                                 : 0.08;
-  const flashOpacity   = isSalute ? 0.96                                  : 0.72;
-  const flashExpand    = isSalute ? 36                                     : 15;
-  const haloDuration   = isSalute ? 0.11                                   : 0.15;
-  const haloOpacity    = isSalute ? 0.72                                   : 0.35;
-  const haloExpand     = isSalute ? 26                                     : 10;
-  const swDuration     = isSalute ? 0.28                                   : 0.20;
-  const swOpacity      = isSalute ? 0.80                                   : 0.30;
-  const swExpand       = isSalute ? 32                                     : 18;
-  const swThickness    = isSalute ? flashSize * 0.28                       : flashSize * 0.15;
 
   return (
     <group position={position}>
@@ -1812,7 +1354,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           <bufferAttribute attach="attributes-position" args={[particleBuffers.trailPos, 3]} />
           <bufferAttribute attach="attributes-color" args={[particleBuffers.trailCol, 3]} />
         </bufferGeometry>
-        <lineBasicMaterial vertexColors transparent opacity={Math.min(1, 0.8 * tailFactor)} depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} linewidth={3} />
+        <lineBasicMaterial vertexColors transparent opacity={Math.min(1, 0.8 * tailFactor)} depthWrite={false} depthTest={true} blending={THREE.AdditiveBlending} linewidth={3} />
       </lineSegments>
 
       {/* Pistil — inner burst with different color */}
@@ -1826,49 +1368,41 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           </bufferGeometry>
         </points>
       )}
-
-      {/* Crossette sub-stars — 4 perpendicular arms forked at parent apogee */}
-      {pattern === 'crossette' && crossetteSubData && (
-        <points ref={crossetteSubRef} material={starMaterial} frustumCulled={false} renderOrder={50}>
-          <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[crossetteSubData.curPos, 3]} />
-            <bufferAttribute attach="attributes-color"    args={[crossetteSubData.curColors, 3]} />
-            <bufferAttribute attach="attributes-aSize"    args={[crossetteSubData.curSizes, 1]} />
-            <bufferAttribute attach="attributes-aLife"    args={[crossetteSubData.curLives, 1]} />
-          </bufferGeometry>
-        </points>
+      
+      {/* AscentEffect (rev6) — Cluster Diadem golden flash. */}
+      {shellPreset?.ascent && (
+        <AscentFlash
+          progress={progress}
+          colorHex={shellPreset.ascent.colorHex}
+          width={shellPreset.ascent.width}
+          lifeS={shellPreset.ascent.lifeS}
+          caliber={caliber}
+        />
       )}
 
-      {/* Core flash — chemical-colour (shells) / pure-white Ti (salute), 55–80ms */}
-      {progress < flashDuration && (
+      {/* Core flash — bright white, 80ms (suppressed for invisible-body presets) */}
+      {!isClusterDiadem && progress < 0.08 && (
         <mesh renderOrder={100}>
-          <sphereGeometry args={[flashSphereR * (1 + progress * flashExpand), 8, 8]} />
-          <meshBasicMaterial color={isSalute ? '#FFFFFF' : flashColor} transparent opacity={flashOpacity * (1 - progress / flashDuration)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
+          <sphereGeometry args={[flashSize * 0.3 * (1 + progress * 15), 8, 8]} />
+          <meshBasicMaterial color="#FFFDF0" transparent opacity={0.7 * (1 - progress / 0.08)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
         </mesh>
       )}
-      {/* Halo — color-synced concussive glow, 110–150ms */}
-      {!isClusterDiadem && progress < haloDuration && (
+      {/* Halo — color-synced, 150ms */}
+      {!isClusterDiadem && progress < 0.15 && (
         <mesh renderOrder={99}>
-          <sphereGeometry args={[flashSize * (1 + progress * haloExpand), 8, 8]} />
-          <meshBasicMaterial color={isSalute ? '#FFFDE8' : color} transparent opacity={haloOpacity * Math.pow(1 - progress / haloDuration, 2)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
+          <sphereGeometry args={[flashSize * (1 + progress * 10), 8, 8]} />
+          <meshBasicMaterial color={color} transparent opacity={0.35 * Math.pow(1 - progress / 0.15, 2)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} />
         </mesh>
       )}
-      {/* Shockwave ring — expanding white ring, 200–280ms */}
-      {progress < swDuration && (
+      {/* Shockwave ring — expanding white ring, 200ms */}
+      {progress < 0.20 && (
         <mesh renderOrder={98} rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[flashSize * progress * swExpand, flashSize * progress * swExpand + swThickness, 32]} />
-          <meshBasicMaterial color="#FFFFFF" transparent opacity={swOpacity * Math.pow(1 - progress / swDuration, 2)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} side={THREE.DoubleSide} />
+          <ringGeometry args={[flashSize * progress * 18, flashSize * progress * 18 + flashSize * 0.15, 32]} />
+          <meshBasicMaterial color="#FFFFFF" transparent opacity={0.3 * Math.pow(1 - progress / 0.20, 2)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} side={THREE.DoubleSide} />
         </mesh>
       )}
-      {/* Salute: second concussive shockwave — slightly delayed, warm tint (HE near-field) */}
-      {isSalute && progress > 0.018 && progress < 0.22 && (
-        <mesh renderOrder={97} rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[flashSize * (progress - 0.018) * 26, flashSize * (progress - 0.018) * 26 + flashSize * 0.20, 32]} />
-          <meshBasicMaterial color="#FFE8AA" transparent opacity={0.52 * Math.pow(1 - (progress - 0.018) / 0.20, 3)} blending={THREE.AdditiveBlending} depthWrite={false} depthTest={true} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-      {/* Volumetric smoke cloud — expands from burst center (suppressed for salute: Ti flash leaves no smoke) */}
-      {!isSalute && progress > 0.35 && (
+      {/* Volumetric smoke cloud — expands from burst center */}
+      {progress > 0.35 && (
         <>
           <SmokeTrail
             position={[0, 0, 0]}
@@ -1909,8 +1443,8 @@ depthTest={true}
           )}
         </>
       )}
-      {/* Ember particles — falling hot debris (suppressed for salute: Ti detonation has no lingering embers) */}
-      {!isSalute && progress > 0.25 && (
+      {/* Ember particles — falling hot debris with glow trail */}
+      {progress > 0.25 && (
         <EmberParticles
           position={[0, 0, 0]}
           color={color}
@@ -1933,7 +1467,6 @@ function LightPoint({ position, color }: { position: [number, number, number]; c
 // ═══════════════════════════════════════════════════════════════════════
 // estimateFireworkStarCost
 // ═══════════════════════════════════════════════════════════════════════
-// eslint-disable-next-line react-refresh/only-export-components
 export function estimateFireworkStarCost(
   effect: (typeof EFFECT_LIBRARY)[number],
   particleDensity: number,
@@ -1970,16 +1503,6 @@ export function TimelineEffects() {
   const positions = useProjectStore(s => s.positions);
   const sceneSettings = useSceneStore(st => st.settings);
   const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled);
-
-  // ── SFX Engine ─────────────────────────────────────────────────────────
-  // Manages acoustic firework SFX timing (boom, crackle, hiss) per burst.
-  // Plays from /sfx/*.mp3 — silent if files are absent.
-  const { sfxManager } = useSfxEngine();
-  // Track which timeline-item IDs have had their SFX burst registered so we
-  // don't re-register on every re-render.
-  const sfxRegisteredRef = useRef<Set<string>>(new Set());
-  // Track which IDs are currently active to clean up on removal
-  const sfxActiveRef = useRef<Set<string>>(new Set());
   const activeEffects = useMemo(() => {
     const effectScale = sceneSettings.effectScale;
     const weatherDampening = sceneSettings.weather === 'heavy-rain' ? 0.6 :
@@ -2116,48 +1639,8 @@ export function TimelineEffects() {
   // Update frustum once per render (not per-burst)
   updateFrustum(camera);
 
-  // ── SFX: register new bursts + tick the scheduler ────────────────────
-  // All SFX side-effects run inside useFrame (not in render body) so React
-  // reconciliation stays pure and the scheduler advances every animation frame.
-  const cappedEffectsRef = useRef(cappedEffects);
-  cappedEffectsRef.current = cappedEffects;
-
-  useFrame(() => {
-    const sfxTime = useProjectStore.getState().currentTime;
-    const effects = cappedEffectsRef.current;
-
-    const nowActiveIds = new Set<string>();
-    for (const ef of effects) {
-      if (ef.effect.type !== 'firework') continue;
-      const id = ef.item.id;
-      nowActiveIds.add(id);
-
-      if (!sfxRegisteredRef.current.has(id) && ef.progress >= 0 && !ef.inPrefire) {
-        // New burst: register with SFX manager (fires SFX at the right show time)
-        const pattern = (ef.effect.pattern || 'peony') as BurstPattern;
-        const caliberMm = (ef.effect.caliber || 4) * 25.4;
-        const burstHeightM = (ef.resolvedPos.y + getHeight(ef.resolvedPos.x, ef.resolvedPos.z))
-          + ((ef.effect.heightMeters || 4) * ef.effectScale);
-        const burstShowTime = ef.item.startTime + (ef.prefireDuration ?? 0);
-        sfxManager.registerBurst(pattern, caliberMm, burstHeightM, burstShowTime);
-        sfxRegisteredRef.current.add(id);
-        resumeSfxContext();   // unblock autoplay on first burst
-      }
-    }
-
-    // Evict IDs no longer visible — allows re-registration on timeline scrub
-    for (const id of sfxActiveRef.current) {
-      if (!nowActiveIds.has(id)) sfxRegisteredRef.current.delete(id);
-    }
-    sfxActiveRef.current = nowActiveIds;
-
-    sfxManager.tick(sfxTime);
-  });
-
   return (
     <>
-      <EffectVectorOverlay />
-
       {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
@@ -2258,8 +1741,7 @@ export function TimelineEffects() {
         if (eid === 'sfx-10') return <SnowMachineEffect key={item.id} position={pos} progress={progress} width={6 + (scaledHeight || 4)} height={Math.max(6, (scaledHeight || 8) * 1.2)} />;
         if (eid === 'sfx-11') return <BubbleMachineEffect key={item.id} position={pos} color={effect.color} progress={progress} spread={6 + (scaledHeight || 3)} />;
 
-        // Comet partType — single rising star with long trail (library entries + standard slots)
-        if (pt === 'comet' || eid.startsWith('comet-')) return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} direction={eid === 'comet-02' ? 'down' : 'up'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
+        if (eid.startsWith('comet-')) return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} direction={eid === 'comet-02' ? 'down' : 'up'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
         if (eid.startsWith('mburst-')) return <MultiBurstEffect key={item.id} position={burstPos} color={effect.color} progress={progress} burstCount={eid === 'mburst-02' ? 5 : 3} caliber={caliber} />;
         if (eid.startsWith('fan-')) return <FanEffect key={item.id} position={pos} color={effect.color} progress={progress} spreadAngle={eid === 'fan-02' ? 180 : 90} caliber={caliber} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
 
@@ -2275,8 +1757,6 @@ export function TimelineEffects() {
                 noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
                 hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
                 presetId={shellPresetId}
-                launchHeading={launchHeading} launchPitch={launchPitch}
-                groundY={pos[1]}
               />
             )}
           </group>
@@ -2284,11 +1764,11 @@ export function TimelineEffects() {
 
 
         if (effect.type === 'firework') return (
-          <FireworkBurst
+          <FireworkBurst 
             key={item.id}
-            position={burstPos}
-            color={effect.color}
-            progress={progress}
+            position={burstPos} 
+            color={effect.color} 
+            progress={progress} 
             caliber={caliber}
             pattern={effect.pattern || 'peony'}
             angleOffset={vdlAngle}
@@ -2300,9 +1780,6 @@ export function TimelineEffects() {
             pistilColor={vdlPistilColor}
             niagaraProfile={effect.niagaraProfile}
             presetId={shellPresetId}
-            launchHeading={launchHeading}
-            launchPitch={launchPitch}
-            groundY={pos[1]}
           />
         );
         // Fallback genérico — qualquer efeito da livraria sem renderer dedicado
@@ -2321,7 +1798,7 @@ TimelineEffects._activeBurstCount = 0;
 // ═══════════════════════════════════════════════════════════════════════
 // LiveSFXEffects — renders effects fired from the Live SFX Console
 // ═══════════════════════════════════════════════════════════════════════
-export const LiveSFXEffects = React.forwardRef<object>(function LiveSFXEffects(_props, _ref) {
+export const LiveSFXEffects = React.forwardRef<any>(function LiveSFXEffects(_props, _ref) {
   const activeEffects = useLiveSfxStore((s) => s.activeEffects);
   const stopEffect = useLiveSfxStore((s) => s.stopEffect);
   const frameRef = useRef(0);

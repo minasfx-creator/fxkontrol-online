@@ -6,7 +6,6 @@
  */
 
 import type { AllowedOperation, OperationalMode } from './types';
-import { workMode } from '@/core/safety/workMode';
 
 const MODE_PERMISSIONS: Record<OperationalMode, AllowedOperation[]> = {
   'preview':         ['simulate', 'preview', 'validate', 'diagnostics'],
@@ -30,14 +29,8 @@ class OperationalModeGuard {
     for (const fn of this._listeners) fn(mode);
   }
 
-  /** Check if operation is allowed under current mode.
-   * In design or simulation WorkMode, all creative operations are unconditionally
-   * permitted — physical safety interlocks only apply in real_operation. */
+  /** Check if operation is allowed under current mode */
   check(operation: AllowedOperation): { allowed: boolean; reason: string } {
-    const wm = workMode.get();
-    if (wm === 'design' || wm === 'simulation') {
-      return { allowed: true, reason: `Operation '${operation}' permitted in WorkMode '${wm}' (creative — no hardware interlock)` };
-    }
     const allowed = MODE_PERMISSIONS[this._mode]?.includes(operation) ?? false;
     return {
       allowed,
@@ -54,11 +47,6 @@ class OperationalModeGuard {
   }
 
   getAllowedOperations(): AllowedOperation[] {
-    const wm = workMode.get();
-    if (wm === 'design' || wm === 'simulation') {
-      // All operations are allowed in creative modes
-      return ['simulate', 'preview', 'validate', 'export', 'diagnostics', 'sync_read_only'];
-    }
     return [...(MODE_PERMISSIONS[this._mode] ?? [])];
   }
 

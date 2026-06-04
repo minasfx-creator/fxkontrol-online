@@ -104,7 +104,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 export class ACESHuePreserveEffect extends Effect {
   constructor({
     exposure = 1.0,
-    huePreserveStrength = 0.7,
+    huePreserveStrength = 0.6,   // v2: reduced from 0.7 — plasma goes white faster
     highlightThreshold = 1.5,
     luminanceGain = 1.0,
     fwsimContrast = 1.0,

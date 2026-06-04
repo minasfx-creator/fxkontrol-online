@@ -28,7 +28,7 @@ interface DockItem {
 
 const DOCK_MAIN: DockItem[] = [
   { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
-  { icon: Clapperboard, label: 'Editor 3D', path: '/skycanvas', accent: 'hsl(32 100% 50%)' },
+  { icon: Clapperboard, label: 'Editor 3D', path: '/editor', accent: 'hsl(32 100% 50%)' },
   { icon: Rocket, label: 'Show Test', path: '/show-test' },
 ];
 

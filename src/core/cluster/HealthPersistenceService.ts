@@ -91,17 +91,3 @@ class HealthPersistenceService {
 }
 
 export const healthPersistenceService = new HealthPersistenceService();
-
-const _UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Normalise and validate a telemetry project ID.
- * Accepts standard UUIDs (with optional surrounding whitespace).
- * Rejects Supabase backend refs, empty values, or non-UUID strings.
- * Returns the trimmed UUID string, or null.
- */
-export function normalizeTelemetryProjectId(id: string | null | undefined): string | null {
-  if (!id) return null;
-  const trimmed = id.trim();
-  return _UUID_RE.test(trimmed) ? trimmed : null;
-}

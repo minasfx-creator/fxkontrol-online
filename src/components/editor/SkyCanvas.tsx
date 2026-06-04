@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import PositionPins from './PositionPins';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
-import { BoxSelectR3F } from './BoxSelectR3F';
+import { BoxSelectR3F } from './BoxSelectOverlay';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
@@ -106,7 +106,6 @@ import ViewportGeoTools, { type GeoToolMode, type GeoMarker, type GeoRulerPoint,
 import GoogleTilesLayer from '@/core/geo/GoogleTilesEngine';
 import VenueGeoOverlay from '@/components/editor/VenueGeoOverlay';
 import GeoCameraController from '@/core/geo/GeoCameraController';
-import { raycastTerrainLocal } from '@/core/geo/terrainQuery';
 import { isFlyingTo, cancelFlyTo } from '@/core/camera/geoCamera';
 import ClientPresentationMode from './ClientPresentationMode';
 import { GeoToolsScene, GeoToolClickHandler } from './GeoToolsR3F';
@@ -173,9 +172,9 @@ import { estimateFireworkStarCost } from './skycanvas/FireworkRenderer';
 export function getActiveBurstCount() { return _getActiveBurstCount(); }
 
 // Module-level refs shared between SkyGradient / AdaptiveExposure / fireworks
-const _skyScatterUniforms_local: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-const _adaptiveExposure_local = 1.2;
-const _activeBurstScan_local: ActiveBurstScanResult | null = null;
+let _skyScatterUniforms_local: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
+let _adaptiveExposure_local = 1.2;
+let _activeBurstScan_local: ActiveBurstScanResult | null = null;
 
 // lumaTonemapScale REMOVED — PostProcessing ACES Filmic is the single tonemap pass
 
@@ -480,10 +479,10 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
 }
 
 // Module-level refs — local aliases for backward compat within this file
-const _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-const _adaptiveExposure = 1.2;
-const _activeBurstScan: ActiveBurstScanResult | null = null;
-const _activeBurstCount = 0;
+let _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
+let _adaptiveExposure = 1.2;
+let _activeBurstScan: ActiveBurstScanResult | null = null;
+let _activeBurstCount = 0;
 
 // FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
@@ -750,9 +749,16 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
   const speed = useRef(5);
   const locked = useRef(false);
   const lastTerrainY = useRef<number | null>(null);
+  const raycastFn = useRef<typeof import('@/core/geo/terrainQuery').raycastTerrainLocal | null>(null);
   const SENSITIVITY = 0.002;
   const EYE_HEIGHT = 1.7;
   const PITCH_LIMIT = Math.PI * 0.44; // ±80°
+
+  useEffect(() => {
+    import('@/core/geo/terrainQuery').then(mod => {
+      raycastFn.current = mod.raycastTerrainLocal;
+    });
+  }, []);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -816,12 +822,16 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
     if (k['KeyD'] || k['ArrowRight']) camera.position.addScaledVector(right.current, move);
 
     // Raycast terrain and lock altitude
-    const terrainY = raycastTerrainLocal(camera.position.x, camera.position.z, scene);
-    if (terrainY !== null) {
-      lastTerrainY.current = terrainY;
-      camera.position.y = THREE.MathUtils.lerp(camera.position.y, terrainY + EYE_HEIGHT, 0.15);
-    } else if (lastTerrainY.current !== null) {
-      camera.position.y = THREE.MathUtils.lerp(camera.position.y, lastTerrainY.current + EYE_HEIGHT, 0.15);
+    if (raycastFn.current) {
+      const terrainY = raycastFn.current(camera.position.x, camera.position.z, scene);
+      if (terrainY !== null) {
+        lastTerrainY.current = terrainY;
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, terrainY + EYE_HEIGHT, 0.15);
+      } else if (lastTerrainY.current !== null) {
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, lastTerrainY.current + EYE_HEIGHT, 0.15);
+      } else {
+        camera.position.y = Math.max(5, camera.position.y);
+      }
     } else {
       camera.position.y = Math.max(5, camera.position.y);
     }
@@ -882,7 +892,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     const ty = THREE.MathUtils.clamp(controls.target.y, 0, 50000);
     const tz = THREE.MathUtils.clamp(controls.target.z, -WORLD_HALF_EXTENT, WORLD_HALF_EXTENT);
 
-    const cy = THREE.MathUtils.clamp(camera.position.y, CAMERA_MIN_Y, CAMERA_MAX_Y);
+    let cy = THREE.MathUtils.clamp(camera.position.y, CAMERA_MIN_Y, CAMERA_MAX_Y);
     _lastValidY.current = cy;
 
     const cx = THREE.MathUtils.clamp(camera.position.x, -WORLD_HALF_EXTENT, WORLD_HALF_EXTENT);
@@ -1579,7 +1589,7 @@ export default function SkyCanvas() {
   const [canvasInstanceKey, setCanvasInstanceKey] = useState(0);
   const recoveringContextRef = useRef(false);
   const handleContextRemount = useCallback(() => setCanvasInstanceKey(prev => prev + 1), []);
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;  
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768; // eslint-disable-line -- kept as static for perf-sensitive render loop; useIsMobile used at page level
   const deviceProfile = useMemo(() => getDeviceProfile(), []);
   const isLowTierMobile = isMobile && deviceProfile.tier === 'low';
   const environment = useSceneStore(st => st.environment);

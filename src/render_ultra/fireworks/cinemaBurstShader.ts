@@ -45,9 +45,6 @@ const BURST_FRAGMENT = /* glsl */ `
   uniform float uWaveSpeed;
   uniform float uWaveDecay;
   uniform float uChromaticSpread;
-  // Chemical spectral emission color — flame line tinting for mid/edge burst layers.
-  // vec3(1,1,1) = white (no tint — pure blackbody). Set to effect color for chemical coloring.
-  uniform vec3 uChemicalColor;
 
   varying vec2 vUv;
   varying float vLifeRatio;
@@ -158,18 +155,6 @@ const BURST_FRAGMENT = /* glsl */ `
     vec3 edgeColor = blackbody(edgeTemp * ageCool);
     vec3 waveColor = blackbody(2800.0 * ageCool);
 
-    // ── Chemical spectral tinting (uChemicalColor) ──────────────────────
-    // Core stays pure blackbody — plasma too hot for discrete spectral lines.
-    // Mid and edge layers are cooler and show the chemical flame emission:
-    // strontium (red), barium (green), copper (blue), sodium (yellow), etc.
-    // The multiplicative chemFactor is identity when uChemicalColor=(1,1,1).
-    // Tinting fades with age (chemical exhausted) and toward center (too hot).
-    float chemTint = 0.52 * (1.0 - vLifeRatio * 0.70) * smoothstep(0.04, 0.24, dist);
-    vec3 chemFactor = mix(vec3(1.0), uChemicalColor, chemTint);
-    midColor  *= chemFactor;
-    edgeColor *= mix(vec3(1.0), uChemicalColor, min(1.0, chemTint * 1.5));
-    waveColor *= mix(vec3(1.0), uChemicalColor, chemTint * 0.45);
-
     vec3 color = coreColor * core
                + midColor  * mid
                + edgeColor * edge
@@ -190,16 +175,6 @@ const BURST_FRAGMENT = /* glsl */ `
     float absorption = exp(-4.0 * radialFalloff(dist, 12.0) * vLifeRatio);
     color *= absorption;
 
-    // ── Radial chromatic aberration (implements uChromaticSpread) ──────────
-    // Hot high-luminance sources exhibit wavelength-dependent PSF radius
-    // through any optical path (atmosphere, lens, eye).
-    // Positive lens model: red defocuses outward, blue concentrates inward.
-    // centerBias: 1 at disc centre, 0 at edge.
-    float ca = uChromaticSpread * 0.16 * (1.0 - vLifeRatio * 0.84);
-    float centerBias = radialFalloff(dist, 7.0);
-    color.r *= mix(1.0 + ca * 0.65, 1.0, centerBias);   // red: boosted at edge
-    color.b *= mix(1.0, 1.0 + ca * 0.85, centerBias);   // blue: boosted at centre
-
     // ── Alpha ──
     float alpha = smoothstep(0.75, 0.0, dist) * envelope;
     alpha = max(alpha, wave * 0.3 * exp(-uWaveDecay * vLifeRatio));
@@ -215,15 +190,6 @@ export interface CinemaBurstConfig {
   chromaticSpread: number;
   /** Base temperature of burst core in Kelvin (maps to blackbody color). Default 6500K */
   coreTemperature: number;
-  /**
-   * Chemical spectral emission color as [R, G, B] in [0,1].
-   * Tints the mid/edge burst layers to match the effect's chemical flame color.
-   * [1,1,1] = white (no tint — pure blackbody). Default: [1,1,1].
-   * Example: strontium-red shell → [1.0, 0.08, 0.02]
-   *          barium-green shell  → [0.05, 1.0, 0.12]
-   *          copper-blue shell   → [0.08, 0.25, 1.0]
-   */
-  chemicalColor?: [number, number, number];
 }
 
 const DEFAULT_BURST_CONFIG: CinemaBurstConfig = {
@@ -232,7 +198,6 @@ const DEFAULT_BURST_CONFIG: CinemaBurstConfig = {
   waveDecay: 4.0,
   chromaticSpread: 0.35,
   coreTemperature: 6500,
-  chemicalColor: [1, 1, 1], // white → no chemical tint (pure blackbody)
 };
 
 /**
@@ -255,11 +220,6 @@ export function createCinemaBurstMaterial(config?: Partial<CinemaBurstConfig>): 
       uWaveSpeed:        { value: cfg.waveSpeed },
       uWaveDecay:        { value: cfg.waveDecay },
       uChromaticSpread:  { value: cfg.chromaticSpread },
-      uChemicalColor:    { value: new THREE.Color(
-        cfg.chemicalColor?.[0] ?? 1,
-        cfg.chemicalColor?.[1] ?? 1,
-        cfg.chemicalColor?.[2] ?? 1,
-      ) },
     },
     transparent: true,
     depthWrite: false,

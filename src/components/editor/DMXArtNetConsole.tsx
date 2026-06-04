@@ -3,45 +3,25 @@
  * Consumes data from ShowPlan via ArtNetPatchExporter.
  * Gated by VerificationEngine.
  */
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback } from 'react';
 import { showPlanManager } from '@/core/showplan/ShowPlanManager';
 import { generateArtNetPatchCSV, downloadArtNetPatch } from '@/core/export/ArtNetPatchExporter';
 import { useVerificationEngine } from '@/core/verification/useVerificationEngine';
 import { artNetBridge } from '@/core/protocols/ArtNetBridge';
 import { linkFailoverPolicy } from '@/core/protocols/LinkFailoverPolicy';
-import { deviceAggregator } from '@/core/discovery/DeviceAggregator';
-import { resolveControllerProfile } from '@/core/discovery/controllerRegistry';
 import { cn } from '@/lib/utils';
-import { Radio, RefreshCw, Wifi, WifiOff, Download, AlertTriangle, Lightbulb } from 'lucide-react';
+import { Radio, RefreshCw, Wifi, WifiOff, Download, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-
-const FinaleLightingScriptDialog = lazy(() => import('./FinaleLightingScriptDialog'));
 
 export default function DMXArtNetConsole() {
   const [, setTick] = useState(0);
   const [preview, setPreview] = useState('');
   const [cueCount, setCueCount] = useState(0);
   const [exportErrors, setExportErrors] = useState<string[]>([]);
-  const [devices, setDevices] = useState(() => deviceAggregator.getDevices());
-  const [lightingScriptOpen, setLightingScriptOpen] = useState(false);
   const { level } = useVerificationEngine();
   const canExport = level === 'READY_FOR_EXPORT' || level === 'READY_FOR_FIELD';
   const refresh = useCallback(() => setTick(t => t + 1), []);
-
-  useEffect(() => {
-    setDevices(deviceAggregator.getDevices());
-    const unsub = deviceAggregator.watch(() => setDevices(deviceAggregator.getDevices()));
-    return unsub;
-  }, []);
-
-  // Honest mode: LIVE-RO when an online Art-Net node is visible, SIMULATED otherwise.
-  const isLive = devices.some((d) => {
-    try {
-      const p = resolveControllerProfile(d as Parameters<typeof resolveControllerProfile>[0]);
-      return p.kind === 'artnet-node' && (d as { online?: boolean }).online === true;
-    } catch { return false; }
-  });
 
   const sp = showPlanManager.current;
   const artnetState = artNetBridge.getState();
@@ -79,15 +59,6 @@ export default function DMXArtNetConsole() {
           <span className="text-xs font-mono font-bold tracking-widest text-foreground uppercase">DMX / Art-Net Console</span>
         </div>
         <div className="flex items-center gap-2">
-          {/* Honesty badge: live hardware vs. simulated */}
-          <span className={cn(
-            'text-[8px] font-mono font-bold px-1.5 py-0.5 rounded border',
-            isLive
-              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-              : 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          )}>
-            {isLive ? 'LIVE-RO' : 'SIMULATED'}
-          </span>
           <span className={cn(
             'text-[8px] font-mono font-bold px-1.5 py-0.5 rounded border',
             canExport ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
@@ -169,7 +140,7 @@ export default function DMXArtNetConsole() {
         </div>
       )}
 
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2">
         <Button size="sm" variant="outline" onClick={handlePreview} className="h-6 text-[9px] font-mono gap-1">
           <RefreshCw className="w-3 h-3" /> PREVIEW CSV
         </Button>
@@ -177,19 +148,8 @@ export default function DMXArtNetConsole() {
           className="h-6 text-[9px] font-mono gap-1 bg-blue-500/20 text-blue-400 border border-blue-500/30 hover:bg-blue-500/30 disabled:opacity-30">
           <Download className="w-3 h-3" /> EXPORT PATCH
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setLightingScriptOpen(true)}
-          className="h-6 text-[9px] font-mono gap-1 text-yellow-400 border-yellow-500/30 hover:bg-yellow-500/10">
-          <Lightbulb className="w-3 h-3" /> IMPORT LUZ
-        </Button>
         {cueCount > 0 && <span className="text-[8px] font-mono text-muted-foreground">{cueCount} cues in patch</span>}
       </div>
-
-      {/* Finale lighting script importer */}
-      {lightingScriptOpen && (
-        <Suspense fallback={null}>
-          <FinaleLightingScriptDialog open={lightingScriptOpen} onOpenChange={setLightingScriptOpen} />
-        </Suspense>
-      )}
 
       <ScrollArea className="flex-1 border border-border/10 rounded">
         <pre className="p-3 text-[9px] font-mono text-muted-foreground whitespace-pre leading-relaxed">

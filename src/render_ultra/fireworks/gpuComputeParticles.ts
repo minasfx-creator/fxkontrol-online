@@ -149,7 +149,10 @@ fn blackbody_full(temp_k: f32) -> vec3<f32> {
   return vec3<f32>(r, g, b);
 }
 
-// (blackbody_full is the only entry point — no legacy alias needed)
+// Legacy alias used by brightness falloff (kept for backward compat)
+fn blackbody_tint(temp: f32) -> vec3<f32> {
+  return blackbody_full(temp);
+}
 
 fn soft_pulse(t: f32) -> f32 {
   return 0.65 + 0.35 * sin(t * 6.28318 + sin(t * 13.7) * 0.5);
@@ -160,12 +163,6 @@ fn update_particle(p: ptr<function, Particle>) {
 
   let age = part.pos.w;
   let life = max(part.vel.w, 0.0001);
-
-  // Skip dead particles — don't waste compute or corrupt their positions.
-  // (age written back each tick, so once age≥life the slot stays inert
-  //  until the CPU compacts or reuses it.)
-  if (age >= life) { return; }
-
   let t_norm = saturate(age / life);       // 0=birth, 1=death
   let alive = 1.0 - t_norm;
 
@@ -173,42 +170,24 @@ fn update_particle(p: ptr<function, Particle>) {
   let type_id = part.misc.w;
 
   // ── Mass-differential aerodynamics per particle type ──
-  // Synced with effectFrameAtlas.ts PTYPE constants:
-  //   0 = STAR     (dense metal-salt pellet)
-  //   1 = EMBER    (lighter oxidised fragment)
-  //   2 = SMOKE    (tenuous aerosol / dust cloud)
-  //   3 = TRAIL    (comet spark — mid weight)
-  //   4 = CRACKLE  (Bi/Ti micro-burst — fast, hot)
-  //   5 = GLITTER  (Sb/Bi delayed sparkle — slow)
-  //   6 = PISTIL   (tight pistil star — very dense)
-  //   7 = SMOKE_RING (concussion vortex — ultra light)
+  // type 0 = shell star (dense metal salt pellet)
+  // type 1 = ember      (lighter oxidised fragment)
+  // type 2 = smoke      (tenuous aerosol / dust cloud)
   var drag = params.drag;
   var gravity = params.gravity;
   var mass_factor = 1.0;  // relative inertia modifier
   if (type_id < 0.5) {
-    // STAR — baseline
-    drag *= 1.0; gravity *= 1.0; mass_factor = 1.0;
+    drag *= 1.0;
+    gravity *= 1.0;
+    mass_factor = 1.0;
   } else if (type_id < 1.5) {
-    // EMBER — lighter
-    drag *= 0.45; gravity *= 1.1; mass_factor = 0.55;
-  } else if (type_id < 2.5) {
-    // SMOKE — aerosol
-    drag *= 0.12; gravity *= 0.25; mass_factor = 0.08;
-  } else if (type_id < 3.5) {
-    // TRAIL — comet spark (medium weight)
-    drag *= 0.7; gravity *= 1.2; mass_factor = 0.75;
-  } else if (type_id < 4.5) {
-    // CRACKLE — small, fast, high drag (Bi/Ti)
-    drag *= 1.4; gravity *= 1.3; mass_factor = 0.45;
-  } else if (type_id < 5.5) {
-    // GLITTER — delayed sparkle, floaty
-    drag *= 0.6; gravity *= 0.9; mass_factor = 0.35;
-  } else if (type_id < 6.5) {
-    // PISTIL — very dense, like star but slower fall
-    drag *= 0.9; gravity *= 0.8; mass_factor = 1.1;
+    drag *= 0.45;
+    gravity *= 1.1;
+    mass_factor = 0.55;   // lighter — more responsive to wind
   } else {
-    // SMOKE_RING — near-weightless vortex
-    drag *= 0.05; gravity *= 0.05; mass_factor = 0.03;
+    drag *= 0.12;
+    gravity *= 0.25;
+    mass_factor = 0.08;   // aerosol — almost fully wind-driven
   }
 
   // ── Curl noise turbulence (divergence-free, no clumping) ──
@@ -231,13 +210,9 @@ fn update_particle(p: ptr<function, Particle>) {
     part.vel.w
   );
 
-  // Rational drag (stable for large dt).
-  // Extra guard: clamp velocity magnitude before drag so a dt spike (tab switch,
-  // GC pause) cannot overdamp a particle to near-zero and make it "pop" frozen.
-  let rawSpeed = length(part.vel.xyz);
-  let cappedVel = select(part.vel.xyz, part.vel.xyz * (200.0 / rawSpeed), rawSpeed > 200.0);
-  let drag_force = 1.0 / (1.0 + drag * length(cappedVel) * params.dt);
-  part.vel = vec4<f32>(cappedVel * drag_force, part.vel.w);
+  // Rational drag (stable for large dt)
+  let drag_force = 1.0 / (1.0 + drag * length(part.vel.xyz) * params.dt);
+  part.vel = vec4<f32>(part.vel.xyz * drag_force, part.vel.w);
 
   // Position integration
   part.pos = vec4<f32>(
@@ -255,11 +230,7 @@ fn update_particle(p: ptr<function, Particle>) {
   let thermal_floor = 800.0;  // residual ember temperature
   // temperature decay: T(t) = T0 * exp(-k * t^0.5 / life^0.5)
   let t_sqrt = sqrt(t_norm);
-  // Clamp thermal_init to [1000, 8000] before k_decay to prevent:
-  //   • k_decay < 0 when thermal_init > 8000 K (titanium, Mg) → infinite glow
-  //   • k_decay > 3.0 when thermal_init < 1000 K → instant blackout
-  let t_clamped = clamp(thermal_init, 1000.0, 8000.0);
-  let k_decay = clamp(1.8 + 1.2 * (1.0 - t_clamped / 8000.0), 0.4, 3.2);
+  let k_decay = 1.8 + 1.2 * (1.0 - thermal_init / 8000.0); // hotter = slower relative decay
   let current_temp = mix(thermal_init, thermal_floor, saturate(1.0 - exp(-k_decay * t_sqrt)));
 
   // Brightness: energy proportional to temperature^4 (Stefan-Boltzmann radiation)
@@ -483,6 +454,11 @@ function cpuBlackbodyFull(tempK: number): [number, number, number] {
   else b = Math.max(0, Math.min(1, 0.5432067891 * Math.log(t - 10) - 1.1962540185));
 
   return [r, g, b];
+}
+
+// Legacy alias
+function cpuBlackbodyTint(temp: number): [number, number, number] {
+  return cpuBlackbodyFull(temp);
 }
 
 function cpuSoftPulse(t: number): number {
@@ -831,26 +807,16 @@ export class GPUComputeParticleSystem {
       const tNorm = Math.max(0, Math.min(1, age / life));
       const typeId = d.particleType[i];
 
-      // Mass-differential aerodynamics — synced with WGSL + PTYPE atlas
+      // Mass-differential aerodynamics
       let drag = baseDrag;
       let grav = gravity;
       let massFactor = 1.0;
       if (typeId < 0.5) {
-        // STAR — baseline
+        // shell star
       } else if (typeId < 1.5) {
-        drag *= 0.45; grav *= 1.1; massFactor = 0.55;        // EMBER
-      } else if (typeId < 2.5) {
-        drag *= 0.12; grav *= 0.25; massFactor = 0.08;       // SMOKE
-      } else if (typeId < 3.5) {
-        drag *= 0.7; grav *= 1.2; massFactor = 0.75;         // TRAIL
-      } else if (typeId < 4.5) {
-        drag *= 1.4; grav *= 1.3; massFactor = 0.45;         // CRACKLE
-      } else if (typeId < 5.5) {
-        drag *= 0.6; grav *= 0.9; massFactor = 0.35;         // GLITTER
-      } else if (typeId < 6.5) {
-        drag *= 0.9; grav *= 0.8; massFactor = 1.1;          // PISTIL
+        drag *= 0.45; grav *= 1.1; massFactor = 0.55;
       } else {
-        drag *= 0.05; grav *= 0.05; massFactor = 0.03;       // SMOKE_RING
+        drag *= 0.12; grav *= 0.25; massFactor = 0.08;
       }
 
       // Curl noise turbulence (divergence-free)

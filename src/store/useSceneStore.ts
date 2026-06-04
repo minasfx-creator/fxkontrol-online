@@ -722,9 +722,6 @@ export interface EnvironmentState {
   // ═══ Destruction Mode — Blade Runner 2049 "Luv Missile Strike" ═══
   destructionMode: boolean;
   destructionPhase: 'idle' | 'targeting' | 'incoming' | 'impact' | 'aftermath';
-  // ═══ Terrain Cache Debug ═══
-  showTerrainDebug?: boolean;
-  showTerrainMetrics?: boolean;
 }
 
 export interface CameraBookmark {

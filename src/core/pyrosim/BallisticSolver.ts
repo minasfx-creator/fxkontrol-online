@@ -9,18 +9,7 @@
 import type { ParticlePool } from './ParticleStateModel';
 import type { WindFieldSystem } from './WindFieldSystem';
 
-// ── Atmospheric / gravitational tuning (calibrated against FWsim + pyro footage) ──
-// Real pyro stars retain horizontal momentum longer than a pure-quadratic drag
-// model predicts (combustion gas envelope reduces effective Cd ~60%). And the
-// hot ember plume gives a small thermal buoyancy that visually feels like
-// reduced gravity ("hang time"). These two scales restore the cinematic feel
-// without re-calibrating every effect family in CalibrationLayer.ts.
-const GRAVITY_RAW = -9.80665;           // m/s²  (Earth)
-const GRAVITY_SCALE = 0.92;             // ember buoyancy compensation
-const GRAVITY = GRAVITY_RAW * GRAVITY_SCALE;
-const DRAG_SCALE = 0.40;                // atmospheric coupling damp (was 1.0)
-const DRAG_MAX_FACTOR = 0.50;           // per-step dv/v cap (was 0.95 — death-spiral)
-const TURBULENCE_AMPLITUDE = 0.7;       // m/s² (was 2.0 — particles wobbled too much)
+const GRAVITY = -9.81; // m/s²
 
 // Pre-allocated wind sample output
 const _windSample = [0, 0, 0] as [number, number, number];

@@ -8,17 +8,16 @@ import {
   FINALE_LIBRARIES_META,
 } from '@/data/effectsLibraries';
 
-describe('Finale libraries — real import (Showven/Lidu/Magic/Winda/Amazon/Finale 3D)', () => {
-  it('bundles 2468 parts split across 6 libraries', () => {
+describe('Finale libraries — real import (Showven/Lidu/Magic/Winda/Amazon)', () => {
+  it('bundles 527 parts split across 5 libraries', () => {
     const summary = getFinaleSummary();
     expect(summary.showven).toBe(181);
     expect(summary.lidu).toBe(112);
     expect(summary.magic).toBe(40);
     expect(summary.winda).toBe(85);
     expect(summary.amazon).toBe(109);
-    expect(summary.finale).toBe(1941);
-    expect(FINALE_LIBRARIES_META.total).toBe(2468);
-    expect(getFinaleParts()).toHaveLength(2468);
+    expect(FINALE_LIBRARIES_META.total).toBe(527);
+    expect(getFinaleParts()).toHaveLength(527);
   });
 
   it('Winda rows are normalised to canonical column names', () => {
@@ -35,9 +34,9 @@ describe('Finale libraries — real import (Showven/Lidu/Magic/Winda/Amazon/Fina
 
   it('every library produces at least one Effect with a non-default partType', () => {
     const effects = getFinaleEffects();
-    expect(effects).toHaveLength(2468);
-    const libs: Array<'showven' | 'lidu' | 'magic' | 'winda' | 'amazon' | 'finale'> =
-      ['showven', 'lidu', 'magic', 'winda', 'amazon', 'finale'];
+    expect(effects).toHaveLength(527);
+    const libs: Array<'showven' | 'lidu' | 'magic' | 'winda' | 'amazon'> =
+      ['showven', 'lidu', 'magic', 'winda', 'amazon'];
     for (const id of libs) {
       const slice = effects.filter((e) => e.id.startsWith(`fl-${id}-`));
       expect(slice.length).toBeGreaterThan(0);

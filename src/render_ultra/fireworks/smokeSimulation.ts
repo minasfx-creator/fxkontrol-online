@@ -12,12 +12,7 @@ export interface SmokeParticle {
   life: number;
   maxLife: number;
   size: number;
-  /** Peak opacity — stored immutably so the lifecycle envelope always re-computes from it. */
-  maxOpacity: number;
-  /** Base color at spawn (warm brownish) — fades to cool gray over life. */
-  baseColor: THREE.Color;
-  /** Cool gray target color for fully dispersed smoke. */
-  coolColor: THREE.Color;
+  opacity: number;
   color: THREE.Color;
   turbulence: number;
 }
@@ -176,7 +171,7 @@ export class SmokeSystem {
       },
       transparent: true,
       depthWrite: false,
-      depthTest: true,   // respect scene geometry (was false — smoke clipped in front of all objects)
+      depthTest: false,
       blending: THREE.NormalBlending,
     });
 
@@ -221,14 +216,7 @@ export class SmokeSystem {
   }
 
   emit(origin: THREE.Vector3, count: number, smokeColor: THREE.Color, spread = 15) {
-    // Warm brownish tint for freshly combusted smoke; cools toward input color over lifetime
-    const hotSmoke = new THREE.Color(
-      Math.min(1, smokeColor.r * 1.4 + 0.18),
-      Math.min(1, smokeColor.g * 1.1 + 0.08),
-      Math.min(1, smokeColor.b * 0.6 + 0.03),
-    );
     for (let i = 0; i < count && this.particles.length < this.maxParticles; i++) {
-      const maxLife = 4 + Math.random() * 4;
       this.particles.push({
         position: origin.clone().add(new THREE.Vector3(
           (Math.random() - 0.5) * spread,
@@ -240,36 +228,17 @@ export class SmokeSystem {
           1.5 + Math.random() * 2,
           (Math.random() - 0.5) * 2
         ),
-        life: maxLife,
-        maxLife,
+        life: 4 + Math.random() * 4,
+        maxLife: 4 + Math.random() * 4,
         size: 15 + Math.random() * 25,
-        maxOpacity: 0.15 + Math.random() * 0.15,
-        baseColor: hotSmoke.clone(),
-        coolColor: smokeColor.clone(),
-        color: hotSmoke.clone(),   // start warm, graded in update()
+        opacity: 0.15 + Math.random() * 0.15,
+        color: smokeColor.clone(),
         turbulence: 0.5 + Math.random(),
       });
     }
   }
 
-  /**
-   * @param windX  Wind velocity X (m/s). Rotates 6-way lighting to match drift direction.
-   * @param windZ  Wind velocity Z (m/s).
-   */
   update(dt: number, windX = 0, windZ = 0, curlNoiseStrength = 2.0, curlNoiseScale = 0.05) {
-    // Wind-light sync: rotate the dominant light direction so backlit smoke
-    // aligns with actual wind direction, keeping scatter physically plausible.
-    const windSpeed = Math.sqrt(windX * windX + windZ * windZ);
-    if (windSpeed > 0.1 && this.material.uniforms.uUse6WayLighting.value) {
-      const nx = windX / windSpeed;
-      const nz = windZ / windSpeed;
-      // Blend current light dir toward wind-opposing direction (light comes from upwind)
-      const ld = this.material.uniforms.uLightDir.value as THREE.Vector3;
-      ld.x += (-nx - ld.x) * Math.min(dt * 2.0, 0.15);  // smooth transition
-      ld.z += (-nz - ld.z) * Math.min(dt * 2.0, 0.15);
-      ld.y  = Math.max(0.3, ld.y);                        // always some upward component
-      ld.normalize();
-    }
     this.elapsed += dt;
     const pos = this.geometry.attributes.position.array as Float32Array;
     const sizes = this.geometry.attributes.aSize.array as Float32Array;
@@ -279,25 +248,13 @@ export class SmokeSystem {
     // Remove dead particles
     this.particles = this.particles.filter(p => p.life > 0);
 
-    // Inline smoothstep for opacity envelope
-    const sm = (a: number, b: number, x: number) => {
-      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
-
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
       p.life -= dt;
       const lifeRatio = Math.max(0, p.life / p.maxLife);
-      const age = 1 - lifeRatio;  // 0=fresh, 1=dead
 
-      // Thermal buoyancy: hot smoke rises faster than cool smoke.
-      // Age 0 (freshly emitted) → peak buoyancy. Age 1 (old) → minimal drift.
-      // Scaling: Archimedes force ∝ (T_smoke - T_ambient) / T_ambient.
-      // We approximate with a thermal head start factor that decays exponentially.
-      const thermalAge  = Math.exp(-3.5 * age);           // 1 at birth, ~0 at age 0.6
-      const buoyancy    = 0.3 + thermalAge * 1.4;         // 1.7 m/s² at birth → 0.3 at rest
-      p.velocity.y += buoyancy * dt;
+      // Buoyancy
+      p.velocity.y += 0.3 * dt;
 
       // Curl noise turbulence (replaces random jitter)
       if (curlNoiseStrength > 0) {
@@ -316,34 +273,22 @@ export class SmokeSystem {
         p.velocity.z += (Math.random() - 0.5) * p.turbulence * dt;
       }
 
-      // Wind — drag-driven advection (older particles more susceptible)
-      const windInfluence = 0.5 + age * 0.8;  // 0.5 at birth, 1.3 at full age
-      p.velocity.x += windX * dt * windInfluence;
-      p.velocity.z += windZ * dt * windInfluence;
+      // Wind
+      p.velocity.x += windX * dt * 0.5;
+      p.velocity.z += windZ * dt * 0.5;
 
       p.velocity.multiplyScalar(0.98);
       p.position.add(p.velocity.clone().multiplyScalar(dt));
       p.size += dt * 3;
-
-      // ── Opacity lifecycle: attack(0–12%) → sustain → release(75–100%) ──
-      // Replaces the compounding p.opacity*=lifeRatio² bug (smoke vanished too fast).
-      const attack  = sm(0.0, 0.12, age);          // billows in over first 12% of life
-      const release = 1 - sm(0.75, 1.0, age);      // fades out in last 25%
-      const envelope = attack * release;
-
-      // ── Thermal color grading: hot warm-brown → cool gray over lifetime ──
-      const coolT = sm(0.0, 0.65, age);             // reaches cool color by 65% life
-      p.color.r = p.baseColor.r * (1 - coolT) + p.coolColor.r * coolT;
-      p.color.g = p.baseColor.g * (1 - coolT) + p.coolColor.g * coolT;
-      p.color.b = p.baseColor.b * (1 - coolT) + p.coolColor.b * coolT;
+      p.opacity = p.opacity * lifeRatio * lifeRatio;
 
       const i3 = i * 3;
       pos[i3] = p.position.x;
       pos[i3 + 1] = p.position.y;
       pos[i3 + 2] = p.position.z;
       sizes[i] = p.size;
-      opacities[i] = Math.max(0, p.maxOpacity * envelope);
-      cols[i3]     = p.color.r;
+      opacities[i] = Math.max(0, p.opacity);
+      cols[i3] = p.color.r;
       cols[i3 + 1] = p.color.g;
       cols[i3 + 2] = p.color.b;
     }

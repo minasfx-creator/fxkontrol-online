@@ -130,19 +130,6 @@ export class FieldBus {
     blackbox.record('net', `FieldBus: flushed ${count} buffered messages`);
   }
 
-  /**
-   * Replace a transport's send/isAlive implementation.
-   * Used by tests to inject stub transports and by real hardware adapters
-   * to wire in live WebSocket / Serial connections.
-   */
-  setTransport(id: TransportId, impl: { send(msg: TransportMessage): boolean; isAlive(): boolean }): void {
-    const t = this._transports.find(tr => tr.id === id);
-    if (t) {
-      t.send = impl.send.bind(impl);
-      t.isAlive = impl.isAlive.bind(impl);
-    }
-  }
-
   /** Record a heartbeat for a transport. */
   heartbeat(id: TransportId): void {
     const t = this._transports.find(tr => tr.id === id);

@@ -250,52 +250,6 @@ export function toJSONFormat(plan: FlightPlan): string {
   }, null, 2);
 }
 
-// ── Validation ──────────────────────────────────────────────────────
-
-export interface FlightPlanValidationResult {
-  valid: boolean;
-  /** Alias for `valid` — kept for legacy UI consumers. */
-  ok?: boolean;
-  errors: string[];
-  warnings: string[];
-}
-
-/**
- * Validate a MAVLink flight plan for safe operation.
- * Returns errors (blocking) and warnings (advisory).
- */
-export function validateFlightPlan(plan: FlightPlan): FlightPlanValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  if (!plan.waypoints || plan.waypoints.length === 0) {
-    errors.push('Flight plan has no waypoints.');
-  }
-
-  if (plan.maxAltitude > 120) {
-    warnings.push(`Max altitude ${plan.maxAltitude.toFixed(1)} m exceeds 120 m regulatory ceiling in many jurisdictions.`);
-  }
-
-  if (plan.maxAltitude <= 0) {
-    errors.push('Max altitude must be greater than 0 m.');
-  }
-
-  if (plan.totalDistance > 10000) {
-    warnings.push(`Total route distance ${plan.totalDistance.toFixed(0)} m is very long (>10 km). Check battery range.`);
-  }
-
-  if (!plan.droneId || plan.droneId.trim() === '') {
-    errors.push('Drone ID is required.');
-  }
-
-  const homeWp = plan.waypoints.find((wp) => wp.seq === 0);
-  if (!homeWp) {
-    errors.push('Flight plan is missing a home position (seq 0).');
-  }
-
-  return { valid: errors.length === 0, errors, warnings };
-}
-
 /**
  * Trigger browser download of flight plan file.
  */

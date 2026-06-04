@@ -26,9 +26,8 @@ export interface FrameSyncState {
 
 const DRIFT_WARN_MS = 5;
 const DRIFT_LOCK_MS = 2;
-const CORRECTION_ALPHA = 0.2;    // smooth correction factor
-const MAX_RAW_ERROR_MS = 200;    // clamp raw error before applying alpha → max 40ms/tick
-const MAX_ACCUMULATOR_MS = 5000; // lifetime ceiling for accumulated correction
+const CORRECTION_ALPHA = 0.2;   // smooth correction factor
+const MAX_CORRECTION_MS = 50;   // never correct more than 50ms per tick
 
 class FrameSyncEngine {
   private _accumulatedCorrection = 0;
@@ -59,14 +58,10 @@ class FrameSyncEngine {
       this._status = timecodeProvider.isLocked() ? 'drifting' : 'freerun';
     }
 
-    // Apply smooth correction: clamp raw error first, then multiply by alpha.
-    // This caps the per-tick contribution at MAX_RAW_ERROR_MS * CORRECTION_ALPHA.
-    const clampedError = Math.max(-MAX_RAW_ERROR_MS, Math.min(MAX_RAW_ERROR_MS, error));
-    const correction = clampedError * CORRECTION_ALPHA;
-    this._accumulatedCorrection = Math.max(
-      -MAX_ACCUMULATOR_MS,
-      Math.min(MAX_ACCUMULATOR_MS, this._accumulatedCorrection + correction),
-    );
+    // Apply smooth correction (never jump)
+    let correction = error * CORRECTION_ALPHA;
+    correction = Math.max(-MAX_CORRECTION_MS, Math.min(MAX_CORRECTION_MS, correction));
+    this._accumulatedCorrection += correction;
 
     const corrected = globalTimeMs + this._accumulatedCorrection;
 

@@ -1,19 +1,12 @@
 /**
  * ─── Pyrotechnic Physics Engine ─────────────────────────────────────
- * Calibrated from FFIC Laudo TR-2726000004/05/06/07/08/09/10 (Jan 2026)
- * for PIROEX LTDA shells imported from Changsha Skyking.
- * Standards: NEB/T M-251 (18/07/2007) · REG/T NO.02 (27/11/2007)
- *
- * Shell OD measured at FFIC (CNAS L0421):
- *   2.5" → 58 mm  |  3" → 69 mm  |  4" → 89 mm
- *   5"  → 117 mm  |  6" → 144 mm
- *
- * NEB/T M-251 Art. 24c minimum burst heights (by OD range):
- *   D ≤ 55 mm → 25 m  |  55 < D ≤ 76.2 → 55 m  |  76.2 < D ≤ 101.6 → 70 m
- *   101.6 < D ≤ 127 → 85 m  |  127 < D ≤ 203.2 → 120 m
- *
- * Typical field burst heights (1.2–1.3 × NEB/T minimum):
- *   2.5" → ~62 m  |  3" → ~72 m  |  4" → ~88 m  |  5" → ~105 m  |  6" → ~138 m
+ * Real-world ballistics based on Finale 3D manual.
+ * Refactored: uses interpolateTable to eliminate code duplication.
+ * 
+ * Caliber reference (real-world):
+ *   1" = 10-20m, 1.5" = 20-30m, 2" = 30-45m, 3" = 50-70m
+ *   4" = 75-100m, 5" = 100-130m, 6" = 130-170m, 8" = 170-220m
+ *   10" = 220-270m, 12" = 270-300m
  */
 
 import { interpolateTable, interpolateTableRound, type LookupTable } from './interpolateTable';
@@ -33,49 +26,27 @@ export const DRAG_TABLE = {
   fragment_heavy: { min: 0.01, max: 0.04 }, // titanium, iron
 } as const;
 
-// ── Lookup Tables ────────────────────────────────────────────────────
-// All values calibrated from FFIC TR-2726000004-10 (NEB/T M-251, Jan 2026)
-// for PIROEX Class D shells. Mortar velocity derived from v₀=√(2gh)×1.30
-// drag correction; break speed from break-charge/total-mass ratio;
-// star lifetime from effect-charge weight at typical pyrotechnic burn rates.
+// ── Lookup Tables (sub-2" calibers added per Finale manual) ─────────
 
-// Mortar exit velocity (m/s) — v₀ = √(2g·h) × 1.30 drag correction
+// Calibrated against real-world field measurements (NFPA 1123 / Skylighter / PIROEX)
 const MORTAR_VELOCITY: LookupTable = {
-  1: 26, 1.5: 35, 2: 43, 2.5: 45, 3: 49, 4: 54, 5: 59, 6: 68, 8: 76, 10: 84, 12: 92, 16: 105,
+  1: 30, 1.5: 45, 2: 55, 3: 70, 4: 85, 5: 95, 6: 110, 8: 125, 10: 135, 12: 145, 16: 160,
 };
 
-// Burst altitude (m) — FFIC-calibrated typical heights (≥ NEB/T M-251 Art.24c minimum)
-//   2.5" OD=58mm → min 55m, typical 62m
-//   3"   OD=69mm → min 55m, typical 72m
-//   4"   OD=89mm → min 70m, typical 88m
-//   5"  OD=117mm → min 85m, typical 105m
-//   6"  OD=144mm → min 120m, typical 138m
 const BREAK_HEIGHT: LookupTable = {
-  1: 12, 1.5: 25, 2: 40, 2.5: 62, 3: 72, 4: 88, 5: 105, 6: 138, 8: 185, 10: 230, 12: 275, 16: 340,
+  1: 20, 1.5: 35, 2: 50, 3: 105, 4: 140, 5: 190, 6: 260, 8: 330, 10: 380, 12: 420, 16: 480,
 };
 
-// Initial star ejection speed (m/s) — derived from break charge / total mass
-//   2.5": 21.1g break / 98.3g total  → 28 m/s
-//   3":   30.8g / 153.4g             → 32 m/s
-//   4":   83.4g / 333.8g             → 42 m/s
-//   5":  180.4g / 610.3g             → 51 m/s
-//   6":  340.6g / 1122.9g            → 60 m/s
 const BREAK_SPEED: LookupTable = {
-  1: 12, 1.5: 18, 2: 22, 2.5: 28, 3: 32, 4: 42, 5: 51, 6: 60, 8: 74, 10: 86, 12: 98, 16: 115,
+  1: 12, 1.5: 18, 2: 24, 3: 35, 4: 45, 5: 55, 6: 65, 8: 78, 10: 90, 12: 100, 16: 115,
 };
 
 const STAR_COUNT: LookupTable = {
-  1: 30, 1.5: 55, 2: 80, 2.5: 110, 3: 150, 4: 250, 5: 350, 6: 500, 8: 700, 10: 900, 12: 1100,
+  1: 30, 1.5: 55, 2: 80, 3: 150, 4: 250, 5: 350, 6: 500, 8: 700, 10: 900, 12: 1100,
 };
 
-// Star visible burn time (s) — derived from effect-charge weight
-//   2.5":  51.8g effect → ~3.8 s
-//   3":    86.4g         → ~4.5 s
-//   4":   201.7g         → ~6.0 s
-//   5":   348.9g         → ~7.5 s
-//   6":   660.4g         → ~9.5 s
 const STAR_LIFETIME: LookupTable = {
-  1: 1.5, 1.5: 2.2, 2: 3.0, 2.5: 3.8, 3: 4.5, 4: 6.0, 5: 7.5, 6: 9.5, 8: 12.0, 10: 14.5, 12: 17.0,
+  1: 0.8, 1.5: 1.1, 2: 1.4, 3: 1.6, 4: 2.2, 5: 2.8, 6: 3.5, 8: 4.5, 10: 6.0, 12: 7.5,
 };
 
 // ── Caliber-Based Functions ─────────────────────────────────────────
@@ -120,12 +91,12 @@ export function getSafetyDistance(caliberInches: number): number {
   return interpolateTable(SAFETY_DISTANCE, caliberInches, 70);
 }
 
-// ── Real Burst Heights (NEB/T M-251 / FFIC calibration) ─────────────
-// Typical field-measured heights for PIROEX Class D shells.
+// ── Real Burst Heights (NFPA / Skylighter reference) ────────────────
+// These are actual field-measured burst heights, much higher than viewport-scaled values.
 // Used for safety radius calculations and regulatory compliance, NOT for viewport rendering.
 
 const REAL_BURST_HEIGHT_NFPA: LookupTable = {
-  2.5: 62, 3: 72, 4: 88, 5: 105, 6: 138, 8: 185, 10: 230, 12: 275,
+  3: 105, 4: 140, 5: 190, 6: 260, 8: 330, 10: 380, 12: 420,
 };
 
 /** Real-world burst height from NFPA data (meters). For safety calculations only. */
@@ -646,137 +617,97 @@ export function createShellBurst(
     let life = starLifetime * (0.7 + Math.random() * 0.3);
 
     switch (pattern) {
-      case 'ring': {
-        // Flat torus: thin equatorial band, slight radial speed variance for natural feel
-        const ringSpeed = breakSpeed * (0.95 + Math.random() * 0.10);
-        vx = Math.cos(theta) * ringSpeed;
-        vy = (Math.random() - 0.5) * breakSpeed * 0.06; // ~3% thickness
-        vz = Math.sin(theta) * ringSpeed;
-        life = starLifetime * (1.0 + Math.random() * 0.25);
+      case 'ring':
+        vx = Math.cos(theta) * breakSpeed;
+        vy = (Math.random() - 0.5) * breakSpeed * 0.1;
+        vz = Math.sin(theta) * breakSpeed;
         break;
-      }
-      case 'willow': {
-        // Willow: large isotropic break + LONG drooping life. Drag+gravity create the cascade.
-        const wSpeed = breakSpeed * (0.85 + Math.random() * 0.20);
-        vx = sx * wSpeed;
-        vy = sy * wSpeed * 0.55; // softer up so they fall sooner (weeping)
-        vz = sz * wSpeed;
-        life = starLifetime * (2.4 + Math.random() * 1.4); // long burn = trailing veil
+      case 'willow':
+        vx = sx * breakSpeed * 0.5;
+        vy = sy * breakSpeed * 0.5;
+        vz = sz * breakSpeed * 0.5;
+        life = starLifetime * (1.8 + Math.random() * 1.2);
         break;
-      }
       case 'palm': {
-        // Palm: 5-7 thick upward fronds + downward trunk impression. Strong vertical, wide spread.
+        // Palm: 6 symmetric fronds with upward bias
         const FROND_COUNT = 6;
         const frondIdx = i % FROND_COUNT;
         const frondAngle = (frondIdx / FROND_COUNT) * Math.PI * 2;
-        const frondJitter = (Math.random() - 0.5) * 2 * (5 * Math.PI / 180); // tight ±5°
+        const frondJitter = (Math.random() - 0.5) * 2 * (6 * Math.PI / 180); // ±6°
         const palmTheta = frondAngle + frondJitter;
-        // Frond arc: starts vertical, curves outward as it ages
-        const palmPhi = (8 + Math.random() * 22) * Math.PI / 180; // 8-30° from vertical
-        const palmSpeed = breakSpeed * (0.85 + Math.random() * 0.25);
-        vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpeed;
-        vy = Math.cos(palmPhi) * palmSpeed * 1.05;
-        vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpeed;
-        life = starLifetime * (1.8 + Math.random() * 0.6);
+        const palmPhi = Math.random() * Math.PI * 0.35; // upward cone
+        const palmSpeed = breakSpeed * (0.6 + Math.random() * 0.4);
+        vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpeed * 0.48;
+        vy = Math.cos(palmPhi) * palmSpeed + breakSpeed * 0.4;
+        vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpeed * 0.48;
+        life = starLifetime * (1.5 + Math.random() * 0.5);
         break;
       }
-      case 'chrysanthemum': {
-        // Chrysanthemum: TRUE isotropic sphere, slightly slower than peony, LONG trails define it.
-        const cSpeed = breakSpeed * (0.92 + Math.random() * 0.16);
-        vx = sx * cSpeed;
-        vy = sy * cSpeed;
-        vz = sz * cSpeed;
-        life = starLifetime * (1.6 + Math.random() * 0.6); // extended trail life
+      case 'chrysanthemum':
+        vx = sx * breakSpeed;
+        vy = sy * breakSpeed * 0.9;
+        vz = sz * breakSpeed;
+        life = starLifetime * (1.1 + Math.random() * 0.3);
         break;
-      }
-      case 'kamuro': {
-        // Kamuro (boy's hair): dense glittering sphere, slow break, very long persist + droop.
-        const kSpeed = breakSpeed * (0.55 + Math.random() * 0.15);
-        vx = sx * kSpeed;
-        vy = sy * kSpeed * 0.7; // droops earlier
-        vz = sz * kSpeed;
-        life = starLifetime * (3.0 + Math.random() * 1.5);
+      case 'kamuro':
+        vx = sx * breakSpeed * 0.45;
+        vy = sy * breakSpeed * 0.45 + 2;
+        vz = sz * breakSpeed * 0.45;
+        life = starLifetime * (2.5 + Math.random() * 1.5);
         break;
-      }
-      case 'dahlia': {
-        // Dahlia: large, FEW thick stars going far. High speed, short burn.
-        const dSpeed = breakSpeed * (1.45 + Math.random() * 0.20);
-        vx = sx * dSpeed;
-        vy = sy * dSpeed;
-        vz = sz * dSpeed;
-        life = starLifetime * (0.55 + Math.random() * 0.20);
+      case 'dahlia':
+        vx = sx * breakSpeed * 1.4;
+        vy = sy * breakSpeed * 1.3;
+        vz = sz * breakSpeed * 1.4;
+        life = starLifetime * (0.45 + Math.random() * 0.2);
         break;
-      }
       case 'brocade':
-      case 'brocade_crown': {
-        // Brocade: thick golden glittering trails, medium break with very long burn.
-        const bSpeed = breakSpeed * (0.80 + Math.random() * 0.20);
-        vx = sx * bSpeed;
-        vy = sy * bSpeed * 0.85;
-        vz = sz * bSpeed;
-        life = starLifetime * (2.0 + Math.random() * 1.0);
+        vx = sx * breakSpeed * 0.7;
+        vy = sy * breakSpeed * 0.7;
+        vz = sz * breakSpeed * 0.7;
+        life = starLifetime * (1.6 + Math.random() * 0.8);
         break;
-      }
-      case 'crossette': {
-        // Crossette: stars go out then split (cross). We approximate by short pre-split life
-        // + jittery directions; secondary split is handled by renderer hook (decayRate spike).
-        const xSpeed = breakSpeed * (0.85 + Math.random() * 0.20);
-        vx = sx * xSpeed;
-        vy = sy * xSpeed;
-        vz = sz * xSpeed;
-        life = starLifetime * (0.70 + Math.random() * 0.20); // split before fade
+      case 'crossette':
+        vx = sx * breakSpeed * 0.8;
+        vy = sy * breakSpeed * 0.8;
+        vz = sz * breakSpeed * 0.8;
         break;
-      }
-      case 'horsetail': {
-        // Horsetail: tight downward-biased fan, very short burn.
-        const hSpeed = breakSpeed * (0.65 + Math.random() * 0.20);
-        vx = sx * hSpeed * 0.6;
-        vy = -Math.abs(sy) * hSpeed - breakSpeed * 0.3; // forced downward
-        vz = sz * hSpeed * 0.6;
-        life = starLifetime * (0.9 + Math.random() * 0.3);
-        break;
-      }
-      case 'coconut_tree': {
-        // Coconut: short heavy stars in radial pattern, faster fall.
-        vx = sx * breakSpeed * 1.1;
-        vy = sy * breakSpeed * 0.7 - breakSpeed * 0.1;
-        vz = sz * breakSpeed * 1.1;
-        life = starLifetime * (0.8 + Math.random() * 0.3);
-        break;
-      }
-      case 'sphere':
       case 'peony':
       default: {
-        // Peony: TRUE isotropic sphere. The "petal" illusion comes from natural variance,
-        // NOT from forced azimuthal clustering. Real peonies are perfectly symmetric.
-        const pSpeed = breakSpeed * (0.92 + Math.random() * 0.16);
-        vx = sx * pSpeed;
-        vy = sy * pSpeed;
-        vz = sz * pSpeed;
-        life = starLifetime * (1.0 + Math.random() * 0.25);
+        // Peony: 12 azimuthal petal clusters with ±8° jitter
+        const PETAL_COUNT = 12;
+        const petalIdx = i % PETAL_COUNT;
+        const petalAngle = (petalIdx / PETAL_COUNT) * Math.PI * 2;
+        const jitter = (Math.random() - 0.5) * 2 * (8 * Math.PI / 180);
+        const clusterTheta = petalAngle + jitter;
+        // Upper hemisphere bias for petal shape
+        const clusterPhi = Math.acos(0.3 + Math.random() * 0.5);
+        const csx = Math.sin(clusterPhi) * Math.cos(clusterTheta);
+        const csy = Math.cos(clusterPhi);
+        const csz = Math.sin(clusterPhi) * Math.sin(clusterTheta);
+        const speedVariation = 0.85 + Math.random() * 0.15;
+        vx = csx * breakSpeed * speedVariation;
+        vy = csy * breakSpeed * speedVariation * 0.85 + 1;
+        vz = csz * breakSpeed * speedVariation;
         break;
       }
     }
 
     // ── Natural variance (mandatory for realism) ──
-    // Velocity: ±6% random variation per particle (tighter — preserves shape symmetry)
-    const velVariance = 0.94 + Math.random() * 0.12;
+    // Velocity: ±10% random variation per particle
+    const velVariance = 0.90 + Math.random() * 0.20;
     vx *= velVariance;
     vy *= velVariance;
     vz *= velVariance;
 
-    // Angular jitter: ±2° deviation (subtle — keeps clean silhouette)
-    // Rings/palms/horsetails already have controlled jitter from pattern logic.
-    const skipExtraJitter = pattern === 'ring' || pattern === 'palm' || pattern === 'horsetail';
-    if (!skipExtraJitter) {
-      const jitterRad = ((Math.random() - 0.5) * 4) * Math.PI / 180; // ±2°
-      const cosJ = Math.cos(jitterRad);
-      const sinJ = Math.sin(jitterRad);
-      const jVx = vx * cosJ - vz * sinJ;
-      const jVz = vx * sinJ + vz * cosJ;
-      vx = jVx;
-      vz = jVz;
-    }
+    // Angular jitter: ±5° deviation from ideal trajectory
+    const jitterRad = ((Math.random() - 0.5) * 10) * Math.PI / 180; // ±5°
+    const cosJ = Math.cos(jitterRad);
+    const sinJ = Math.sin(jitterRad);
+    const jVx = vx * cosJ - vz * sinJ;
+    const jVz = vx * sinJ + vz * cosJ;
+    vx = jVx;
+    vz = jVz;
 
     // Intensity: ±15% initial brightness variation
     const brightnessVariance = 0.85 + Math.random() * 0.30;
@@ -784,14 +715,10 @@ export function createShellBurst(
     // Timing: ±3% lifetime variation (fuse irregularity)
     life *= (0.97 + Math.random() * 0.06);
 
-    // Assign decay rate by pattern (controls burn-out curve)
-    const decayRate =
-      (pattern === 'dahlia') ? 1.8
-      : (pattern === 'crossette') ? 2.4   // sharp cutoff for split illusion
-      : (pattern === 'horsetail') ? 2.2
-      : (pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade' || pattern === 'brocade_crown') ? 0.45 // long fade
-      : (pattern === 'chrysanthemum') ? 0.7
-      : 1.2; // peony/sphere/ring/palm/coconut_tree
+    // Assign decay rate by pattern
+    const decayRate = (pattern === 'dahlia' || pattern === 'crossette') ? 2.0
+      : (pattern === 'willow' || pattern === 'kamuro' || pattern === 'horsetail' || pattern === 'brocade' || pattern === 'brocade_crown') ? 0.6
+      : 1.2; // peony, chrysanthemum, sphere, ring, palm, coconut_tree
 
     particles.push({ x: 0, y: 0, z: 0, vx, vy, vz, life: 0, maxLife: life, brightness: brightnessVariance, decayRate, windInfluence: 0.6 });
   }
@@ -913,126 +840,53 @@ export interface RealProductSpec {
   productType: 'shell' | 'cake' | 'single_shot';
 }
 
-// FFIC laudo TR-2726000004 to TR-2726000010 (Changsha Customs, CNAS L0421, Jan 2026)
-// All measurements are actuals from the NEB/T M-251 / REG/T NO.02 test campaign.
 export const REAL_PRODUCT_DATA: Record<string, RealProductSpec> = {
-  // TR-2726000004 — Shell 2.5" (PX-S2.5-8 Color Peony)
   'shell_2.5_color_peony': {
-    name: 'Bomba Aérea 2.5" Color Peony — PX-S2.5-8',
+    name: 'Bomba Aérea 2.5" Color Peony',
     caliber: '2.5"',
     caliberInches: 2.5,
     tubeDimensions: { heightMM: 85, outerDiaMM: 58, innerDiaMM: 50 },
-    effectChargeG: 51.8,   // declared 50.0 g
-    liftChargeG: 25.4,     // declared 26.0 g
-    burstChargeG: 21.1,    // declared 24.0 g
-    totalWeightG: 98.3,    // declared 100.0 g
-    fuseDelayMin: 3.0,
-    fuseDelayMax: 9.0,
+    effectChargeG: 51.8,
+    liftChargeG: 25.4,
+    burstChargeG: 21.1,
+    totalWeightG: 98.3,
+    fuseDelayMin: 4.1,
+    fuseDelayMax: 4.9,
     fuseDelayNominal: 4.5,
     unNumber: 'UN0335',
     classCode: '1.3G',
     productType: 'shell',
   },
-  // TR-2726000005 — Shell 3" (PX-S03-4 Red Wave)
-  'shell_3_red_wave': {
-    name: 'Bomba Aérea 3" Red Wave — PX-S03-4',
-    caliber: '3"',
-    caliberInches: 3.0,
-    tubeDimensions: { heightMM: 100, outerDiaMM: 69, innerDiaMM: 60 },
-    effectChargeG: 86.4,   // declared 88.0 g
-    liftChargeG: 36.2,     // declared 35.0 g
-    burstChargeG: 30.8,    // declared 32.0 g
-    totalWeightG: 153.4,   // declared 155.0 g
-    fuseDelayMin: 3.0,
-    fuseDelayMax: 9.0,
-    fuseDelayNominal: 4.8,
-    unNumber: 'UN0335',
-    classCode: '1.3G',
-    productType: 'shell',
-  },
-  // TR-2726000006 — Shell 4" (PX-S04-6 Color Wave)
-  'shell_4_color_wave': {
-    name: 'Bomba Aérea 4" Color Wave — PX-S04-6',
-    caliber: '4"',
-    caliberInches: 4.0,
-    tubeDimensions: { heightMM: 125, outerDiaMM: 89, innerDiaMM: 78 },
-    effectChargeG: 201.7,  // declared 215.0 g
-    liftChargeG: 48.7,     // declared 50.0 g
-    burstChargeG: 83.4,    // declared 95.0 g
-    totalWeightG: 333.8,   // declared 360.0 g
-    fuseDelayMin: 3.0,
-    fuseDelayMax: 9.0,
-    fuseDelayNominal: 5.5,
-    unNumber: 'UN0335',
-    classCode: '1.3G',
-    productType: 'shell',
-  },
-  // TR-2726000007 — Shell 5" (PX-S05-8 Brocade Crown to Red Strobe)
-  'shell_5_brocade_crown_strobe': {
-    name: 'Bomba Aérea 5" Brocade Crown to Red Strobe — PX-S05-8',
-    caliber: '5"',
-    caliberInches: 5.0,
-    tubeDimensions: { heightMM: 150, outerDiaMM: 117, innerDiaMM: 105 },
-    effectChargeG: 348.9,  // declared 360.0 g
-    liftChargeG: 81.0,     // declared 80.0 g
-    burstChargeG: 180.4,   // declared 180.0 g
-    totalWeightG: 610.3,   // declared 620.0 g
-    fuseDelayMin: 5.0,
-    fuseDelayMax: 13.0,
-    fuseDelayNominal: 7.0,
-    unNumber: 'UN0335',
-    classCode: '1.3G',
-    productType: 'shell',
-  },
-  // TR-2726000008 — Shell 6" (PX-S06-6 Red to Blue Ghost Shell)
-  'shell_6_red_blue_ghost': {
-    name: 'Bomba Aérea 6" Red to Blue Ghost Shell — PX-S06-6',
-    caliber: '6"',
-    caliberInches: 6.0,
-    tubeDimensions: { heightMM: 180, outerDiaMM: 144, innerDiaMM: 130 },
-    effectChargeG: 660.4,  // declared 610.0 g
-    liftChargeG: 121.9,    // declared 120.0 g
-    burstChargeG: 340.6,   // declared 400.0 g
-    totalWeightG: 1122.9,  // declared 1130.0 g
-    fuseDelayMin: 5.0,
-    fuseDelayMax: 13.0,
-    fuseDelayNominal: 8.0,
-    unNumber: 'UN0335',
-    classCode: '1.3G',
-    productType: 'shell',
-  },
-  // TR-2726000010 — Single Shot 30mm (PX-SS030)
   'single_shot_30mm_crackling': {
-    name: 'Single Shot 30mm — PX-SS030',
+    name: 'Single Shot 30mm Ti Crackling Willow + Red Mine',
     caliber: '30mm',
     caliberInches: 1.18,
-    tubeDimensions: { heightMM: 228, outerDiaMM: 37, innerDiaMM: 30 },
-    effectChargeG: 28.4,   // declared 29.0 g
-    liftChargeG: 6.92,     // declared 7.0 g
-    burstChargeG: 0,       // N/A (single shot, no separate break charge)
-    totalWeightG: 35.32,   // declared 36.0 g
-    fuseDelayMin: 3.0,
-    fuseDelayMax: 9.0,
-    fuseDelayNominal: 5.0,
+    tubeDimensions: { heightMM: 230, outerDiaMM: 38, innerDiaMM: 30 },
+    effectChargeG: 28.4,
+    liftChargeG: 6.92,
+    burstChargeG: 0,
+    totalWeightG: 35.32,
+    fuseDelayMin: 5.0,
+    fuseDelayMax: 6.9,
+    fuseDelayNominal: 5.95,
     unNumber: 'UN0335',
     classCode: '1.3G',
     productType: 'single_shot',
   },
-  // TR-2726000009 — Cake 20mm 300-Shot (PX-C020-1 Z-shape Gold Tail)
   'cake_20mm_300shot': {
-    name: 'Cake 20mm 300-Shot Z Gold Tail — PX-C020-1',
+    name: 'Cake 20mm 300-Shot',
     caliber: '20mm',
     caliberInches: 0.79,
-    tubeDimensions: { heightMM: 172, outerDiaMM: 25, innerDiaMM: 20 },
-    effectChargeG: 6.65,   // declared 7.20 g (per shot)
-    liftChargeG: 1.93,     // declared 2.00 g (per shot)
-    burstChargeG: 0,       // N/A
-    totalWeightG: 2574,    // declared 2760 g (full cake, 300 shots × 8.58 g)
-    fuseDelayMin: 3.0,
-    fuseDelayMax: 9.0,
+    tubeDimensions: { heightMM: 180, outerDiaMM: 25, innerDiaMM: 20 },
+    effectChargeG: 15.2,
+    liftChargeG: 3.5,
+    burstChargeG: 0,
+    totalWeightG: 18.7,
+    fuseDelayMin: 6.2,
+    fuseDelayMax: 7.3,
     fuseDelayNominal: 6.75,
     unNumber: 'UN0335',
-    classCode: '1.3G',
+    classCode: '1.4G',
     productType: 'cake',
   },
 };

@@ -6,13 +6,13 @@
  */
 
 import type { HardwareAdapter, HardwareCapabilities, HardwareStatusSnapshot, DeviceConnectionState, ShiftRegisterState } from '../types';
-import { createNotIntegratedProvenance, markHandshakeOk, markHandshakeLost, type ProvenanceInfo, type TransportType } from '../provenance';
+import { createSimulatedProvenance, type ProvenanceInfo } from '../provenance';
 
 export class ShiftRegisterAdapter74HC595 implements HardwareAdapter<ShiftRegisterState> {
   readonly deviceId = 'sr-74hc595-chain';
   readonly deviceType = 'shift-register' as const;
   readonly label = '74HC595 × 4 — Output Expansion';
-  private _provenance: ProvenanceInfo = createNotIntegratedProvenance('spi');
+  private _provenance: ProvenanceInfo = createSimulatedProvenance('spi');
 
   private _connected: DeviceConnectionState = 'disconnected';
   private _state: ShiftRegisterState = {
@@ -62,17 +62,6 @@ export class ShiftRegisterAdapter74HC595 implements HardwareAdapter<ShiftRegiste
     this._connected = 'disconnected';
     this._state.comm_state = 'ok';
     this._state.outputs = new Array(32).fill(false);
-  }
-
-  markHandshakeOk(transport: TransportType = 'spi'): void {
-    this._connected = 'connected';
-    this._state.comm_state = 'ok';
-    markHandshakeOk(this._provenance, transport);
-  }
-
-  markHandshakeLost(): void {
-    this._connected = 'disconnected';
-    markHandshakeLost(this._provenance);
   }
 
   simulateConnect(): void { this._connected = 'connected'; this._state.comm_state = 'ok'; }

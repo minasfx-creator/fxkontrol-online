@@ -2,7 +2,7 @@
  * joiPdfExport — Export Joi assistant messages as professional PDF documents
  * ABNT NBR 14724 formatting: 3cm left/top, 2cm right/bottom, 12pt Arial, 1.5 line spacing
  */
-// jsPDF loaded dynamically — kept out of the initial bundle.
+import jsPDF from 'jspdf';
 import { extractDocumentBody, DOC_LABELS, getDocTypeFooterNote, type DocType } from './joiDocumentParser';
 
 // Platform colors in RGB
@@ -129,7 +129,6 @@ export async function exportJoiPdf(markdownContent: string): Promise<void> {
     const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-    const { default: jsPDF } = await import('jspdf');
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();

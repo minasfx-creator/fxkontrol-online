@@ -13,18 +13,11 @@ import { AtmosphericDepthEffect } from '@/render_ultra/postprocessing/atmospheri
 import { getFwsimGraphics, getFwsimBloomCalibration } from '@/data/fwsimGraphicsConfig';
 
 
-// Safe AGX resolution: postprocessing v7+ may rename or drop AGX enum value.
-// Fall back to ACES_FILMIC (perceptually similar) rather than crashing.
-const _TM_ANY = ToneMappingMode as unknown as Record<string, ToneMappingMode>;
-const _AGX: ToneMappingMode = ('AGX' in _TM_ANY)
-  ? _TM_ANY.AGX
-  : ToneMappingMode.ACES_FILMIC;
-
 const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
   'aces-filmic': ToneMappingMode.ACES_FILMIC,
-  'agx':         _AGX,
-  'standard':    ToneMappingMode.LINEAR,
-  'pbr-neutral': _AGX,
+  'agx': ToneMappingMode.AGX,
+  'standard': ToneMappingMode.LINEAR,
+  'pbr-neutral': ToneMappingMode.AGX,
 };
 
 const BLOOM_SCALE: Record<ViewTransform, number> = {
@@ -715,10 +708,14 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
             />
           )}
 
-          {/* NOTE: Halation intentionally placed here (before HighlightDesaturation below).
-              Pipeline order: Bloom → [Halation deferred] → HighlightDesat → Halation.
-              Halation is moved after HighlightDesaturation so the red halo is applied to
-              the already-compressed highlights, preserving halo color grading. */}
+          {/* Halation: reddish film-like halos on extreme highlights */}
+          {hasBursts && (
+            <Halation
+              intensity={0.12 + activeBurstCount * 0.02}
+              threshold={5.5}
+              radius={8.0}
+            />
+          )}
         </>
       ) : (
         <>
@@ -763,17 +760,6 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
           intensity={0.75}
           threshold={2.0}
           compression={1.5}
-        />
-      )}
-
-      {/* ═══ Halation — AFTER HighlightDesaturation (correct pipeline order) ═══
-          Applying halation to already-compressed highlights preserves halo color grading:
-          red film halos read on neutral-compressed light, not on raw HDR overshoots. */}
-      {hasBursts && physicalBloomEnabled && (
-        <Halation
-          intensity={0.12 + activeBurstCount * 0.02}
-          threshold={5.5}
-          radius={8.0}
         />
       )}
 

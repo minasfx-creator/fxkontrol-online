@@ -277,8 +277,3 @@ export const EFFECT_LIBRARY: Effect[] = [
   { id: 'fin-30-warimono', name: 'Warimono — Yellow/Purple Sphere', category: 'finale_presets', type: 'firework', color: '#FFD600', duration: 3.4, cost: 88, icon: '🟣', partType: 'shell', caliber: 8, heightMeters: 160, prefire: 4.0, pattern: 'peony', secondaryColor: '#7B1FA2', colorTransition: 'shift', safetyDistance: 210, thumbUrl: '/finale-presets/thumbs/30_warimono.png', finalePresetUrl: '/finale-presets/30_Warimono.fwe' },
   { id: 'fin-31-hanabi', name: 'Hanabi — Silver Brocade Crown', category: 'finale_presets', type: 'firework', color: '#FFE2AE', duration: 6, cost: 70, icon: '🎆', partType: 'shell', caliber: 6, heightMeters: 120, prefire: 3.0, pattern: 'kamuro', safetyDistance: 175, impliesTrail: true, trailType: 'brocade', thumbUrl: '/finale-presets/thumbs/31_hanabi.png', finalePresetUrl: '/finale-presets/31_Hanabi.fwe' },
 ];
-
-/** Find an effect by id. Returns undefined if not present. */
-export function findEffectById(id: string): Effect | undefined {
-  return EFFECT_LIBRARY.find(e => e.id === id);
-}

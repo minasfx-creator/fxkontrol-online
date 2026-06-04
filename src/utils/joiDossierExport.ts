@@ -12,7 +12,8 @@
  * SAFETY: This is a documentation artifact. Never arms, never fires.
  *         CommandBus / FieldBus / workMode are NOT touched.
  */
-// jszip and docx loaded dynamically inside buildJoiDossier / buildBriefingDocx — kept out of initial bundle.
+import JSZip from 'jszip';
+import { Packer } from 'docx';
 import type { VenueShowPreset } from '@/lib/showVenuePresets';
 import { buildVenuePlanPdf } from './venuePlanPdf';
 import { buildVenueKmz } from './venueKmlExport';
@@ -139,11 +140,10 @@ export async function buildJoiDossier(
       ? options.agencies
       : (['exercito', 'decea', 'bombeiros', 'prefeitura', 'anac'] as AgencyType[]);
 
-  const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
 
   // 1) PDF
-  const pdf = await buildVenuePlanPdf(preset);
+  const pdf = buildVenuePlanPdf(preset);
   const pdfBlob = pdf.output('blob');
   zip.file('venue-plan.pdf', pdfBlob);
 
@@ -340,5 +340,5 @@ async function buildBriefingDocx(markdown: string, title: string): Promise<Blob>
     }],
   });
 
-  return docx.Packer.toBlob(doc);
+  return Packer.toBlob(doc);
 }

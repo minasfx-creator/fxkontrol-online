@@ -2140,37 +2140,3 @@ button:active {
 .joi-eye-shimmer {
   animation: joi-eye-shimmer 3s ease-in-out infinite;
 }
-
-/* ═══════════════════════════════════════════════════════════════════
-   DS v1 — Editor Shell Grid
-   Canonical layout for /skycanvas immersive editor.
-   The grid uses named template-areas so panels can be rearranged
-   without touching positions in component markup.
-   ════════════════════════════════════════════════════════════════ */
-
-:root {
-  /* DS v1 Layout variables — consumed by .ds-editor-grid and panel components */
-  --ds-layout-left:     240px;
-  --ds-layout-right:    280px;
-  --ds-layout-timeline: 160px;
-  --ds-layout-topbar:    40px;
-  --ds-layout-tabs:      32px;
-}
-
-.ds-editor-grid {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  grid-template-columns: var(--ds-layout-left) 1fr var(--ds-layout-right);
-  grid-template-rows:
-    var(--ds-layout-topbar)
-    var(--ds-layout-tabs)
-    1fr
-    var(--ds-layout-timeline);
-  grid-template-areas:
-    "ds-area-topbar   ds-area-topbar   ds-area-topbar"
-    "ds-area-tabs     ds-area-tabs     ds-area-tabs"
-    "ds-area-left     ds-area-viewport ds-area-right"
-    "ds-area-timeline ds-area-timeline ds-area-timeline";
-  overflow: hidden;
-}

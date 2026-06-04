@@ -109,10 +109,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   p.velocity += totalTurbulence * dt;
 
-  // ── Thermal buoyancy: smoke rises whenever warmer than ambient (~293K).
-  // Threshold lowered 400K → 293K so cool wood smoke still drifts upward
-  // (Archimedes lift exists for any positive temperature delta, not just hot gas).
-  let thermalRise = max(0.001, (p.temperature - 293.0) / 2800.0) * params.buoyancyStrength;
+  // ── Thermal buoyancy: hot smoke rises faster ──
+  let thermalRise = max(0.0, (p.temperature - 400.0) / 3000.0) * params.buoyancyStrength;
   p.velocity.y += thermalRise * dt;
 
   // ── Lateral spread as smoke cools ──
@@ -222,8 +220,8 @@ export function tickSmokeTurbulenceCPU(
     velY[i] += ty * dt;
     velZ[i] += tz * dt;
 
-    // Thermal buoyancy (ambient-relative — matches WGSL kernel)
-    const thermalRise = Math.max(0.001, (temperature[i] - 293) / 2800) * config.buoyancyStrength;
+    // Thermal buoyancy
+    const thermalRise = Math.max(0, (temperature[i] - 400) / 3000) * config.buoyancyStrength;
     velY[i] += thermalRise * dt;
 
     // Lateral spread

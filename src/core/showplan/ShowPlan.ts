@@ -102,18 +102,11 @@ export interface SafetyConstraints {
 export interface HardwareModuleConfig {
   id: string;
   label: string;
-  /** Hardware family tag. Extend as new modules are integrated. */
-  type: 'nano-relay-32' | 'fxk16-esp32s3' | 'fxk32q-esp32s3' | 'fireone-m1' | 'showven-c16' | 'showven-x4';
-  channelCount: number;      // 32 for nano, 16 for FXK16, etc.
+  type: 'nano-relay-32';     // Arduino Nano + 74HC595 + relay board
+  channelCount: number;      // 32
   address: number;           // bus address
   serialPort?: string;       // e.g. COM3, /dev/ttyUSB0
   batteryVoltage?: number;   // nominal 12V
-  /** Operational protocol family (for compatibility tagging in show seeds). */
-  protocolFamily?: string;
-  /** Firmware model string (e.g. "FXK16", "FXK32Q"). */
-  firmwareModel?: string;
-  /** Compatibility tag, e.g. "pyroslave_c16". */
-  compatibleWith?: string;
 }
 
 export interface HardwareConfig {

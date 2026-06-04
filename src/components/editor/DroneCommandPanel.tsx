@@ -10,10 +10,9 @@ import { Progress } from '@/components/ui/progress';
 import { useProjectStore } from '@/store/useProjectStore';
 import {
   Shield, ShieldAlert, Radio, Signal, Battery, MapPin,
-  Navigation, Activity, Layers, ChevronRight, Crosshair, Lightbulb, ChevronDown
+  Navigation, Activity, Layers, ChevronRight, Crosshair
 } from 'lucide-react';
 import BLEDeviceScanner from '@/components/editor/BLEDeviceScanner';
-import DroneLightEditor from '@/components/editor/DroneLightEditor';
 
 interface DroneCommandPanelProps {
   fs?: boolean;
@@ -113,7 +112,6 @@ export default function DroneCommandPanel({ fs = false }: DroneCommandPanelProps
   const [windDir, setWindDir] = useState(225);
   const [windSpeed, setWindSpeed] = useState(4.2);
   const [formationLock, setFormationLock] = useState(false);
-  const [lightEditorOpen, setLightEditorOpen] = useState(false);
   useEffect(() => {
     const iv = setInterval(() => {
       setWindDir(d => (d + (Math.random() - 0.5) * 10 + 360) % 360);
@@ -423,27 +421,6 @@ export default function DroneCommandPanel({ fs = false }: DroneCommandPanelProps
               </>
             )}
           </div>
-        </div>
-
-        {/* ── LED Light Editor ── */}
-        <div className="mt-2 rounded border overflow-hidden" style={{ borderColor: 'hsl(165 40% 18%)', background: 'hsl(165 8% 6%)' }}>
-          <button
-            className="w-full flex items-center justify-between px-3 py-2 transition-colors hover:bg-teal-500/5"
-            onClick={() => setLightEditorOpen(o => !o)}
-          >
-            <div className="flex items-center gap-2">
-              <Lightbulb className="w-3.5 h-3.5 text-teal-400" />
-              <span className="text-[9px] font-mono font-bold uppercase tracking-widest" style={{ color: 'hsl(165 80% 55%)' }}>
-                Luzes LED
-              </span>
-            </div>
-            <ChevronDown className={cn('w-3 h-3 text-teal-500/40 transition-transform', lightEditorOpen && 'rotate-180')} />
-          </button>
-          {lightEditorOpen && (
-            <div style={{ borderTop: '1px solid hsl(165 20% 14%)' }}>
-              <DroneLightEditor compact />
-            </div>
-          )}
         </div>
 
         {/* ── BLE Fleet Scanner ── */}

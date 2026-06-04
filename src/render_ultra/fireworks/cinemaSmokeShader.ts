@@ -47,11 +47,6 @@ const SMOKE_FRAGMENT = /* glsl */ `
   uniform vec3 uLightDir;
   uniform float uHGAnisotropy;   // Henyey-Greenstein g factor (0=isotropic, 0.6=forward)
   uniform vec3 uAmbientColor;    // multi-scatter ambient fill
-  // Nearby burst color tints the single-scatter illumination (simulates colored pyro light on smoke).
-  // vec3(1,1,1) = white (pure white light, no tint). Default: white.
-  uniform vec3 uBurstLightColor;
-  // 0=no burst nearby, 1=full burst illumination contribution
-  uniform float uBurstLightStrength;
 
   varying vec2 vUv;
   varying vec3 vWorldPos;
@@ -159,15 +154,12 @@ const SMOKE_FRAGMENT = /* glsl */ `
     float depthFade = smoothstep(0.0, uSoftness, vViewDepth);
 
     // ── Full Henyey-Greenstein single-scatter ──
-    // viewDir: world-space direction from fragment toward the camera.
-    // THREE.js provides cameraPosition as a built-in uniform in ShaderMaterial.
     vec3 toLight = normalize(uLightDir);
-    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0)); // approximate view direction
     float cosTheta = dot(toLight, viewDir);
     float hgPhase = henyeyGreenstein(cosTheta, uHGAnisotropy);
-    // The HG function already integrates to 1 over the sphere — no 1/(4π) divisor needed.
-    // Dividing by 4π was reducing scatter to ~3% of intended strength.
-    float singleScatter = hgPhase * uScatterStrength;
+    // Normalise to [0,1] range for energy-conserving integration (4π × HG integrates to 1)
+    float singleScatter = hgPhase * (1.0 / (4.0 * 3.14159265)) * uScatterStrength;
 
     // ── Multi-scatter approximation: isotropic ambient bounce ──
     // Simulates light that has scattered multiple times inside the cloud.
@@ -188,9 +180,8 @@ const SMOKE_FRAGMENT = /* glsl */ `
     baseColor = mix(baseColor, agedSmoke, p3);
 
     // ── Assemble lighting ──
-    // Single scatter: directional HG, tinted by nearby burst chemical color
-    vec3 sunlightColor = mix(vec3(0.55, 0.48, 0.36), uBurstLightColor * 1.8, uBurstLightStrength);
-    vec3 scatterColor = sunlightColor * singleScatter * density;
+    // Single scatter: directional HG
+    vec3 scatterColor = vec3(0.55, 0.48, 0.36) * singleScatter * density;
     // Multi scatter: ambient fill (bounced light illuminates shadows)
     vec3 ambientFill  = uAmbientColor * multiScatter;
 
@@ -223,14 +214,6 @@ export interface CinemaSmokeConfig {
   hgAnisotropy: number;
   /** Ambient fill color for multi-scatter approximation */
   ambientColor: [number, number, number];
-  /**
-   * Chemical color of the nearest burst that is illuminating this smoke.
-   * Tints the single-scatter lighting so colored explosions cast colored light on smoke.
-   * [1,1,1] = white (neutral). Default: [1,1,1].
-   */
-  burstLightColor?: [number, number, number];
-  /** 0=no burst nearby, 1=full burst illumination. Default: 0 */
-  burstLightStrength?: number;
 }
 
 const DEFAULT_SMOKE_CONFIG: CinemaSmokeConfig = {
@@ -259,17 +242,15 @@ export function createCinemaSmokeMaterial(config?: Partial<CinemaSmokeConfig>): 
     vertexShader: SMOKE_VERTEX,
     fragmentShader: SMOKE_FRAGMENT,
     uniforms: {
-      uTime:              { value: 0 },
-      uDensityScale:      { value: cfg.densityScale },
-      uSoftness:          { value: cfg.softness },
-      uAbsorption:        { value: cfg.absorption },
-      uScatterStrength:   { value: cfg.scatterStrength },
-      uWindAdvect:        { value: cfg.windAdvect },
-      uLightDir:          { value: new THREE.Vector3(ld[0] / len, ld[1] / len, ld[2] / len) },
-      uHGAnisotropy:      { value: cfg.hgAnisotropy },
-      uAmbientColor:      { value: new THREE.Vector3(amb[0], amb[1], amb[2]) },
-      uBurstLightColor:   { value: new THREE.Vector3(...(cfg.burstLightColor ?? [1, 1, 1])) },
-      uBurstLightStrength:{ value: cfg.burstLightStrength ?? 0 },
+      uTime:           { value: 0 },
+      uDensityScale:   { value: cfg.densityScale },
+      uSoftness:       { value: cfg.softness },
+      uAbsorption:     { value: cfg.absorption },
+      uScatterStrength:{ value: cfg.scatterStrength },
+      uWindAdvect:     { value: cfg.windAdvect },
+      uLightDir:       { value: new THREE.Vector3(ld[0] / len, ld[1] / len, ld[2] / len) },
+      uHGAnisotropy:   { value: cfg.hgAnisotropy },
+      uAmbientColor:   { value: new THREE.Vector3(amb[0], amb[1], amb[2]) },
     },
     transparent: true,
     depthWrite: false,

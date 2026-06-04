@@ -1,14 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
-// Inline to keep lucide-react out of the sync bundle (NotFound is statically imported).
-const AlertTriangle = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-    className={className} aria-hidden="true">
-    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-    <path d="M12 9v4" /><path d="M12 17h.01" />
-  </svg>
-);
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const NotFound = () => {
@@ -30,7 +22,7 @@ const NotFound = () => {
         <div className="flex justify-center">
           <div className="h-16 w-16 rounded border-2 flex items-center justify-center"
             style={{ borderColor: 'hsl(32 100% 50% / 0.3)', background: 'hsl(32 100% 50% / 0.05)' }}>
-            <AlertTriangle className="h-8 w-8 text-primary/60" />
+            <AlertTriangle className="h-8 w-8" style={{ color: 'hsl(32 100% 50% / 0.6)' }} />
           </div>
         </div>
         <div>

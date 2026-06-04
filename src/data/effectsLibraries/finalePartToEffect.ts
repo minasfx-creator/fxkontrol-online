@@ -11,7 +11,6 @@
 import type { Effect, PartType } from '@/data/effectLibrary';
 import type { FinalePart } from './types';
 import { resolveEffectColorHex } from './colorResolver';
-import { pickPattern } from './adapter';
 
 function num(v: unknown, fallback = 0): number {
   if (v === null || v === undefined || v === '') return fallback;
@@ -82,68 +81,6 @@ export function finalePartToEffectId(p: FinalePart): string {
   return `fl-${p.libraryId}-${p.partNumber.replace(/[^a-z0-9_-]+/gi, '_')}`;
 }
 
-// ── VDL secondary-color & pistil extraction ─────────────────────────
-// Handles patterns like: "Red To Gold", "Blue Chrysanthemum w/ Gold Pistil",
-// "Red Ghost Blue", "Variegated", "Kamuro To Crackling"
-const COLOR_WORDS_EN = [
-  'red','green','blue','gold','silver','white','yellow','orange','purple',
-  'pink','cyan','aqua','magenta','violet','lemon','lime','lavender',
-];
-const COLOR_WORDS_PT = [
-  'vermelho','verde','azul','ouro','prata','branco','amarelo','laranja',
-  'roxo','rosa','ciano','dourado','argento',
-];
-const ALL_COLOR_WORDS = [...COLOR_WORDS_EN, ...COLOR_WORDS_PT];
-
-function extractVdlColors(vdl?: string | null, colorHint?: string | null): {
-  primary: string | undefined;
-  secondary: string | undefined;
-  transition: string | undefined;
-} {
-  const text = [vdl, colorHint].filter(Boolean).join(' ').toLowerCase();
-
-  // "X To Y" — color change over time
-  const toMatch = text.match(
-    new RegExp(`(${ALL_COLOR_WORDS.join('|')})\\s+to\\s+(${ALL_COLOR_WORDS.join('|')})`, 'i')
-  );
-  if (toMatch) {
-    return {
-      primary: toMatch[1],
-      secondary: toMatch[2],
-      transition: 'to',
-    };
-  }
-
-  // "X Ghost Y" or "X w/ Y" — alternating two-color
-  const ghostMatch = text.match(
-    new RegExp(`(${ALL_COLOR_WORDS.join('|')})\\s+(?:ghost|w/)\\s+(${ALL_COLOR_WORDS.join('|')})`, 'i')
-  );
-  if (ghostMatch) {
-    return {
-      primary: ghostMatch[1],
-      secondary: ghostMatch[2],
-      transition: 'alternating',
-    };
-  }
-
-  return { primary: undefined, secondary: undefined, transition: undefined };
-}
-
-function extractPistil(vdl?: string | null, description?: string | null): {
-  hasPistil: boolean;
-  pistilColor?: string;
-} {
-  const text = [vdl, description].filter(Boolean).join(' ').toLowerCase();
-  if (!text.includes('pistil') && !text.includes('pistillo')) return { hasPistil: false };
-
-  // "Gold Pistil" / "w/ Gold Pistil"
-  const colorMatch = text.match(
-    new RegExp(`(${ALL_COLOR_WORDS.join('|')})\\s+pistil`, 'i')
-  );
-  const pistilColor = colorMatch ? resolveEffectColorHex(colorMatch[1]) : undefined;
-  return { hasPistil: true, pistilColor };
-}
-
 export function finalePartToEffect(p: FinalePart): Effect {
   const partType = inferPartType(p);
   const caliber = caliberToInches(p.size as string | number | undefined);
@@ -155,33 +92,6 @@ export function finalePartToEffect(p: FinalePart): Effect {
   const cost = num(p.stdPrice, 0);
   const color = resolveEffectColorHex(p.color);
 
-  // Extract secondary color and pistil info from VDL + description
-  const { primary, secondary, transition } = extractVdlColors(p.vdl, p.color);
-  const { hasPistil, pistilColor } = extractPistil(p.vdl, p.description);
-  const secondaryColor = secondary ? resolveEffectColorHex(secondary) : undefined;
-  // Re-resolve primary from VDL if it overrides the color field
-  const resolvedColor = primary ? resolveEffectColorHex(primary) : color;
-
-  // Pattern inference: subtype → VDL → description (Portuguese + English)
-  const patternHints = [p.subtype, p.vdl, p.description].filter(Boolean).join(' ');
-  const pattern = pickPattern(patternHints);
-
-  // Auto-pistil for brocade_crown pattern if not already detected in text
-  const inferredPistil = hasPistil || (partType === 'shell' && (
-    pattern === 'brocade_crown' ||
-    /brocade.?crown/i.test(String(p.subtype ?? '')) ||
-    /corona/i.test(String(p.subtype ?? ''))
-  ));
-
-  // Trail inference from pattern
-  const TRAILING_PATTERNS = new Set(['willow','kamuro','horsetail','brocade','brocade_crown','palm','coconut_tree','falling_leaves']);
-  const impliesTrail = pattern ? TRAILING_PATTERNS.has(pattern) : undefined;
-  const trailType = impliesTrail
-    ? (pattern === 'brocade' || pattern === 'brocade_crown' ? 'brocade'
-      : pattern === 'willow' || pattern === 'kamuro' || pattern === 'horsetail' ? 'willow'
-      : 'comet')
-    : undefined;
-
   return {
     id: finalePartToEffectId(p),
     name: p.description ? `${p.partNumber} — ${p.description}` : p.partNumber,
@@ -191,7 +101,7 @@ export function finalePartToEffect(p: FinalePart): Effect {
         : partType === 'sfx' || partType === 'flame' ? 'sfx'
         : partType === 'light' ? 'light'
         : 'firework',
-    color: resolvedColor,
+    color,
     duration: durationVal,
     cost,
     icon: ICON_BY_PART[partType] ?? '💥',
@@ -202,14 +112,5 @@ export function finalePartToEffect(p: FinalePart): Effect {
     numDevices: numDevices > 0 ? numDevices : undefined,
     safetyDistance: safety > 0 ? safety : undefined,
     vdl: p.vdl,
-    // ── Pattern + trail enrichment ──
-    pattern,
-    impliesTrail: impliesTrail || undefined,
-    trailType,
-    // ── Multi-color & pistil enrichment ──
-    secondaryColor,
-    colorTransition: transition,
-    hasPistil: inferredPistil || undefined,
-    pistilColor,
   };
 }

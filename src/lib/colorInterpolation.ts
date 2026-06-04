@@ -114,10 +114,8 @@ export function interpolateColor(
   if (mode === 'wave') {
     // Sequential wave: each drone transitions with a stagger delay
     const stagger = 0.4;
-    const denominator = Math.max(1, totalDrones - 1);          // safe for totalDrones=1
-    const dronePhase = (droneIndex / denominator) * stagger;
-    const transitionWindow = Math.max(0.02, 1.0 - stagger);   // prevent /0 at stagger=1
-    const localT = Math.max(0, Math.min(1, (t - dronePhase) / transitionWindow));
+    const dronePhase = (droneIndex / Math.max(totalDrones - 1, 1)) * stagger;
+    const localT = Math.max(0, Math.min(1, (t - dronePhase) / (1 - stagger)));
     const eased = localT * localT * (3 - 2 * localT);
     return rgbToHex(
       r1 + (r2 - r1) * eased,
@@ -150,10 +148,8 @@ export function interpolateColor(
   if (mode === 'cascade') {
     // Top-to-bottom reveal: drones ordered by index transition sequentially
     const stagger = 0.5;
-    const denominator = Math.max(1, totalDrones - 1);
-    const dronePhase = (droneIndex / denominator) * stagger;
-    const transitionWindow = Math.max(0.02, 1.0 - stagger);
-    const localT = Math.max(0, Math.min(1, (t - dronePhase) / transitionWindow));
+    const dronePhase = (droneIndex / Math.max(totalDrones - 1, 1)) * stagger;
+    const localT = Math.max(0, Math.min(1, (t - dronePhase) / (1 - stagger)));
     return rgbToHex(
       r1 + (r2 - r1) * localT,
       g1 + (g2 - g1) * localT,

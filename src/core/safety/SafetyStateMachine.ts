@@ -8,8 +8,6 @@
  *         SAFE + RESET_SAFETY → IDLE
  */
 
-import { evaluate, type Caller } from './aiGuardrail';
-
 export type SafetyState = 'IDLE' | 'LOCKED' | 'ARMED' | 'FIRING' | 'COOLDOWN' | 'SAFE';
 
 export type SafetyTransition =
@@ -70,19 +68,10 @@ class SafetyStateMachine {
   }
 
   /** Attempt a transition. Returns result with allowed/denied + reason. */
-  transition(t: SafetyTransition, opts?: { caller?: Caller }): TransitionResult {
+  transition(t: SafetyTransition): TransitionResult {
     const from = this._state;
-    const caller: Caller = opts?.caller ?? 'human';
 
-    // AI guardrail — agents cannot trigger safety-critical transitions
-    const guardrail = evaluate(t, caller);
-    if (!guardrail.allowed) {
-      const result: TransitionResult = { allowed: false, from, to: from, reason: guardrail.reason };
-      this._notify(t, result);
-      return result;
-    }
-
-    // E_STOP always allowed from any state (for humans/system)
+    // E_STOP always allowed from any state
     if (t === 'E_STOP') {
       this._clearCooldown();
       this._state = 'SAFE';

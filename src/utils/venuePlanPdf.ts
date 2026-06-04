@@ -11,7 +11,7 @@
  *
  * No safety state. Claim: marketing_hypothesis.
  */
-// jsPDF loaded dynamically inside buildVenuePlanPdf — kept out of the initial bundle.
+import jsPDF from 'jspdf';
 import type { VenueShowPreset } from '@/lib/showVenuePresets';
 import { nfpaMinDistanceM } from '@/utils/joiGeoHelpers';
 
@@ -206,8 +206,7 @@ export function renderVenueMapCanvas(preset: VenueShowPreset, width = 1100, heig
 }
 
 /** Build the PDF document (jsPDF instance) for a venue preset. */
-export async function buildVenuePlanPdf(preset: VenueShowPreset) {
-  const { default: jsPDF } = await import('jspdf');
+export function buildVenuePlanPdf(preset: VenueShowPreset): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
   // Header
@@ -346,7 +345,7 @@ export async function buildVenuePlanPdf(preset: VenueShowPreset) {
 }
 
 /** Trigger a browser download of the venue plan PDF. */
-export async function downloadVenuePlanPdf(preset: VenueShowPreset): Promise<void> {
-  const pdf = await buildVenuePlanPdf(preset);
+export function downloadVenuePlanPdf(preset: VenueShowPreset): void {
+  const pdf = buildVenuePlanPdf(preset);
   pdf.save(`${preset.id}-plan.pdf`);
 }

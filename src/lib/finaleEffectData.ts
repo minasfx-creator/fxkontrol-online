@@ -198,7 +198,7 @@ export function parseFinaleEffectData(input: string): FinaleEffectData {
 function fmt(n: number): string {
   if (Number.isInteger(n)) return String(n);
   // Match Finale-style compact ".5" / "-3.86" output
-  const s = n.toString();
+  let s = n.toString();
   // Don't expand exponentials for typical engineering ranges.
   if (s.includes('e') || s.includes('E')) return s;
   return s;
