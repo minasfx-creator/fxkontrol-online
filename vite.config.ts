@@ -54,7 +54,6 @@ export default defineConfig(({ mode }) => ({
           "**/katex-*.js",
           "**/wardley-*.js",
           "**/cose-bilkent-*.js",
-          "**/html2canvas*",
           "**/*Diagram-*.js",
           "**/layout-*.js",
           "**/vdlParser-*.js",
