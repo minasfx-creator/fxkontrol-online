@@ -21,6 +21,7 @@ const ShowTestSimulator = lazy(() => import("./pages/ShowTestSimulator"));
 const Settings = lazy(() => import("./pages/Settings"));
 const FestivalStageDemo = lazy(() => import("./pages/FestivalStageDemo"));
 const PairingTwoWire = lazy(() => import("./pages/PairingTwoWire"));
+const FieldTest = lazy(() => import("./pages/FieldTest"));
 
 const queryClient = new QueryClient();
 
@@ -69,6 +70,7 @@ function App() {
                   <Route path="/show-test" element={<ShowTestSimulator />} />
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
+                  <Route path="/field-test" element={<FieldTest />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>
