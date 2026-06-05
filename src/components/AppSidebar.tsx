@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield } from 'lucide-react';
+import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
