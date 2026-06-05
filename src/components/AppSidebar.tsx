@@ -26,6 +26,7 @@ const navItems = [
   { title: 'Command', url: '/command', icon: Crosshair, desc: 'Execução ao vivo' },
   { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Design de show' },
   { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Teste de show' },
+  { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste de campo' },
   { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
 ];
 
