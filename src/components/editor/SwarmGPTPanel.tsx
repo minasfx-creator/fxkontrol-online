@@ -995,8 +995,140 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
+        {/* ── Text mode: render text in any font ─────────────── */}
+        {mode === 'text' && (() => {
+          const activeFont = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+          return (
+            <div className="space-y-2 p-2 rounded-sm border border-primary/20 bg-primary/5">
+              <div className="flex items-center gap-1">
+                <Type className="w-3 h-3 text-primary" />
+                <span className="text-[9px] font-semibold text-primary uppercase">Texto → Formação</span>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[8px] text-muted-foreground font-semibold uppercase">Texto</span>
+                <Input
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value.slice(0, 24))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !loading) { e.preventDefault(); generateText(); }
+                  }}
+                  placeholder="Ex: 2027, FXK, ANA & JOÃO"
+                  className="h-8 text-[12px] bg-surface-2 font-mono"
+                  style={{ borderColor: 'hsl(165 30% 20%)' }}
+                  maxLength={24}
+                />
+                <p className="text-[7px] text-muted-foreground">Máx 24 caracteres. Acentos e Unicode suportados.</p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[8px] text-muted-foreground font-semibold uppercase">Fonte</span>
+                <div className="grid grid-cols-2 gap-1">
+                  {TEXT_FORMATION_FONTS.map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => {
+                        setTextFontId(f.id);
+                        if (!f.weights.includes(textWeight)) setTextWeight(f.defaultWeight);
+                      }}
+                      className={cn(
+                        "flex flex-col items-start gap-0.5 px-1.5 py-1 rounded-sm text-left transition-colors border",
+                        textFontId === f.id
+                          ? "border-primary/40 bg-primary/10"
+                          : "border-border/50 bg-surface-2 hover:bg-surface-3 hover:border-primary/20"
+                      )}
+                    >
+                      <span
+                        className="text-[14px] leading-none"
+                        style={{ fontFamily: f.family, fontWeight: f.defaultWeight, color: textFontId === f.id ? 'hsl(165 80% 70%)' : 'hsl(0 0% 80%)' }}
+                      >
+                        {f.sample}
+                      </span>
+                      <span className="text-[7px] uppercase tracking-wider text-muted-foreground truncate w-full">
+                        {f.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Peso</span>
+                  <select
+                    value={textWeight}
+                    onChange={(e) => setTextWeight(Number(e.target.value))}
+                    className="w-full h-7 px-1.5 text-[10px] rounded-sm bg-surface-2 border border-border/50 text-foreground font-mono"
+                  >
+                    {activeFont.weights.map(w => (
+                      <option key={w} value={w}>{w}{w === activeFont.defaultWeight ? ' ★' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Estilo</span>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => setTextItalic(!textItalic)}
+                      className={cn(
+                        "flex-1 h-7 text-[10px] rounded-sm border font-serif italic",
+                        textItalic ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                    >
+                      I
+                    </button>
+                    <button
+                      onClick={() => setTextOutline(!textOutline)}
+                      title="Contorno (sem preenchimento)"
+                      className={cn(
+                        "flex-1 h-7 text-[10px] rounded-sm border font-bold",
+                        textOutline ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                    >
+                      ▢
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Espaçamento</span>
+                  <span className="text-[9px] font-mono-code text-foreground">{textLetterSpacing}px</span>
+                </div>
+                <Slider value={[textLetterSpacing]} onValueChange={([v]) => setTextLetterSpacing(v)} min={-8} max={40} step={1} />
+              </div>
+
+              <div
+                className="rounded-sm border border-border/50 bg-black/40 p-2 flex items-center justify-center overflow-hidden"
+                style={{ minHeight: 60 }}
+              >
+                <span
+                  className="text-center whitespace-nowrap"
+                  style={{
+                    fontFamily: activeFont.family,
+                    fontWeight: textWeight,
+                    fontStyle: textItalic ? 'italic' : 'normal',
+                    letterSpacing: `${textLetterSpacing}px`,
+                    color: textOutline ? 'transparent' : 'hsl(165 80% 65%)',
+                    WebkitTextStroke: textOutline ? '1px hsl(165 80% 65%)' : undefined,
+                    fontSize: Math.max(18, Math.min(40, 220 / Math.max(1, textInput.length))),
+                    lineHeight: 1,
+                  }}
+                >
+                  {textInput || 'preview'}
+                </span>
+              </div>
+
+              <p className="text-[7px] text-muted-foreground">
+                💡 Renderiza no canvas com a fonte real (qualquer Unicode). Use {droneCount}+ drones para textos longos.
+              </p>
+            </div>
+          );
+        })()}
+
         {/* Quick prompts */}
-        {mode !== 'video' && mode !== 'presets' && <div className="space-y-1">
+        {mode !== 'video' && mode !== 'presets' && mode !== 'text' && <div className="space-y-1">
           <span className="text-[9px] font-mono font-bold uppercase tracking-[0.15em]" style={{ color: 'hsl(165 50% 45%)' }}>
             {mode === 'full-show' ? 'MISSION THEMES' : mode === 'music-sync' ? 'SYNC PROFILES' : 'QUICK DEPLOY'}
           </span>
@@ -1021,7 +1153,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         </div>}
 
         {/* Prompt input */}
-        {mode !== 'video' && mode !== 'presets' && <div className="space-y-1">
+        {mode !== 'video' && mode !== 'presets' && mode !== 'text' && <div className="space-y-1">
           <span className="text-[7px] font-mono font-bold uppercase tracking-[0.2em]" style={{ color: 'hsl(165 50% 40%)' }}>MISSION BRIEF</span>
           <Textarea
             placeholder={
@@ -1047,7 +1179,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         {mode !== 'presets' && <div className="flex gap-1">
           <Button
             onClick={handleGenerate}
-            disabled={loading || (mode === 'video' ? videoFrames.length === 0 : mode === 'image' ? !imageBase64 : !prompt.trim())}
+            disabled={loading || (mode === 'video' ? videoFrames.length === 0 : mode === 'image' ? !imageBase64 : mode === 'text' ? !textInput.trim() : !prompt.trim())}
             className="flex-1 h-8 text-[10px] gap-1 font-mono font-bold uppercase tracking-wider"
             size="sm"
             style={{ background: loading ? 'hsl(165 30% 15%)' : 'hsl(165 50% 25%)', color: 'hsl(165 100% 80%)' }}
@@ -1060,7 +1192,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <Send className="w-3 h-3" />
-                {mode === 'full-show' ? 'DEPLOY SHOW' : mode === 'music-sync' ? 'SYNC DEPLOY' : mode === 'image' ? 'IMAGE TRACE' : mode === 'video' ? 'VIDEO TRACE' : 'DEPLOY'} ({droneCount})
+                {mode === 'full-show' ? 'DEPLOY SHOW' : mode === 'music-sync' ? 'SYNC DEPLOY' : mode === 'image' ? 'IMAGE TRACE' : mode === 'video' ? 'VIDEO TRACE' : mode === 'text' ? 'RENDER TEXT' : 'DEPLOY'} ({droneCount})
               </>
             )}
           </Button>
