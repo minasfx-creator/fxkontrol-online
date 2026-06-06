@@ -192,6 +192,14 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const [videoEdgeSensitivity, setVideoEdgeSensitivity] = useState(50);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
+  // Text formation state
+  const [textInput, setTextInput] = useState('FXK');
+  const [textFontId, setTextFontId] = useState<string>(TEXT_FORMATION_FONTS[0].id);
+  const [textWeight, setTextWeight] = useState<number>(TEXT_FORMATION_FONTS[0].defaultWeight);
+  const [textItalic, setTextItalic] = useState(false);
+  const [textLetterSpacing, setTextLetterSpacing] = useState(0);
+  const [textOutline, setTextOutline] = useState(false);
+
   const addDroneFormation = useProjectStore((s) => s.addDroneFormation);
   const addTimelineItem = useProjectStore((s) => s.addTimelineItem);
   const droneFormations = useProjectStore((s) => s.droneFormations);
