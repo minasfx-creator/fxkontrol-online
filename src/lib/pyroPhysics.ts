@@ -664,9 +664,9 @@ export function createShellBurst(
         break;
       case 'willow':
         vx = sx * breakSpeed * 0.5;
-        vy = sy * breakSpeed * 0.5;
+        vy = sy * breakSpeed * 0.5 + (polish ? 1.2 : 0); // slight upward bias → longer droop arc
         vz = sz * breakSpeed * 0.5;
-        life = starLifetime * (1.8 + Math.random() * 1.2);
+        life = starLifetime * ((polish ? 2.1 : 1.8) + Math.random() * 1.3);
         break;
       case 'palm': {
         // Palm: 6 symmetric fronds with upward bias
