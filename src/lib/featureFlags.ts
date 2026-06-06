@@ -61,6 +61,8 @@ const FLAGS = {
   r_fwsim_launch_sparks_mine: true,
   /** Expose FWsim PresetColors_ palette to renderers (read-only lookup via getFwsimPresetHex). */
   fwsim_extended_palette: true,
+  /** Pass 5: Shape polish v1 — Fibonacci-sphere seeding + +20% star count + extended willow life for rounder/denser bursts. */
+  r_shape_polish_v1: true,
 } as const;
 
 export type FeatureFlag = keyof typeof FLAGS;
