@@ -708,6 +708,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
           { id: 'image' as Mode, label: 'Imagem', icon: Image },
           { id: 'video' as Mode, label: 'Vídeo', icon: Video },
           { id: 'music-sync' as Mode, label: 'Music', icon: Music },
+          { id: 'text' as Mode, label: 'Texto', icon: Type },
         ]).map(({ id, label, icon: Icon }) => (
           <button
             key={id}
