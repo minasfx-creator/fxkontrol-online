@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { X, Sparkles, Loader2, Wand2, Film, Send, Music, Layers, RefreshCw, Eye, Trash2, ChevronDown, ChevronRight, Image, Upload, Video, Grid3X3 } from 'lucide-react';
+import { X, Sparkles, Loader2, Wand2, Film, Send, Music, Layers, RefreshCw, Eye, Trash2, ChevronDown, ChevronRight, Image, Upload, Video, Grid3X3, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,13 @@ import {
   type FormationConfig,
 } from '@/lib/formations';
 
-type Mode = 'presets' | 'single' | 'full-show' | 'music-sync' | 'image' | 'video';
+import {
+  TEXT_FORMATION_FONTS,
+  generateTextFormation,
+  type TextFormationFont,
+} from '@/lib/textFormation';
+
+type Mode = 'presets' | 'single' | 'full-show' | 'music-sync' | 'image' | 'video' | 'text';
 
 const QUICK_PROMPTS = [
   { emoji: '🌀', label: 'Vórtex Cibernético', prompt: 'vortex cibernético com espirais logarítmicas' },
@@ -185,6 +191,14 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const [videoContrast, setVideoContrast] = useState(1);
   const [videoEdgeSensitivity, setVideoEdgeSensitivity] = useState(50);
   const videoInputRef = useRef<HTMLInputElement>(null);
+
+  // Text formation state
+  const [textInput, setTextInput] = useState('FXK');
+  const [textFontId, setTextFontId] = useState<string>(TEXT_FORMATION_FONTS[0].id);
+  const [textWeight, setTextWeight] = useState<number>(TEXT_FORMATION_FONTS[0].defaultWeight);
+  const [textItalic, setTextItalic] = useState(false);
+  const [textLetterSpacing, setTextLetterSpacing] = useState(0);
+  const [textOutline, setTextOutline] = useState(false);
 
   const addDroneFormation = useProjectStore((s) => s.addDroneFormation);
   const addTimelineItem = useProjectStore((s) => s.addTimelineItem);
@@ -586,11 +600,67 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
     else toast.error(msg);
   };
 
+  const generateText = useCallback(async () => {
+    const text = textInput.trim();
+    if (!text) { toast.error('Digite um texto'); return; }
+    const font = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+    setLoading(true);
+    setLoadingPhase(`Renderizando "${text}" em ${font.label.split(' · ')[0]}...`);
+    try {
+      const pts = await generateTextFormation({
+        text,
+        font,
+        weight: textWeight,
+        italic: textItalic,
+        letterSpacing: textLetterSpacing,
+        outlineOnly: textOutline,
+        outlineWidth: 3,
+        droneCount,
+        radius: Math.max(20, Math.sqrt(droneCount) * 2.4),
+      });
+      if (pts.length === 0) throw new Error('Não foi possível rasterizar o texto');
+      setLastGeneratedPoints(pts);
+
+      const lastTime = droneFormations.length > 0
+        ? droneFormations[droneFormations.length - 1].startTime + droneFormations[droneFormations.length - 1].transitionDuration + droneFormations[droneFormations.length - 1].holdDuration
+        : 0;
+
+      addDroneFormation({
+        id: `text-${Date.now()}`,
+        formationType: 'text',
+        droneCount,
+        height: 35,
+        radius: 20,
+        spacing: 2,
+        rotation: 0,
+        startTime: lastTime,
+        transitionDuration: 12,
+        holdDuration: 18,
+        color: '#00E5FF',
+        points: pts,
+      });
+      setCurrentTime(lastTime);
+      setHistory(prev => [{
+        prompt: `📝 "${text}" · ${font.label.split(' · ')[0]}`,
+        result: `${pts.length} drones · ${textWeight}${textItalic ? ' italic' : ''}${textOutline ? ' · outline' : ''}`,
+        time: new Date().toLocaleTimeString(),
+        points: pts,
+      }, ...prev.slice(0, 9)]);
+      toast.success(`Texto "${text}" gerado`, { description: `${pts.length} drones · ${font.label.split(' · ')[0]}` });
+    } catch (e: any) {
+      toast.error(e.message || 'Erro ao gerar texto');
+    } finally {
+      setLoading(false);
+      setLoadingPhase('');
+    }
+  }, [textInput, textFontId, textWeight, textItalic, textLetterSpacing, textOutline, droneCount, droneFormations, addDroneFormation, setCurrentTime]);
+
   const handleGenerate = () => {
     if (mode === 'full-show') generateFullShow();
     else if (mode === 'music-sync') generateMusicSync();
     else if (mode === 'image') generateFromImage();
     else if (mode === 'video') generateFromVideo();
+    else if (mode === 'text') generateText();
     else generateSingle();
   };
 
@@ -638,6 +708,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
           { id: 'image' as Mode, label: 'Imagem', icon: Image },
           { id: 'video' as Mode, label: 'Vídeo', icon: Video },
           { id: 'music-sync' as Mode, label: 'Music', icon: Music },
+          { id: 'text' as Mode, label: 'Texto', icon: Type },
         ]).map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -924,8 +995,140 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
+        {/* ── Text mode: render text in any font ─────────────── */}
+        {mode === 'text' && (() => {
+          const activeFont = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+          return (
+            <div className="space-y-2 p-2 rounded-sm border border-primary/20 bg-primary/5">
+              <div className="flex items-center gap-1">
+                <Type className="w-3 h-3 text-primary" />
+                <span className="text-[9px] font-semibold text-primary uppercase">Texto → Formação</span>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[8px] text-muted-foreground font-semibold uppercase">Texto</span>
+                <Input
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value.slice(0, 24))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !loading) { e.preventDefault(); generateText(); }
+                  }}
+                  placeholder="Ex: 2027, FXK, ANA & JOÃO"
+                  className="h-8 text-[12px] bg-surface-2 font-mono"
+                  style={{ borderColor: 'hsl(165 30% 20%)' }}
+                  maxLength={24}
+                />
+                <p className="text-[7px] text-muted-foreground">Máx 24 caracteres. Acentos e Unicode suportados.</p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[8px] text-muted-foreground font-semibold uppercase">Fonte</span>
+                <div className="grid grid-cols-2 gap-1">
+                  {TEXT_FORMATION_FONTS.map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => {
+                        setTextFontId(f.id);
+                        if (!f.weights.includes(textWeight)) setTextWeight(f.defaultWeight);
+                      }}
+                      className={cn(
+                        "flex flex-col items-start gap-0.5 px-1.5 py-1 rounded-sm text-left transition-colors border",
+                        textFontId === f.id
+                          ? "border-primary/40 bg-primary/10"
+                          : "border-border/50 bg-surface-2 hover:bg-surface-3 hover:border-primary/20"
+                      )}
+                    >
+                      <span
+                        className="text-[14px] leading-none"
+                        style={{ fontFamily: f.family, fontWeight: f.defaultWeight, color: textFontId === f.id ? 'hsl(165 80% 70%)' : 'hsl(0 0% 80%)' }}
+                      >
+                        {f.sample}
+                      </span>
+                      <span className="text-[7px] uppercase tracking-wider text-muted-foreground truncate w-full">
+                        {f.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Peso</span>
+                  <select
+                    value={textWeight}
+                    onChange={(e) => setTextWeight(Number(e.target.value))}
+                    className="w-full h-7 px-1.5 text-[10px] rounded-sm bg-surface-2 border border-border/50 text-foreground font-mono"
+                  >
+                    {activeFont.weights.map(w => (
+                      <option key={w} value={w}>{w}{w === activeFont.defaultWeight ? ' ★' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Estilo</span>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => setTextItalic(!textItalic)}
+                      className={cn(
+                        "flex-1 h-7 text-[10px] rounded-sm border font-serif italic",
+                        textItalic ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                    >
+                      I
+                    </button>
+                    <button
+                      onClick={() => setTextOutline(!textOutline)}
+                      title="Contorno (sem preenchimento)"
+                      className={cn(
+                        "flex-1 h-7 text-[10px] rounded-sm border font-bold",
+                        textOutline ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                    >
+                      ▢
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Espaçamento</span>
+                  <span className="text-[9px] font-mono-code text-foreground">{textLetterSpacing}px</span>
+                </div>
+                <Slider value={[textLetterSpacing]} onValueChange={([v]) => setTextLetterSpacing(v)} min={-8} max={40} step={1} />
+              </div>
+
+              <div
+                className="rounded-sm border border-border/50 bg-black/40 p-2 flex items-center justify-center overflow-hidden"
+                style={{ minHeight: 60 }}
+              >
+                <span
+                  className="text-center whitespace-nowrap"
+                  style={{
+                    fontFamily: activeFont.family,
+                    fontWeight: textWeight,
+                    fontStyle: textItalic ? 'italic' : 'normal',
+                    letterSpacing: `${textLetterSpacing}px`,
+                    color: textOutline ? 'transparent' : 'hsl(165 80% 65%)',
+                    WebkitTextStroke: textOutline ? '1px hsl(165 80% 65%)' : undefined,
+                    fontSize: Math.max(18, Math.min(40, 220 / Math.max(1, textInput.length))),
+                    lineHeight: 1,
+                  }}
+                >
+                  {textInput || 'preview'}
+                </span>
+              </div>
+
+              <p className="text-[7px] text-muted-foreground">
+                💡 Renderiza no canvas com a fonte real (qualquer Unicode). Use {droneCount}+ drones para textos longos.
+              </p>
+            </div>
+          );
+        })()}
+
         {/* Quick prompts */}
-        {mode !== 'video' && mode !== 'presets' && <div className="space-y-1">
+        {mode !== 'video' && mode !== 'presets' && mode !== 'text' && <div className="space-y-1">
           <span className="text-[9px] font-mono font-bold uppercase tracking-[0.15em]" style={{ color: 'hsl(165 50% 45%)' }}>
             {mode === 'full-show' ? 'MISSION THEMES' : mode === 'music-sync' ? 'SYNC PROFILES' : 'QUICK DEPLOY'}
           </span>
@@ -950,7 +1153,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         </div>}
 
         {/* Prompt input */}
-        {mode !== 'video' && mode !== 'presets' && <div className="space-y-1">
+        {mode !== 'video' && mode !== 'presets' && mode !== 'text' && <div className="space-y-1">
           <span className="text-[7px] font-mono font-bold uppercase tracking-[0.2em]" style={{ color: 'hsl(165 50% 40%)' }}>MISSION BRIEF</span>
           <Textarea
             placeholder={
@@ -976,7 +1179,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         {mode !== 'presets' && <div className="flex gap-1">
           <Button
             onClick={handleGenerate}
-            disabled={loading || (mode === 'video' ? videoFrames.length === 0 : mode === 'image' ? !imageBase64 : !prompt.trim())}
+            disabled={loading || (mode === 'video' ? videoFrames.length === 0 : mode === 'image' ? !imageBase64 : mode === 'text' ? !textInput.trim() : !prompt.trim())}
             className="flex-1 h-8 text-[10px] gap-1 font-mono font-bold uppercase tracking-wider"
             size="sm"
             style={{ background: loading ? 'hsl(165 30% 15%)' : 'hsl(165 50% 25%)', color: 'hsl(165 100% 80%)' }}
@@ -989,7 +1192,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <Send className="w-3 h-3" />
-                {mode === 'full-show' ? 'DEPLOY SHOW' : mode === 'music-sync' ? 'SYNC DEPLOY' : mode === 'image' ? 'IMAGE TRACE' : mode === 'video' ? 'VIDEO TRACE' : 'DEPLOY'} ({droneCount})
+                {mode === 'full-show' ? 'DEPLOY SHOW' : mode === 'music-sync' ? 'SYNC DEPLOY' : mode === 'image' ? 'IMAGE TRACE' : mode === 'video' ? 'VIDEO TRACE' : mode === 'text' ? 'RENDER TEXT' : 'DEPLOY'} ({droneCount})
               </>
             )}
           </Button>
