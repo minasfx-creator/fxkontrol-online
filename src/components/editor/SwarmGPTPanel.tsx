@@ -20,7 +20,13 @@ import {
   type FormationConfig,
 } from '@/lib/formations';
 
-type Mode = 'presets' | 'single' | 'full-show' | 'music-sync' | 'image' | 'video';
+import {
+  TEXT_FORMATION_FONTS,
+  generateTextFormation,
+  type TextFormationFont,
+} from '@/lib/textFormation';
+
+type Mode = 'presets' | 'single' | 'full-show' | 'music-sync' | 'image' | 'video' | 'text';
 
 const QUICK_PROMPTS = [
   { emoji: '🌀', label: 'Vórtex Cibernético', prompt: 'vortex cibernético com espirais logarítmicas' },
