@@ -366,7 +366,12 @@ export default function ShellBurstRenderer({
     return new THREE.Color(color);
   }, [color, realCompound]);
 
-  const starCount = useMemo(() => Math.min(MAX_PARTICLES, getStarCount(caliber)), [caliber]);
+  const starCount = useMemo(() => {
+    const base = getStarCount(caliber);
+    // Shape polish v1: +20% star density for fuller silhouette (conservative).
+    const polished = isEnabled('r_shape_polish_v1') ? Math.round(base * 1.2) : base;
+    return Math.min(MAX_PARTICLES, polished);
+  }, [caliber]);
   const breakSpeed = useMemo(() => {
     const base = getBreakSpeed(caliber);
     return formMods ? base * formMods.velocityScale : base;
