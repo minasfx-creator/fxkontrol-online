@@ -10,6 +10,33 @@
  */
 
 import { interpolateTable, interpolateTableRound, type LookupTable } from './interpolateTable';
+import { isEnabled } from './featureFlags';
+
+// ── Fibonacci sphere distribution (golden angle) ────────────────────
+// Produces near-uniform point distribution on a sphere; index-based so
+// the silhouette is visibly round/full even at low star counts.
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+function fibonacciSphereDir(
+  i: number,
+  count: number,
+  jitterRad: number = 0.05,
+): { sx: number; sy: number; sz: number; theta: number } {
+  // y in (-1, 1), avoid exact poles
+  const y = 1 - (2 * (i + 0.5)) / count;
+  const r = Math.sqrt(Math.max(0, 1 - y * y));
+  const baseTheta = GOLDEN_ANGLE * i;
+  // Per-star jitter on theta + small radial jitter so it doesn't look
+  // mathematically perfect (still much more uniform than pure Math.random).
+  const theta = baseTheta + (Math.random() - 0.5) * 2 * jitterRad;
+  const yJ = Math.max(-0.999, Math.min(0.999, y + (Math.random() - 0.5) * jitterRad * 0.5));
+  const rJ = Math.sqrt(Math.max(0, 1 - yJ * yJ));
+  return {
+    sx: Math.cos(theta) * rJ,
+    sy: yJ,
+    sz: Math.sin(theta) * rJ,
+    theta,
+  };
+}
 
 // ── Constants ───────────────────────────────────────────────────────
 
