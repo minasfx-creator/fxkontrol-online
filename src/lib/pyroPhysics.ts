@@ -638,8 +638,21 @@ export function createShellBurst(
 ): ParticleState[] {
   const particles: ParticleState[] = [];
 
+  // Shape polish v1: Fibonacci-sphere seeding for spherical-symmetric
+  // patterns produces a visibly rounder, denser silhouette. Ring keeps
+  // pure azimuthal seeding; palm/peony keep their cluster logic.
+  const polish = isEnabled('r_shape_polish_v1');
+  const USE_FIBONACCI: Record<string, boolean> = {
+    sphere: true, chrysanthemum: true, dahlia: true, brocade: true,
+    brocade_crown: true, willow: true, kamuro: true, crossette: true,
+    horsetail: true, coconut_tree: true,
+  };
+
   for (let i = 0; i < count; i++) {
-    const { sx, sy, sz, theta } = randomSphericalDir();
+    const useFib = polish && USE_FIBONACCI[pattern];
+    const { sx, sy, sz, theta } = useFib
+      ? fibonacciSphereDir(i, count, 0.06)
+      : randomSphericalDir();
     let vx: number, vy: number, vz: number;
     let life = starLifetime * (0.7 + Math.random() * 0.3);
 
