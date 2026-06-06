@@ -600,11 +600,67 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
     else toast.error(msg);
   };
 
+  const generateText = useCallback(async () => {
+    const text = textInput.trim();
+    if (!text) { toast.error('Digite um texto'); return; }
+    const font = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+    setLoading(true);
+    setLoadingPhase(`Renderizando "${text}" em ${font.label.split(' · ')[0]}...`);
+    try {
+      const pts = await generateTextFormation({
+        text,
+        font,
+        weight: textWeight,
+        italic: textItalic,
+        letterSpacing: textLetterSpacing,
+        outlineOnly: textOutline,
+        outlineWidth: 3,
+        droneCount,
+        radius: Math.max(20, Math.sqrt(droneCount) * 2.4),
+      });
+      if (pts.length === 0) throw new Error('Não foi possível rasterizar o texto');
+      setLastGeneratedPoints(pts);
+
+      const lastTime = droneFormations.length > 0
+        ? droneFormations[droneFormations.length - 1].startTime + droneFormations[droneFormations.length - 1].transitionDuration + droneFormations[droneFormations.length - 1].holdDuration
+        : 0;
+
+      addDroneFormation({
+        id: `text-${Date.now()}`,
+        formationType: 'text',
+        droneCount,
+        height: 35,
+        radius: 20,
+        spacing: 2,
+        rotation: 0,
+        startTime: lastTime,
+        transitionDuration: 12,
+        holdDuration: 18,
+        color: '#00E5FF',
+        points: pts,
+      });
+      setCurrentTime(lastTime);
+      setHistory(prev => [{
+        prompt: `📝 "${text}" · ${font.label.split(' · ')[0]}`,
+        result: `${pts.length} drones · ${textWeight}${textItalic ? ' italic' : ''}${textOutline ? ' · outline' : ''}`,
+        time: new Date().toLocaleTimeString(),
+        points: pts,
+      }, ...prev.slice(0, 9)]);
+      toast.success(`Texto "${text}" gerado`, { description: `${pts.length} drones · ${font.label.split(' · ')[0]}` });
+    } catch (e: any) {
+      toast.error(e.message || 'Erro ao gerar texto');
+    } finally {
+      setLoading(false);
+      setLoadingPhase('');
+    }
+  }, [textInput, textFontId, textWeight, textItalic, textLetterSpacing, textOutline, droneCount, droneFormations, addDroneFormation, setCurrentTime]);
+
   const handleGenerate = () => {
     if (mode === 'full-show') generateFullShow();
     else if (mode === 'music-sync') generateMusicSync();
     else if (mode === 'image') generateFromImage();
     else if (mode === 'video') generateFromVideo();
+    else if (mode === 'text') generateText();
     else generateSingle();
   };
 
