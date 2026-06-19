@@ -622,10 +622,16 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         weight: textWeight,
         italic: textItalic,
         letterSpacing: textLetterSpacing,
+        kerning: textKerning,
         outlineOnly: textOutline,
         outlineWidth: 3,
         droneCount,
         radius: Math.max(20, Math.sqrt(droneCount) * 2.4),
+        rotationDeg: textRotation,
+        flipH: textFlipH,
+        flipV: textFlipV,
+        baselineAlign: textBaselineAlign,
+        baselineOffset: textBaselineOffset,
       });
       if (pts.length === 0) throw new Error('Não foi possível rasterizar o texto');
       setLastGeneratedPoints(pts);
