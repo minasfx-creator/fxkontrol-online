@@ -154,10 +154,10 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
 
   await ensureFontLoaded(font, weight);
 
-  // Raster res — taller chars get more pixels, more drones get more raster room.
-  // Aim for ~6-10x the drone count in candidate pixels.
-  const fontSizePx = Math.max(96, Math.min(320, Math.round(Math.sqrt(droneCount) * 16)));
-  const padding = Math.round(fontSizePx * 0.25);
+  // Raster res — bigger raster = better letterforms & lower sampler clustering.
+  // Cap is generous; sampler grid keeps the cost reasonable.
+  const fontSizePx = Math.max(128, Math.min(512, Math.round(Math.sqrt(droneCount) * 22)));
+  const padding = Math.round(fontSizePx * 0.2);
 
   // Measure with a throwaway canvas
   const measureCanvas = document.createElement('canvas');
@@ -165,11 +165,11 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   if (!mctx) throw new Error('Canvas 2D unavailable');
   const fontDecl = `${italic ? 'italic ' : ''}${weight} ${fontSizePx}px ${font.family}`;
   mctx.font = fontDecl;
-  // Some browsers support letterSpacing on context, fall back to manual draw
   const supportsLetterSpacing = 'letterSpacing' in mctx;
   if (supportsLetterSpacing) (mctx as any).letterSpacing = `${letterSpacing}px`;
+  // Use geometric precision when available for crisper glyph outlines
+  try { (mctx as any).fontKerning = 'normal'; } catch { /* noop */ }
 
-  // Total width = sum of measured chars + spacing between
   let totalWidth = 0;
   const charWidths: number[] = [];
   for (const ch of text) {
@@ -202,7 +202,6 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     if (outlineOnly) ctx.strokeText(text, padding, baselineY);
     else ctx.fillText(text, padding, baselineY);
   } else {
-    // Manual letter spacing fallback
     let cursorX = padding;
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
@@ -212,65 +211,28 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     }
   }
 
-  // Sample opaque pixels (alpha > 128)
-  const { data, width, height } = ctx.getImageData(0, 0, canvasW, canvasH);
-  const candidates: { x: number; y: number }[] = [];
-  // Stride proportional to ratio of pixels:drones so we don't OOM on big text
-  const step = Math.max(1, Math.round(Math.sqrt((canvasW * canvasH) / (droneCount * 12))));
-  for (let y = 0; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      const a = data[(y * width + x) * 4 + 3];
-      if (a > 128) candidates.push({ x, y });
-    }
-  }
+  // Stratified Poisson-disk sample over the alpha mask
+  const { samplePoissonFromMask } = await import('./formationSampler');
+  const imageData = ctx.getImageData(0, 0, canvasW, canvasH);
+  const samples = samplePoissonFromMask({
+    data: imageData.data,
+    width: canvasW,
+    height: canvasH,
+    count: droneCount,
+    alphaThreshold: 96,
+  });
+  if (samples.length === 0) return [];
 
-  if (candidates.length === 0) return [];
-
-  // Pick exactly droneCount via uniform subsample + Fisher-Yates for variety
-  const chosen: { x: number; y: number }[] = [];
-  if (candidates.length >= droneCount) {
-    // Shuffle index list
-    const idx = candidates.map((_, i) => i);
-    for (let i = idx.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [idx[i], idx[j]] = [idx[j], idx[i]];
-    }
-    for (let i = 0; i < droneCount; i++) chosen.push(candidates[idx[i]]);
-  } else {
-    chosen.push(...candidates);
-    while (chosen.length < droneCount) {
-      const base = candidates[chosen.length % candidates.length];
-      chosen.push({
-        x: base.x + (Math.random() - 0.5) * step,
-        y: base.y + (Math.random() - 0.5) * step,
-      });
-    }
-  }
-
-  // Normalize to meters, centered at (0,0). Flip Y so text reads upright.
+  // Normalize to meters, centered at (0,0). Glyph rises upright on vertical wall.
+  // Canvas-Y grows downward; we want world-up at the top of the glyph, so we
+  // emit `z = (cy - y)*scale` (positive z = top of letter).
   const targetRadius = opts.radius ?? Math.max(15, Math.sqrt(droneCount) * 2.2);
-  // Fit width to 2 * targetRadius (long text stays readable)
   const scale = (targetRadius * 2) / canvasW;
   const cx = canvasW / 2;
   const cy = canvasH / 2;
 
-  // Enforce min 2.0m drone separation by jittering equal points slightly
-  const seen = new Set<string>();
-  const out: TextFormationPoint[] = chosen.map((p) => {
-    let mx = (p.x - cx) * scale;
-    let mz = -(p.y - cy) * scale; // negate so glyph upright in XZ plane (audience view)
-    // Cell-quantize at ~1.8m to detect collisions
-    let key = `${Math.round(mx / 1.8)},${Math.round(mz / 1.8)}`;
-    let guard = 0;
-    while (seen.has(key) && guard < 6) {
-      mx += (Math.random() - 0.5) * 1.6;
-      mz += (Math.random() - 0.5) * 1.6;
-      key = `${Math.round(mx / 1.8)},${Math.round(mz / 1.8)}`;
-      guard++;
-    }
-    seen.add(key);
-    return { x: mx, z: mz };
-  });
-
-  return out;
+  return samples.map((p) => ({
+    x: (p.x - cx) * scale,
+    z: (cy - p.y) * scale,
+  }));
 }
