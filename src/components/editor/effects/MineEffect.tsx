@@ -173,8 +173,10 @@ export default function MineEffect({
           } else {
             jetAzRad = azTheta;
           }
+          // omni: Lambert-uniform hemisphere (acos(1-u) over [0,1]) → no polar gap
+          // at the top; fan/v keep their tight upward cone.
           const upAngle = pattern === 'omni'
-            ? 0.35 + Math.random() * 0.85
+            ? Math.acos(1 - Math.random() * 0.95) // 0..~80° from vertical, dense at top
             : 0.30 + Math.random() * 0.35; // ~17–37° from vertical
           const speed = 10 + Math.random() * 18 + caliber * 4;
           v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed;
