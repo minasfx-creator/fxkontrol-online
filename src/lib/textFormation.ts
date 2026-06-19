@@ -244,7 +244,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
       const ch = text[i];
       if (outlineOnly) ctx.strokeText(ch, cursorX, baselineY);
       else ctx.fillText(ch, cursorX, baselineY);
-      cursorX += charWidths[i] + letterSpacing;
+      cursorX += charWidths[i] + effectiveLetterSpacing;
     }
   }
 
