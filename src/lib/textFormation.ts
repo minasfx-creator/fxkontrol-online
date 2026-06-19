@@ -194,7 +194,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const fontDecl = `${italic ? 'italic ' : ''}${weight} ${fontSizePx}px ${font.family}`;
   mctx.font = fontDecl;
   const supportsLetterSpacing = 'letterSpacing' in mctx;
-  if (supportsLetterSpacing) (mctx as any).letterSpacing = `${letterSpacing}px`;
+  if (supportsLetterSpacing) (mctx as any).letterSpacing = `${effectiveLetterSpacing}px`;
   // Use geometric precision when available for crisper glyph outlines
   try { (mctx as any).fontKerning = 'normal'; } catch { /* noop */ }
 
@@ -205,7 +205,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     charWidths.push(w);
     totalWidth += w;
   }
-  totalWidth += letterSpacing * Math.max(0, text.length - 1);
+  totalWidth += effectiveLetterSpacing * Math.max(0, text.length - 1);
 
   let canvasW = Math.ceil(totalWidth + padding * 2);
   let canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
