@@ -268,8 +268,26 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const cx = canvasW / 2;
   const cy = canvasH / 2;
 
-  return samples.map((p) => ({
-    x: (p.x - cx) * scale,
-    z: (cy - p.y) * scale,
-  }));
+  // Pre-compute baseline-alignment offset in meters (applied to local z before rotation).
+  // textBaseline='middle' was used, so glyph cap-top ≈ -fontSize/2, baseline ≈ +0.35*fontSize,
+  // descender bottom ≈ +fontSize/2 (canvas-y values around baselineY).
+  let zAlignOffset = 0;
+  if (baselineAlign === 'baseline') zAlignOffset = -0.35 * fontSizePx * scale;
+  else if (baselineAlign === 'bottom') zAlignOffset = -0.5 * fontSizePx * scale;
+  else if (baselineAlign === 'top') zAlignOffset = 0.5 * fontSizePx * scale;
+
+  const rotRad = (rotationDeg * Math.PI) / 180;
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  const sx = flipH ? -1 : 1;
+  const sz = flipV ? -1 : 1;
+
+  return samples.map((p) => {
+    const lx = (p.x - cx) * scale * sx;
+    const lz = ((cy - p.y) * scale + zAlignOffset) * sz;
+    // 2D rotation in the (x, z) plane.
+    const x = lx * cosR - lz * sinR;
+    const z = lx * sinR + lz * cosR + baselineOffset;
+    return { x, z };
+  });
 }
