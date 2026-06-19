@@ -126,10 +126,26 @@ export interface TextFormationOptions {
   weight?: number;
   italic?: boolean;
   letterSpacing?: number;     // CSS px at render size
+  /** Em-based kerning multiplier (1 = native, 1.1 widens 10%, 0.9 tightens 10%). */
+  kerning?: number;
   outlineOnly?: boolean;      // stroke instead of fill
   outlineWidth?: number;      // px stroke width when outlineOnly
   droneCount: number;
   radius?: number;            // meters, drives output scale (default auto)
+  /** Plane rotation in degrees, applied after sampling. Default 180° to face audience. */
+  rotationDeg?: number;
+  /** Mirror horizontally (after rotation). */
+  flipH?: boolean;
+  /** Mirror vertically (after rotation). */
+  flipV?: boolean;
+  /**
+   * Baseline alignment relative to glyph bbox center.
+   * 'center' = bbox center on origin (default), 'baseline' = font baseline on origin,
+   * 'bottom' = descender bottom on origin, 'top' = caps top on origin.
+   */
+  baselineAlign?: 'center' | 'baseline' | 'bottom' | 'top';
+  /** Extra vertical offset in meters applied after baselineAlign. */
+  baselineOffset?: number;
 }
 
 export interface TextFormationPoint { x: number; z: number; }
