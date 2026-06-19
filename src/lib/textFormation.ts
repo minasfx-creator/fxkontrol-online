@@ -184,6 +184,8 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const lengthScale = text.length > 8 ? Math.sqrt(8 / text.length) : 1;
   const fontSizePx = Math.max(96, Math.round(baseSize * lengthScale));
   const padding = Math.round(fontSizePx * 0.2);
+  // Kerning is an em multiplier; convert into additional pixel tracking on top of letterSpacing.
+  const effectiveLetterSpacing = letterSpacing + (kerning - 1) * fontSizePx;
 
   // Measure with a throwaway canvas
   const measureCanvas = document.createElement('canvas');
