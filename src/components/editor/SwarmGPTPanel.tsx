@@ -638,6 +638,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
         holdDuration: 18,
         color: '#00E5FF',
         points: pts,
+        orientation: 'vertical',
       });
       setCurrentTime(lastTime);
       setHistory(prev => [{

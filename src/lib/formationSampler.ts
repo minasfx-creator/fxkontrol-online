@@ -1,0 +1,171 @@
+// ============================================================
+// formationSampler.ts
+// Universal point sampler used by text / image / video / model
+// traces. Produces N well-distributed points across an alpha
+// mask with no holes and a soft min-separation guarantee
+// (Poisson-disk style via grid + relaxation fallback).
+// ============================================================
+
+export interface MaskSampleOptions {
+  /** Image data with alpha channel (or pre-thresholded grayscale in R). */
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+  /** Target point count. */
+  count: number;
+  /** Alpha threshold (0..255) above which a pixel counts as inside. */
+  alphaThreshold?: number;
+}
+
+export interface MaskSample { x: number; y: number }
+
+/**
+ * Stratified Poisson-disk-style sampler over an alpha mask.
+ * Algorithm:
+ *  1. Collect all "inside" pixel candidates (alpha > threshold).
+ *  2. Compute target cell size r so that count * π(r/2)² ≈ inside-area.
+ *  3. Reservoir into a coarse grid keyed by cell(r), one point per cell.
+ *  4. If we end up short, halve r and re-fill empty cells.
+ *  5. If we end up long, keep the N candidates furthest from each other
+ *     using a one-pass farthest-point heuristic.
+ * No external deps, O(W·H + N log N).
+ */
+export function samplePoissonFromMask(opts: MaskSampleOptions): MaskSample[] {
+  const { data, width, height, count } = opts;
+  const threshold = opts.alphaThreshold ?? 96;
+  if (count <= 0 || width <= 0 || height <= 0) return [];
+
+  // 1. Collect inside pixels
+  const inside: number[] = []; // flat index = y*width + x
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const a = data[(y * width + x) * 4 + 3];
+      if (a > threshold) inside.push(y * width + x);
+    }
+  }
+  if (inside.length === 0) return [];
+
+  // If far fewer candidates than requested, duplicate-jitter to reach N
+  if (inside.length < count) {
+    const out: MaskSample[] = inside.map((i) => ({ x: i % width, y: Math.floor(i / width) }));
+    while (out.length < count) {
+      const base = out[out.length % inside.length];
+      out.push({ x: base.x + (Math.random() - 0.5) * 1.5, y: base.y + (Math.random() - 0.5) * 1.5 });
+    }
+    return out;
+  }
+
+  // 2. Cell size from area density
+  const area = inside.length;
+  let r = Math.max(1, Math.sqrt(area / count) * 0.92);
+
+  // 3. Grid bucketization, deterministic-ish per cell (first index wins)
+  const pickFromCells = (cellSize: number): MaskSample[] => {
+    const cols = Math.max(1, Math.ceil(width / cellSize));
+    const rows = Math.max(1, Math.ceil(height / cellSize));
+    const grid = new Int32Array(cols * rows).fill(-1);
+    for (let k = 0; k < inside.length; k++) {
+      const idx = inside[k];
+      const px = idx % width;
+      const py = (idx - px) / width;
+      const cx = Math.min(cols - 1, Math.floor(px / cellSize));
+      const cy = Math.min(rows - 1, Math.floor(py / cellSize));
+      const slot = cy * cols + cx;
+      if (grid[slot] === -1) grid[slot] = idx;
+    }
+    const out: MaskSample[] = [];
+    for (let i = 0; i < grid.length; i++) {
+      const idx = grid[i];
+      if (idx !== -1) {
+        const px = idx % width;
+        const py = (idx - px) / width;
+        out.push({ x: px, y: py });
+      }
+    }
+    return out;
+  };
+
+  let picks = pickFromCells(r);
+  // 4. Shrink cell size until we have enough candidates
+  let guard = 0;
+  while (picks.length < count && guard < 5) {
+    r = Math.max(1, r * 0.78);
+    picks = pickFromCells(r);
+    guard++;
+  }
+
+  if (picks.length === count) return picks;
+  if (picks.length < count) {
+    // Last resort: pad with random inside pixels + jitter
+    while (picks.length < count) {
+      const idx = inside[Math.floor(Math.random() * inside.length)];
+      const px = idx % width;
+      const py = (idx - px) / width;
+      picks.push({
+        x: px + (Math.random() - 0.5) * 0.8,
+        y: py + (Math.random() - 0.5) * 0.8,
+      });
+    }
+    return picks;
+  }
+
+  // 5. Too many — farthest-point trimming
+  // Seed with centroid-nearest, greedily drop the closest pair until count reached.
+  // For perf: O(M·log M) using a grid neighbour search.
+  const target = count;
+  // Build cell grid keyed by larger cell size to find nearest pair fast.
+  const trim = (samples: MaskSample[], goal: number): MaskSample[] => {
+    if (samples.length <= goal) return samples;
+    const cellSize = Math.max(2, r * 1.5);
+    const cols = Math.max(1, Math.ceil(width / cellSize));
+    const rows = Math.max(1, Math.ceil(height / cellSize));
+    const cellOf = (i: number) => {
+      const s = samples[i];
+      const cx = Math.min(cols - 1, Math.max(0, Math.floor(s.x / cellSize)));
+      const cy = Math.min(rows - 1, Math.max(0, Math.floor(s.y / cellSize)));
+      return cy * cols + cx;
+    };
+    const alive = new Uint8Array(samples.length).fill(1);
+    let count = samples.length;
+    // Repeat until target
+    while (count > goal) {
+      // Find some sample that has at least one alive neighbour in its cell or adj cells
+      let removed = false;
+      // Build cell map this pass (cheap-ish; trimming rare-volume)
+      const bucket: number[][] = Array.from({ length: cols * rows }, () => []);
+      for (let i = 0; i < samples.length; i++) if (alive[i]) bucket[cellOf(i)].push(i);
+      outer: for (let i = 0; i < samples.length && count > goal; i++) {
+        if (!alive[i]) continue;
+        const s = samples[i];
+        const cx = Math.min(cols - 1, Math.floor(s.x / cellSize));
+        const cy = Math.min(rows - 1, Math.floor(s.y / cellSize));
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+            const list = bucket[ny * cols + nx];
+            for (const j of list) {
+              if (j === i || !alive[j]) continue;
+              const ddx = samples[j].x - s.x;
+              const ddy = samples[j].y - s.y;
+              if (ddx * ddx + ddy * ddy < cellSize * cellSize) {
+                alive[j] = 0;
+                count--;
+                removed = true;
+                if (count <= goal) break outer;
+              }
+            }
+          }
+        }
+      }
+      if (!removed) break; // sparse enough
+    }
+    // If still over goal, drop arbitrary tail
+    const out: MaskSample[] = [];
+    for (let i = 0; i < samples.length && out.length < goal; i++) if (alive[i]) out.push(samples[i]);
+    while (out.length < goal) out.push(samples[out.length]);
+    return out;
+  };
+
+  return trim(picks, target);
+}

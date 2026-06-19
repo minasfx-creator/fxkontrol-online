@@ -57,11 +57,12 @@ For N>500: Increase density, use multiple concentric layers. radius ~ sqrt(N)*2.
 For N>1000: Large-scale show. radius ~ sqrt(N)*3.0, use dense fill patterns.
 For N>2000: Stadium-scale. radius ~ sqrt(N)*3.5, multiple density zones.
 
-AUDIENCE PERSPECTIVE OPTIMIZATION:
-- Shapes are viewed from GROUND LEVEL at ~200m distance
-- Vertical axis (z in your output) is MORE impactful than horizontal spread
-- Make shapes slightly taller than wide (1.2:1 ratio) for better visibility
-- Keep most points in the upper 2/3 of the shape — drones near ground are less visible
+AUDIENCE PERSPECTIVE & AXES:
+- The "points" array uses (x, z) where +x is horizontal-right and +z is the LOCAL VERTICAL axis of the shape (top of glyph / top of heart = larger z).
+- Pictographic shapes (text, faces, hearts, animals, logos) will be materialized on a VERTICAL audience-facing wall, so design them as if drawing on paper with +z = up.
+- Geometric/abstract shapes (grid, circle, spiral, vortex, geodesic-sphere, cube, wave, firework) lay flat on the ground; for those (x, z) is the top-down floorplan.
+- Shapes are viewed from GROUND LEVEL at ~200m distance — make pictographs slightly taller than wide (1.2:1) for legibility.
+- Keep most points in the upper 2/3 of pictograph shapes — drones near ground are less visible.
 
 CRITICAL: Your "points" array must have EXACTLY N elements. If you're unsure, use the mathematical formula and compute each point.`;
 
