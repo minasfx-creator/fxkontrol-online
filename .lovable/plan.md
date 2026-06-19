@@ -1,89 +1,104 @@
+## Objetivo
+
+Plataforma inicia em **Performance**, World Shows posicionados corretamente sobre água/local proposto, templates mais detalhados, e auditoria de bugs/gaps em coreografia, scripts e formações de drones.
 
 ## Escopo
 
-Quatro frentes pequenas e independentes — só UI/conteúdo de presets, zero impacto em safety/CommandBus/workMode.
+### 1. Boot default: `qualityPreset: 'performance'`
 
----
+**Arquivo:** `src/store/useSceneStore.ts`
 
-### 1. World Shows acessível no Mobile vertical
+- Linha 816: trocar `qualityPreset: 'show'` → `qualityPreset: 'performance'`.
+- Linha 851 (`resetToDefault`): idem `'show'` → `'performance'`.
+- `DEFAULT_SETTINGS` (no topo do store) recebe override do bloco `QUALITY_PRESETS.performance.settings` para que o primeiro frame já carregue partículas reduzidas (sem flash de qualidade ultra antes do preset aplicar).
+- `SceneEditorPanel` continua permitindo trocar para Show/Realistic manualmente — só o boot muda.
 
-**Problema:** `MobileTabBar` (dock fixo bottom) não tem entrada para `worldshows`. Em mobile vertical, o usuário não consegue abrir o `VenueQuickSelector`.
+### 2. World Shows — bug de posicionamento (balsas no meio da cidade)
 
-**Mudança:**
-- `src/components/editor/MobileTabBar.tsx`: adicionar tab `{ key: 'worldshows', icon: Globe, label: 'Praças', panelId: 'worldshows', accent: true }` em `TABS_LEFT` (antes de `timeline`) para destaque. `panelId: 'worldshows'` já é interceptado em `Index.handleTogglePanel` → abre `VenueQuickSelector` (overlay full screen, já tem `max-w-[90vw]` e `grid-cols-2` — funciona em vertical).
-- `src/components/editor/mobileTabTypes.ts`: estender union `MobileTab` com `'worldshows'`.
-- `VenueQuickSelector.tsx`: ajustar overlay para mobile (`top-[8%]` em telas <640px via `sm:top-[15%]`, `grid-cols-1 sm:grid-cols-2`, fechar-button maior — ver F3).
+**Causa raiz:** `worldShowPresets.ts` define posições em coords locais (`x`, `z` em metros) assumindo que `+z` aponta para terra firme e `-z` para água. Quando o `gpsOrigin` é aplicado, `preset.gps.heading` **não é usado para rotacionar** o conjunto de balsas — então shows como Copacabana, Sydney, Thames, Seine renderizam o array de balsas atravessando a costa ou dentro da cidade, dependendo do azimute real da praia/rio.
 
----
+**Correção:**
 
-### 2. Refinar 8 World Show presets
+- Adicionar helper `applyHeading(positions, headingDeg)` em `worldShowPresets.ts` que rotaciona `(x, z)` em torno da origem usando `preset.gps.heading` antes de retornar `positions`.
+- Cada `generate*()` chama `applyHeading(all, preset.gps.heading)` no return final.
+- Auditar e corrigir `gps.heading` por preset (Copacabana ≈ 35° NE p/ oceano; Sydney ≈ 0° N; Thames ≈ depende do trecho; Seine ≈ 100°; Dubai/Burj fica em terra firme — heading irrelevante).
+- Adicionar campo opcional `surface: 'water' | 'ground' | 'mixed'` em cada preset; quando `water`, `VenueShowOverlay` força `terrainHeight=0` e desabilita raycast ao terreno Google Tiles (que pode colocar balsas em telhados).
+- `VenueShowOverlay.tsx` ao chamar `addPosition(p)`, se `surface === 'water'` força `p.y = 0` (nível do mar) ignorando elevação do tileset.
 
-**Diretrizes do usuário:**
-- Mais detalhamento (mais cues).
-- Menos intervalo entre disparos.
-- Maioria ≤ 6" (evitar mortars 8/10/12").
+**Testes:** estender `worldShowPresetsCaliber.spec.ts` (ou novo `worldShowPresetsPlacement.spec.ts`) verificando que após `applyHeading`, o centroide do conjunto fica do lado correto da costa (validação simples: para shows `water`, distância média do ponto à origem > 50m e dispersão em x/z coerente com `surface`).
 
-**Mudança em `src/data/worldShowPresets.ts`:**
+### 3. Refinar templates (detalhamento + realismo + performance)
 
-Tabela de substituição global (aplicada em **todos** os presets, mantendo intenção visual):
+Mantém a política já consolidada (`EFFECT_REMAP` ≤6", `tighten()` reduz intervalo):
 
-| Antes (id, caliber) | Depois (id, caliber) | Razão |
-|---|---|---|
-| `shell-08` (Nishiki 8") | `shell-03` (Kamuro 5") | mesma família visual |
-| `shell-09` (Peony 8") | `shell-19` (Multi-Break 6") | mesmo color/break, menor |
-| `shell-10` (Chrysanthemum 10") | `shell-17` (Dahlia 6") | flor radial menor |
-| `shell-11` (Willow 10") | `shell-05` (Horsetail 6") | mesma família willow |
-| `shell-12` (Grand Peony 12") | `shell-02` (Color Shell 6") | finale color shell |
-| `shell-13` (Kamuro 12") | `shell-03` (Kamuro 5") | mesma família kamuro |
-| `shell-14` (Palm 8") | `shell-17` (Dahlia 6") | radial 6" |
+- Aumentar densidade de mines/comets de baixa altitude nas fases de abertura (1.5× mais cues simultâneos, calibres 3"–4").
+- Substituir as poucas referências residuais a `shell-12`, `shell-13`, `shell-14` (visíveis em Copacabana fase 6) pelo `EFFECT_REMAP` → `shell-05`/`shell-17` (já existe; só validar cobertura).
+- Inserir camadas paralelas (mine + comet + shell baixo) nas fases 2–4 para preencher silêncios visuais.
+- Atualizar `stats.calibers` para refletir o pós-remap (`"3-6"`).
+- Adicionar `tighten()` faltante em chamadas de `alternating()` ainda em delay bruto.
 
-Adensamento (intervalos):
-- `wavePattern` interval: dividir por 2 (0.5→0.25, 0.4→0.2, 0.3→0.15) com piso 0.08s (firing bus safety).
-- `alternating` delay: dividir por 2 (2→1, 1.5→0.75).
-- Pads vazios entre seções: inserir uma `wavePattern` adicional com 6" pequeno (`shell-17` ou `cake-02`) preenchendo gaps >5s para "mais detalhamento".
+### 4. Auditoria de coreografia / scripts / formações de drones
 
-Validação: os 8 presets continuam batendo com `EFFECT_LIBRARY` (todos os novos ids já existem em `effectLibrary.ts`). `stats.calibers` em cada preset atualizado para `"3-6\""` (descritor textual).
+Quatro itens conhecidos a corrigir (escopo cirúrgico, sem mexer em SafetyStateMachine/CommandBus):
 
-Out-of-scope: regenerar `cues` count no `stats` (cosmético, ajusto se sobrar margem).
+a) **`SwarmGPTPanel`** — quando IA gera formação > N drones disponíveis, falha silenciosa. Adicionar guard em `joiChoreographyHelpers.ts` (`generateFormation`) que clampa `count` ao `fleetSize` e emite warning toast em vez de no-op.
 
----
+b) **`formationMaterializer.ts`** — formações geradas por IA herdam `heading=0` mesmo quando o vento/palco exige rotação; expor parâmetro `orientationDeg` propagado da intent JOI (`textFormation.ts` já tem o campo, faltava ligação no materializer → cue).
 
-### 3. JOI — botão de fechar maior e fora do conflito do iPhone 16
+c) **`fireoneScriptParser.ts`** — cues com `chainCount` > devices reais produzem rows órfãs no export. Adicionar validação que retorna `ChainOverflowWarning` em `verificationEngine` (severity: warn, não bloqueia em design/simulation).
 
-**Problema:** botão `X` no header do `FXKAssistant.tsx` (linha 930) é 24×24px (`h-6 w-6`) com ícone 12px (`h-3 w-3`). Em iPhone 16 Pro, o painel JOI mobile fica colado no topo, e o botão conflita com Dynamic Island / status bar (área não-touch).
+d) **`textFormation.ts`** — sampler de texto não respeita aspect ratio quando string contém emoji/acento alto; trocar para `formationSampler.sampleGlyphs()` (já existe) e remover caminho legado.
 
-**Mudança em `src/components/FXKAssistant.tsx`:**
+Cada item ganha 1 teste pinando o contrato.
 
-Quando `isMobile === true`:
-- Header: aplicar `paddingTop: 'env(safe-area-inset-top)'` no container do painel mobile (procurar wrapper que define o painel mobile — linha ~840-890).
-- Botão close (linha 927-932): em mobile, mover para **canto inferior-esquerdo** do painel como FAB flutuante 56×56px (`min-w-[56px] min-h-[56px]`), `bottom: max(16px, env(safe-area-inset-bottom))`, `left: 16px`, ícone `h-6 w-6`, `bg-destructive/15`, `border border-destructive/40`, `backdrop-blur`, `aria-label="Fechar JOI"`. Desktop mantém o `X` pequeno no header.
-- Minimizar (linha 927-929): em mobile, renderizar como FAB 56×56 secundário ao lado do close (left 88px).
-- Trash/Voice/Expand: ocultar/agrupar dentro de um menu "•••" em mobile (já existe lógica `isMobile` para `expanded`).
+## O que NÃO muda
 
-Resultado: em iPhone 16 o close fica longe do Dynamic Island, com área-toque grande e respeitando `safe-area-inset`.
-
----
-
-### 4. UI/UX de acesso ao World Shows
-
-**Mudança em `VenueQuickSelector.tsx`:**
-- Mobile (< 640px): `top-[8%]`, `max-h-[85vh]`, `grid-cols-1`, cards mais altos (info maior), input `text-base` (evita zoom iOS), close button 44×44 com `aria-label`, footer com botão "Fechar" full-width 48px no rodapé.
-- Adicionar chip "MOBILE — toque para selecionar" no header em telas pequenas.
-- Animação `animate-scale-in` mantida.
-
----
+- Não toco em `SafetyStateMachine`, `CommandBus`, `uiCommandGateway`, `FieldBus`, `executor`, `workMode`, `requestRealOperation`.
+- Não altero `EFFECT_LIBRARY` nem renderers (`CometEffect`, `MineEffect`, `ShellBurst`).
+- Não removo presets Show/Realistic — só o default inicial muda.
+- Não toco em edge functions, schema do banco, ou exportadores (FireOne/Skybrush).
 
 ## Detalhes técnicos
 
-**Arquivos editados:**
-1. `src/components/editor/MobileTabBar.tsx` — adiciona tab worldshows (1 linha em TABS_LEFT + import Globe).
-2. `src/components/editor/mobileTabTypes.ts` — adiciona `'worldshows'` ao union.
-3. `src/data/worldShowPresets.ts` — sed-like substituição de ids + redução de intervalos (8 presets, ~80 linhas tocadas).
-4. `src/components/FXKAssistant.tsx` — close/minimize como FABs em mobile + safe-area-inset.
-5. `src/components/editor/VenueQuickSelector.tsx` — responsivo mobile.
+```
+src/store/useSceneStore.ts
+  ├─ DEFAULT_SETTINGS: merge com QUALITY_PRESETS.performance.settings
+  ├─ initial qualityPreset: 'performance'
+  └─ resetToDefault → 'performance'
 
-**Sem alteração em:** `EFFECT_LIBRARY`, renderers (`MineEffect`/`CometEffect`), `VenueShowOverlay`, edge functions, schema Cloud, safetyStateMachine, CommandBus, exportEngine.
+src/data/worldShowPresets.ts
+  ├─ applyHeading(positions, deg) helper (rotação 2D em x/z)
+  ├─ surface?: 'water' | 'ground' | 'mixed' por preset
+  ├─ heading corrigido para 8 presets aquáticos
+  ├─ densidade aumentada em fases 1-4
+  └─ resíduos shell-12/13/14 → REMAP
 
-**Testes:** smoke test garantindo que cada preset.generate() ainda retorna >0 cues e usa apenas ids existentes em `EFFECT_LIBRARY`. Arquivo novo: `src/data/__tests__/worldShowPresetsCaliber.spec.ts` validando que ≥80% dos cues por preset usam caliber ≤6".
+src/components/editor/VenueShowOverlay.tsx
+  └─ if preset.surface === 'water': p.y = 0, skip terrain raycast
 
-Pronto para implementar.
+src/utils/joiChoreographyHelpers.ts
+  └─ generateFormation: clamp count ao fleetSize + toast warning
+
+src/lib/formationMaterializer.ts
+  └─ propagar orientationDeg → cue.heading
+
+src/lib/textFormation.ts
+  └─ remover caminho legado, usar formationSampler.sampleGlyphs
+
+src/lib/fireoneScriptParser.ts (ou verificationEngine)
+  └─ ChainOverflowWarning (warn, não bloqueia simulation)
+
+Tests:
+  ├─ worldShowPresetsPlacement.spec.ts (heading + surface)
+  ├─ defaultPerformancePreset.spec.ts (boot state)
+  ├─ joiChoreographyHelpers.formationClamp.spec.ts
+  └─ fireoneChainOverflowWarning.spec.ts
+```
+
+## Critério de aceite
+
+- App abre com chip "Performance" ativo em SceneEditorPanel.
+- Selecionar Copacabana/Sydney/Thames/Seine renderiza balsas sobre a água do tileset (não em ruas/telhados).
+- Templates não usam mais shells > 6" (teste de calibre já existente continua verde).
+- IA não trava ao pedir formação maior que a frota — aplica clamp e avisa.
+- Suite de testes existente continua verde + 4 novos arquivos passam.
