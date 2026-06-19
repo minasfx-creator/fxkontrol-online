@@ -161,9 +161,15 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     weight = font.defaultWeight,
     italic = false,
     letterSpacing = 0,
+    kerning = 1,
     outlineOnly = false,
     outlineWidth = 3,
     droneCount,
+    rotationDeg = 180,
+    flipH = false,
+    flipV = false,
+    baselineAlign = 'center',
+    baselineOffset = 0,
   } = opts;
 
   if (!text.trim() || droneCount <= 0) return [];
