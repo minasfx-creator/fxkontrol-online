@@ -254,14 +254,15 @@ export default function CometEffect({
         const spreadSpeed = 0.3 + hash01(seed) * 1.2;
 
         const sparkX = detachPos.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
-        const sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
+        // Gravity acts in world -Y; clamp at ground (groundLocalY).
+        let sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
         const sparkZ = detachPos.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
 
-        if (sparkY < -0.5) {
-          posArr[i * 3 + 1] = -1000;
-          colArr[i * 3] = colArr[i * 3 + 1] = colArr[i * 3 + 2] = 0;
-          sizeArr[i] = 0;
-          continue;
+        if (sparkY < groundLocalY) {
+          // Rest on ground briefly then fade — never under terrain.
+          sparkY = groundLocalY;
+          const restAge = (sparkY - (detachPos.headY + GRAVITY * elapsed * elapsed * 0.4));
+          void restAge;
         }
 
         posArr[i * 3] = sparkX;
