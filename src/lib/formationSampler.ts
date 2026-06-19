@@ -15,6 +15,14 @@ export interface MaskSampleOptions {
   count: number;
   /** Alpha threshold (0..255) above which a pixel counts as inside. */
   alphaThreshold?: number;
+  /**
+   * Lloyd-style relaxation passes (default 2). Each pass moves every sample
+   * toward the centroid of its Voronoi-ish neighbourhood (k-nearest within
+   * a grid cell) to even out spacing — drastically improves visual fidelity
+   * of letter/image formations without changing point count.
+   * Set 0 to disable for max performance.
+   */
+  relaxationPasses?: number;
 }
 
 export interface MaskSample { x: number; y: number }
