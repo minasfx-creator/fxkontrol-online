@@ -412,10 +412,10 @@ export default function MineEffect({
           const base = (si * TRAIL_SEGS + s) * 6;
           
           tp[base] = vx * tPast * dragPast + windX * tPast * tPast * 0.5;
-          tp[base + 1] = vy * tPast * Math.exp(-0.03 * tPast) + 0.5 * GRAV * tPast * tPast;
+          tp[base + 1] = Math.max(-position[1], vy * tPast * Math.exp(-0.03 * tPast) + 0.5 * GRAV * tPast * tPast);
           tp[base + 2] = vz * tPast * dragPast + windZ * tPast * tPast * 0.5;
           tp[base + 3] = vx * tPast2 * dragPast2 + windX * tPast2 * tPast2 * 0.5;
-          tp[base + 4] = vy * tPast2 * Math.exp(-0.03 * tPast2) + 0.5 * GRAV * tPast2 * tPast2;
+          tp[base + 4] = Math.max(-position[1], vy * tPast2 * Math.exp(-0.03 * tPast2) + 0.5 * GRAV * tPast2 * tPast2);
           tp[base + 5] = vz * tPast2 * dragPast2 + windZ * tPast2 * tPast2 * 0.5;
           
           const segFade = fade * Math.pow(1 - s / TRAIL_SEGS, 2) * 0.6;
