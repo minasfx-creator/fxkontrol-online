@@ -258,3 +258,57 @@ export function isChoreographyAction(action?: string | null): boolean {
   return CHOREOGRAPHY_ACTIONS.has(action);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Fleet-size clamp for AI-generated formations
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface FormationClampResult {
+  /** Effective drone count actually usable in the formation. */
+  count: number;
+  /** True when the requested count exceeded fleet capacity. */
+  clamped: boolean;
+  /** How many drones were dropped (0 when not clamped). */
+  dropped: number;
+  /** Human-readable warning when clamped, otherwise null. */
+  warning: string | null;
+}
+
+/**
+ * Clamp a requested drone count to the available fleet so IA-generated
+ * formations never fail silently when the user asks for more drones than
+ * exist. Returns a normalised result with a warning string for the toast.
+ *
+ * Contract:
+ *   - requested ≤ 0 → count 0, not clamped (caller's responsibility).
+ *   - fleetSize ≤ 0 → count 0, clamped = true, dropped = requested.
+ *   - requested ≤ fleetSize → pass-through, no warning.
+ *   - requested > fleetSize → clamp to fleetSize, warning describes delta.
+ */
+export function clampFormationToFleet(
+  requestedCount: number,
+  fleetSize: number,
+): FormationClampResult {
+  const req = Math.max(0, Math.floor(requestedCount));
+  const fleet = Math.max(0, Math.floor(fleetSize));
+  if (fleet <= 0) {
+    return {
+      count: 0,
+      clamped: req > 0,
+      dropped: req,
+      warning: req > 0
+        ? `Frota indisponível — ${req} drones solicitados, 0 disponíveis.`
+        : null,
+    };
+  }
+  if (req <= fleet) {
+    return { count: req, clamped: false, dropped: 0, warning: null };
+  }
+  return {
+    count: fleet,
+    clamped: true,
+    dropped: req - fleet,
+    warning: `Formação reduzida a ${fleet} drones (${req} solicitados, ${req - fleet} além da frota disponível).`,
+  };
+}
+
+
