@@ -698,9 +698,28 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         </div>
-        <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-2">
+          {isDesignMode ? (
+            <span
+              className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold tracking-wider uppercase"
+              style={{ background: 'hsl(150 80% 18%)', color: 'hsl(150 90% 70%)', border: '1px solid hsl(150 80% 35%)' }}
+              title="Coreografia livre — IA pode sugerir/aplicar cues/efeitos/formações sem travas de segurança (design/simulation)"
+            >
+              DESIGN · LIVRE
+            </span>
+          ) : (
+            <span
+              className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold tracking-wider uppercase"
+              style={{ background: 'hsl(35 80% 18%)', color: 'hsl(35 90% 70%)', border: '1px solid hsl(35 80% 35%)' }}
+              title="Real operation — sugestões da IA exigem confirmação"
+            >
+              REAL · ADVISORY
+            </span>
+          )}
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Mode tabs */}
