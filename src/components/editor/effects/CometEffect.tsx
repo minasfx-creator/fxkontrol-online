@@ -259,10 +259,8 @@ export default function CometEffect({
         const sparkZ = detachPos.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
 
         if (sparkY < groundLocalY) {
-          // Rest on ground briefly then fade — never under terrain.
+          // Rest on ground — never under terrain.
           sparkY = groundLocalY;
-          const restAge = (sparkY - (detachPos.headY + GRAVITY * elapsed * elapsed * 0.4));
-          void restAge;
         }
 
         posArr[i * 3] = sparkX;
