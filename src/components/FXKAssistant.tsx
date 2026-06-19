@@ -1259,6 +1259,48 @@ export function FXKAssistant() {
           </button>
         </div>
       </div>
+
+      {/* Mobile-only control FABs — large touch targets in the bottom-left, away from iPhone Dynamic Island & home indicator. */}
+      {isMobile && (
+        <div
+          className="absolute z-20 flex gap-2 pointer-events-auto"
+          style={{
+            left: 12,
+            bottom: `calc(env(safe-area-inset-bottom, 0px) + 12px)`,
+          }}
+        >
+          <button
+            onClick={handleClose}
+            aria-label="Fechar JOI"
+            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
+            style={{
+              width: 56,
+              height: 56,
+              background: 'hsl(0 70% 50% / 0.18)',
+              border: '1px solid hsl(0 70% 55% / 0.5)',
+              backdropFilter: 'blur(16px)',
+              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45), 0 0 24px hsl(0 70% 50% / 0.18)',
+            }}
+          >
+            <X className="h-6 w-6" style={{ color: 'hsl(0 90% 80%)' }} />
+          </button>
+          <button
+            onClick={() => setMinimized(true)}
+            aria-label="Minimizar JOI"
+            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
+            style={{
+              width: 56,
+              height: 56,
+              background: 'hsl(190 100% 50% / 0.12)',
+              border: '1px solid hsl(190 100% 50% / 0.4)',
+              backdropFilter: 'blur(16px)',
+              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45)',
+            }}
+          >
+            <Minimize2 className="h-5 w-5" style={{ color: 'hsl(190 100% 70%)' }} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
