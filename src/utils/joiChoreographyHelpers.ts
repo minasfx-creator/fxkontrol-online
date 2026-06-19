@@ -224,3 +224,37 @@ export function effectWindowDuration(
   if (partType === 'gerb' || partType === 'waterfall' || partType === 'flame') return 20;
   return 4; // shells, mines, comets, default
 }
+
+/**
+ * Canonical whitelist of CHOREOGRAPHY actions — pure ShowPlan mutations that
+ * never touch CommandBus / SafetyStateMachine / FieldBus. In design/simulation
+ * they execute without any confirmation; the UX shows them as "DESIGN · LIVRE"
+ * instead of "BLOCKED" or "REQUIRES ARM".
+ *
+ * Intentionally excludes anything physical (arm, fire, lock, eStop, fieldFire,
+ * continuityCheck) — those still flow through uiCommandGateway → safety gate.
+ */
+export const CHOREOGRAPHY_ACTIONS = new Set<string>([
+  'addCue', 'removeCue', 'editCue', 'duplicateCue', 'mirrorCue', 'groupCues',
+  'addEffect', 'replaceEffect', 'removeEffect',
+  'reorderTimeline', 'moveCue', 'shiftCues',
+  'setColor', 'setPattern', 'setHeight', 'setCaliber', 'setFiringPattern',
+  'setHeading', 'setPitch', 'setPrefire', 'setDuration',
+  'applyTemplate', 'applyPalette', 'applySymmetry',
+  'suggestSequence', 'generateFormation', 'extendShow',
+  'autoChoreograph', 'autoColorize', 'autoSpace',
+]);
+
+/**
+ * Returns true when the action only mutates ShowPlan and therefore should
+ * bypass any safety/confirmation prompt in design/simulation modes.
+ *
+ * Real-operation mode is the caller's concern: even choreography edits should
+ * surface a warning if the show is live (handled at the panel level via
+ * workMode check), but they remain non-blocking.
+ */
+export function isChoreographyAction(action?: string | null): boolean {
+  if (!action) return false;
+  return CHOREOGRAPHY_ACTIONS.has(action);
+}
+

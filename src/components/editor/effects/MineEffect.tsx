@@ -173,8 +173,10 @@ export default function MineEffect({
           } else {
             jetAzRad = azTheta;
           }
+          // omni: Lambert-uniform hemisphere (acos(1-u) over [0,1]) → no polar gap
+          // at the top; fan/v keep their tight upward cone.
           const upAngle = pattern === 'omni'
-            ? 0.35 + Math.random() * 0.85
+            ? Math.acos(1 - Math.random() * 0.95) // 0..~80° from vertical, dense at top
             : 0.30 + Math.random() * 0.35; // ~17–37° from vertical
           const speed = 10 + Math.random() * 18 + caliber * 4;
           v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed;
@@ -288,7 +290,7 @@ export default function MineEffect({
         const bt = (progress - bounceDelay) * 2.5;
         const bDrag = Math.exp(-0.12 * bt);
         posArr[i * 3] = vx * bt * bDrag + windX * bt * bt * 0.3;
-        posArr[i * 3 + 1] = Math.max(0, vy * bt * bDrag + 0.5 * GRAV * bt * bt);
+        posArr[i * 3 + 1] = Math.max(-position[1], vy * bt * bDrag + 0.5 * GRAV * bt * bt);
         posArr[i * 3 + 2] = vz * bt * bDrag + windZ * bt * bt * 0.3;
         // Amber/orange bounce spark color
         const sparkTwinkle = combustionFlicker(sparkleSeeds[i], time, 1.8);
@@ -312,17 +314,21 @@ export default function MineEffect({
         }
       }
 
-      // Drips have higher drag
+      // Drips have higher drag and DO NOT bounce (heavy slag); spray bounces lightly.
       const dragCoeff = isDrip ? 0.08 : (isColumn ? 0.02 : 0.04);
       const dragH = Math.exp(-dragCoeff * t);
       const dragV = Math.exp(-(dragCoeff * 0.75) * t);
 
       const rawY = vy * t * dragV + 0.5 * GRAV * t * t;
       const bounced = rawY < 0;
-      const restitution = isDrip ? 0.05 : 0.2;
+      const restitution = isDrip ? 0 : 0.2;
 
+      const localGround = -position[1]; // world Y = 0 expressed in this group's local space
       posArr[i * 3] = vx * t * dragH + windX * t * t * 0.5;
-      posArr[i * 3 + 1] = bounced ? Math.abs(rawY) * restitution : rawY;
+      let outY = bounced ? Math.abs(rawY) * restitution : rawY;
+      // Absolute ground clamp — particle never sinks below world Y = 0.
+      if (outY < localGround) outY = localGround;
+      posArr[i * 3 + 1] = outY;
       posArr[i * 3 + 2] = vz * t * dragH + windZ * t * t * 0.5;
 
       // Combustion flicker for column particles, temporal for spray/drips.
@@ -408,10 +414,10 @@ export default function MineEffect({
           const base = (si * TRAIL_SEGS + s) * 6;
           
           tp[base] = vx * tPast * dragPast + windX * tPast * tPast * 0.5;
-          tp[base + 1] = vy * tPast * Math.exp(-0.03 * tPast) + 0.5 * GRAV * tPast * tPast;
+          tp[base + 1] = Math.max(-position[1], vy * tPast * Math.exp(-0.03 * tPast) + 0.5 * GRAV * tPast * tPast);
           tp[base + 2] = vz * tPast * dragPast + windZ * tPast * tPast * 0.5;
           tp[base + 3] = vx * tPast2 * dragPast2 + windX * tPast2 * tPast2 * 0.5;
-          tp[base + 4] = vy * tPast2 * Math.exp(-0.03 * tPast2) + 0.5 * GRAV * tPast2 * tPast2;
+          tp[base + 4] = Math.max(-position[1], vy * tPast2 * Math.exp(-0.03 * tPast2) + 0.5 * GRAV * tPast2 * tPast2);
           tp[base + 5] = vz * tPast2 * dragPast2 + windZ * tPast2 * tPast2 * 0.5;
           
           const segFade = fade * Math.pow(1 - s / TRAIL_SEGS, 2) * 0.6;

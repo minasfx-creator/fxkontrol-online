@@ -29,6 +29,7 @@ export default function CometEffect({
   color,
   progress,
   direction = 'up',
+  mode,
   caliber = 3,
   angleOffset = 0,
   formulationId,
@@ -38,13 +39,20 @@ export default function CometEffect({
   position: [number, number, number];
   color: string;
   progress: number;
+  /** @deprecated use `mode`. 'up' → 'rising', 'down' → 'waterfall'. */
   direction?: 'up' | 'down';
+  /** Canonical mode. 'rising' = cometa subindo (default), 'waterfall' = cai do alto. */
+  mode?: 'rising' | 'waterfall';
   caliber?: number;
   angleOffset?: number;
   formulationId?: string;
   launchHeading?: number;
   launchPitch?: number;
 }) {
+  // Resolve mode (mode wins; direction is legacy alias)
+  const effectiveMode: 'rising' | 'waterfall' = mode ?? (direction === 'down' ? 'waterfall' : 'rising');
+  // Pad world Y (group is placed at `position`); we clamp local Y so world Y ≥ 0.
+  const groundLocalY = -position[1];
   const { scene, camera } = useThree();
   const glowRef = useRef<THREE.Mesh>(null);
   const haloRef = useRef<THREE.Mesh>(null);
@@ -126,15 +134,49 @@ export default function CometEffect({
 
   const lastProgressRef = useRef(0);
 
-  // Compute head position (shared logic)
+  // Launch axis unit vector in WORLD frame, baked from pitch/heading.
+  // pitch=90 (vertical up) → (0,1,0). pitch=45 → tilted forward. heading rotates azimuth.
+  // YXZ Euler convention (heading=Y, pitch=X), matching prior launchRotation semantics.
+  const upVec = useMemo(() => {
+    const headingRad = -(launchHeading || 0) * Math.PI / 180;
+    const pitchRad = (90 - (launchPitch || 85)) * Math.PI / 180;
+    // Rx(pitch) on (0,1,0) → (0, cos p, -sin p). Ry(heading) on that:
+    const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+    const ch = Math.cos(headingRad), sh = Math.sin(headingRad);
+    // Ry(h) · (0, cp, -sp) = (sh*(-sp)... wait, Ry on x,y,z: (x*ch + z*sh, y, -x*sh + z*ch)
+    // x=0,y=cp,z=-sp → (-sp*sh, cp, -sp*ch). Negate Z so positive pitch leans toward +Z (audience).
+    return { x: -sp * sh, y: cp, z: -sp * ch };
+  }, [launchHeading, launchPitch]);
+
+  // Waterfall apex height (meters above pad). Used only when mode='waterfall'.
+  const waterfallApex = useMemo(() => Math.max(4, caliber * 6), [caliber]);
+
+  // Compute head position in LOCAL frame relative to group (which sits at world `position`).
+  // World Y is preserved (gravity always world -Y); local Y is clamped so head never
+  // goes below the ground plane (world Y = 0 ⇔ local Y = -position[1]).
   const getHeadPos = (prog: number) => {
-    const dir = direction === 'up' ? 1 : -1;
     const maxT = v0 / Math.abs(GRAVITY) * 1.5;
     const t = prog * maxT * 0.5;
-    const headY = dir * Math.max(0, v0 * t * 0.25 + 0.5 * GRAVITY * t * t * 0.06);
-    const headX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
-    const headZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
-    return { headX, headY, headZ, maxT };
+    let localY: number;
+    let localX: number;
+    let localZ: number;
+    if (effectiveMode === 'waterfall') {
+      // Cai do alto: começa em +apex, desce sob gravidade pura (world -Y).
+      const fallT = prog * 1.5; // ~1.5s para atingir o solo de uma boa altura
+      localY = waterfallApex - 0.5 * Math.abs(GRAVITY) * fallT * fallT;
+      localX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
+      localZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
+    } else {
+      // Rising: sobe ao longo do upVec (world frame), gravidade puxa world -Y.
+      const riseDist = Math.max(0, v0 * t * 0.25);
+      const worldDrop = 0.5 * Math.abs(GRAVITY) * t * t * 0.06;
+      localX = upVec.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
+      localY = upVec.y * riseDist - worldDrop;
+      localZ = upVec.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+    }
+    // Clamp para nunca atravessar o solo absoluto.
+    if (localY < groundLocalY) localY = groundLocalY;
+    return { headX: localX, headY: localY, headZ: localZ, maxT };
   };
 
   useFrame((_, delta) => {
@@ -212,14 +254,13 @@ export default function CometEffect({
         const spreadSpeed = 0.3 + hash01(seed) * 1.2;
 
         const sparkX = detachPos.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
-        const sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
+        // Gravity acts in world -Y; clamp at ground (groundLocalY).
+        let sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
         const sparkZ = detachPos.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
 
-        if (sparkY < -0.5) {
-          posArr[i * 3 + 1] = -1000;
-          colArr[i * 3] = colArr[i * 3 + 1] = colArr[i * 3 + 2] = 0;
-          sizeArr[i] = 0;
-          continue;
+        if (sparkY < groundLocalY) {
+          // Rest on ground — never under terrain.
+          sparkY = groundLocalY;
         }
 
         posArr[i * 3] = sparkX;
@@ -276,7 +317,8 @@ export default function CometEffect({
         const turbZ = Math.cos(time * 0.15 + seed * 5.1) * turbAmp * 0.8;
 
         sPos[i * 3] = spawnPos.headX + turbX + windX * smokeAge * 0.5;
-        sPos[i * 3 + 1] = spawnPos.headY + smokeAge * 0.15;
+        // Smoke drifts upward in world +Y, never below ground.
+        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnPos.headY + smokeAge * 0.15);
         sPos[i * 3 + 2] = spawnPos.headZ + turbZ + windZ * smokeAge * 0.5;
 
         const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
@@ -298,17 +340,16 @@ export default function CometEffect({
   const headFade = Math.max(0, 1 - progress * 0.5);
   const { headX, headY, headZ } = getHeadPos(progress);
   const screenBlend = useMemo(() => getThreeBlending('screen'), []);
-  const launchRotation = useMemo(() => {
-    const headingRad = -(launchHeading || 0) * Math.PI / 180;
-    const pitchRad = (90 - (launchPitch || 85)) * Math.PI / 180;
-    return new THREE.Euler(pitchRad, headingRad, 0, 'YXZ');
-  }, [launchHeading, launchPitch]);
+  // launchPitch/launchHeading are now baked into upVec (world-frame trajectory),
+  // so the root group is NOT rotated. This guarantees gravity stays in world -Y
+  // and prevents sparks/wake from "rotating into the ground" when pitch < 90.
 
   return (
-    <group position={position} rotation={launchRotation} renderOrder={50}>
-      {/* Ignition flare — aggressive first 3% */}
+    <group position={position} renderOrder={50}>
+      {/* Ignition flare — aggressive first 3%. Pinned at mortar mouth (local origin),
+          which equals world `position` since the group is unrotated. */}
       {progress < 0.03 && (
-        <mesh position={[0, 0.1, 0]}>
+        <mesh position={[0, Math.max(0.1, groundLocalY + 0.1), 0]}>
           <sphereGeometry args={[0.4 + progress * 60, 12, 12]} />
           <meshBasicMaterial
             color="#FFEECC"
