@@ -926,12 +926,17 @@ export function FXKAssistant() {
             <Maximize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
           </button>
         )}
-        <button onClick={() => setMinimized(true)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors">
-          <Minimize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-        </button>
-        <button onClick={handleClose} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors">
-          <X className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-        </button>
+        {/* Header minimize/close — desktop only. On mobile they live as bottom-left FABs (see below) to avoid iPhone Dynamic Island / status bar conflict. */}
+        {!isMobile && (
+          <>
+            <button onClick={() => setMinimized(true)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Minimizar JOI">
+              <Minimize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
+            </button>
+            <button onClick={handleClose} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Fechar JOI">
+              <X className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Mode selector bar */}
