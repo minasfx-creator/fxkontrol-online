@@ -857,6 +857,8 @@ export function FXKAssistant() {
         border: '1px solid hsl(190 100% 50% / 0.15)',
         boxShadow: '0 0 50px hsl(190 100% 50% / 0.08), 0 0 100px hsl(38 100% 45% / 0.05), 0 20px 80px hsl(0 0% 0% / 0.7)',
         backdropFilter: 'blur(32px)',
+        // iPhone 16 / Dynamic Island guard — pad inside the safe area so the header chrome never collides with the OS status region.
+        paddingTop: isMobile ? 'env(safe-area-inset-top)' : undefined,
       }}
     >
       {/* Scanline overlay */}
