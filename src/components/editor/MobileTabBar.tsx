@@ -24,6 +24,7 @@ interface MobileTabBarProps {
 
 // Tabs split: left group, then FAB, then right group
 const TABS_LEFT: { key: MobileTab; icon: typeof Sparkles; label: string; panelId?: PanelId; accent?: boolean }[] = [
+  { key: 'worldshows', icon: Globe, label: 'Praças', panelId: 'worldshows', accent: true },
   { key: 'timeline', icon: Clock, label: 'Timeline' },
   { key: 'assets', icon: Layers, label: 'Assets' },
 ];
