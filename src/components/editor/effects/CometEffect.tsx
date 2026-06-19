@@ -29,6 +29,7 @@ export default function CometEffect({
   color,
   progress,
   direction = 'up',
+  mode,
   caliber = 3,
   angleOffset = 0,
   formulationId,
@@ -38,13 +39,20 @@ export default function CometEffect({
   position: [number, number, number];
   color: string;
   progress: number;
+  /** @deprecated use `mode`. 'up' → 'rising', 'down' → 'waterfall'. */
   direction?: 'up' | 'down';
+  /** Canonical mode. 'rising' = cometa subindo (default), 'waterfall' = cai do alto. */
+  mode?: 'rising' | 'waterfall';
   caliber?: number;
   angleOffset?: number;
   formulationId?: string;
   launchHeading?: number;
   launchPitch?: number;
 }) {
+  // Resolve mode (mode wins; direction is legacy alias)
+  const effectiveMode: 'rising' | 'waterfall' = mode ?? (direction === 'down' ? 'waterfall' : 'rising');
+  // Pad world Y (group is placed at `position`); we clamp local Y so world Y ≥ 0.
+  const groundLocalY = -position[1];
   const { scene, camera } = useThree();
   const glowRef = useRef<THREE.Mesh>(null);
   const haloRef = useRef<THREE.Mesh>(null);
