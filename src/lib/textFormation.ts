@@ -183,8 +183,17 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   }
   totalWidth += letterSpacing * Math.max(0, text.length - 1);
 
-  const canvasW = Math.ceil(totalWidth + padding * 2);
-  const canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
+  let canvasW = Math.ceil(totalWidth + padding * 2);
+  let canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
+
+  // Hard cap (≤1.6M px) — downscale uniformly if the raster is too big.
+  const MAX_PIXELS = 1_600_000;
+  const pixels = canvasW * canvasH;
+  if (pixels > MAX_PIXELS) {
+    const k = Math.sqrt(MAX_PIXELS / pixels);
+    canvasW = Math.max(64, Math.floor(canvasW * k));
+    canvasH = Math.max(64, Math.floor(canvasH * k));
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasW;
