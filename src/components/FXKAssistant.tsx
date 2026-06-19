@@ -857,6 +857,8 @@ export function FXKAssistant() {
         border: '1px solid hsl(190 100% 50% / 0.15)',
         boxShadow: '0 0 50px hsl(190 100% 50% / 0.08), 0 0 100px hsl(38 100% 45% / 0.05), 0 20px 80px hsl(0 0% 0% / 0.7)',
         backdropFilter: 'blur(32px)',
+        // iPhone 16 / Dynamic Island guard — pad inside the safe area so the header chrome never collides with the OS status region.
+        paddingTop: isMobile ? 'env(safe-area-inset-top)' : undefined,
       }}
     >
       {/* Scanline overlay */}
@@ -924,12 +926,17 @@ export function FXKAssistant() {
             <Maximize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
           </button>
         )}
-        <button onClick={() => setMinimized(true)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors">
-          <Minimize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-        </button>
-        <button onClick={handleClose} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors">
-          <X className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-        </button>
+        {/* Header minimize/close — desktop only. On mobile they live as bottom-left FABs (see below) to avoid iPhone Dynamic Island / status bar conflict. */}
+        {!isMobile && (
+          <>
+            <button onClick={() => setMinimized(true)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Minimizar JOI">
+              <Minimize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
+            </button>
+            <button onClick={handleClose} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Fechar JOI">
+              <X className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Mode selector bar */}
@@ -1252,6 +1259,48 @@ export function FXKAssistant() {
           </button>
         </div>
       </div>
+
+      {/* Mobile-only control FABs — large touch targets in the bottom-left, away from iPhone Dynamic Island & home indicator. */}
+      {isMobile && (
+        <div
+          className="absolute z-20 flex gap-2 pointer-events-auto"
+          style={{
+            left: 12,
+            bottom: `calc(env(safe-area-inset-bottom, 0px) + 12px)`,
+          }}
+        >
+          <button
+            onClick={handleClose}
+            aria-label="Fechar JOI"
+            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
+            style={{
+              width: 56,
+              height: 56,
+              background: 'hsl(0 70% 50% / 0.18)',
+              border: '1px solid hsl(0 70% 55% / 0.5)',
+              backdropFilter: 'blur(16px)',
+              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45), 0 0 24px hsl(0 70% 50% / 0.18)',
+            }}
+          >
+            <X className="h-6 w-6" style={{ color: 'hsl(0 90% 80%)' }} />
+          </button>
+          <button
+            onClick={() => setMinimized(true)}
+            aria-label="Minimizar JOI"
+            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
+            style={{
+              width: 56,
+              height: 56,
+              background: 'hsl(190 100% 50% / 0.12)',
+              border: '1px solid hsl(190 100% 50% / 0.4)',
+              backdropFilter: 'blur(16px)',
+              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45)',
+            }}
+          >
+            <Minimize2 className="h-5 w-5" style={{ color: 'hsl(190 100% 70%)' }} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
