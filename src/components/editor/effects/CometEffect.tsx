@@ -342,17 +342,16 @@ export default function CometEffect({
   const headFade = Math.max(0, 1 - progress * 0.5);
   const { headX, headY, headZ } = getHeadPos(progress);
   const screenBlend = useMemo(() => getThreeBlending('screen'), []);
-  const launchRotation = useMemo(() => {
-    const headingRad = -(launchHeading || 0) * Math.PI / 180;
-    const pitchRad = (90 - (launchPitch || 85)) * Math.PI / 180;
-    return new THREE.Euler(pitchRad, headingRad, 0, 'YXZ');
-  }, [launchHeading, launchPitch]);
+  // launchPitch/launchHeading are now baked into upVec (world-frame trajectory),
+  // so the root group is NOT rotated. This guarantees gravity stays in world -Y
+  // and prevents sparks/wake from "rotating into the ground" when pitch < 90.
 
   return (
-    <group position={position} rotation={launchRotation} renderOrder={50}>
-      {/* Ignition flare — aggressive first 3% */}
+    <group position={position} renderOrder={50}>
+      {/* Ignition flare — aggressive first 3%. Pinned at mortar mouth (local origin),
+          which equals world `position` since the group is unrotated. */}
       {progress < 0.03 && (
-        <mesh position={[0, 0.1, 0]}>
+        <mesh position={[0, Math.max(0.1, groundLocalY + 0.1), 0]}>
           <sphereGeometry args={[0.4 + progress * 60, 12, 12]} />
           <meshBasicMaterial
             color="#FFEECC"
