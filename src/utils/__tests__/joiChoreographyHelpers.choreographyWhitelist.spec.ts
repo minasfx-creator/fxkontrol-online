@@ -29,7 +29,7 @@ describe('isChoreographyAction whitelist', () => {
     expect(isChoreographyAction('')).toBe(false);
   });
 
-  it('whitelist is canonical (frozen size = 29)', () => {
-    expect(CHOREOGRAPHY_ACTIONS.size).toBe(29);
+  it('whitelist is canonical (frozen size = 30)', () => {
+    expect(CHOREOGRAPHY_ACTIONS.size).toBe(30);
   });
 });
