@@ -812,7 +812,7 @@ const DEFAULT_ENVIRONMENT: EnvironmentState = {
 };
 
 export const useSceneStore = create<SceneSettingsState>((set) => ({
-  settings: { ...DEFAULT_SETTINGS },
+  settings: { ...DEFAULT_SETTINGS, ...QUALITY_PRESETS.performance.settings },
   qualityPreset: 'performance',
   environment: { ...DEFAULT_ENVIRONMENT },
   siteModels: [],
