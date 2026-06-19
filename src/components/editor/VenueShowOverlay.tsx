@@ -167,12 +167,12 @@ export default function VenueShowOverlay({ preset, onComplete }: Props) {
         store.setCurrentTime(0);
 
         toast.success(`${preset.flag} ${preset.name}`, {
-          description: `${positions.length} posições · ${timelineItems.length} cues · ${Math.round(preset.duration / 60)} min`,
+          description: `${rotatedPositions.length} posições · ${rotatedTimeline.length} cues · ${Math.round(preset.duration / 60)} min`,
         });
 
         // Dynamic orbit radius based on show spread
         const maxSpread = Math.max(
-          ...positions.map(p => Math.sqrt(p.x * p.x + p.z * p.z)),
+          ...rotatedPositions.map(p => Math.sqrt(p.x * p.x + p.z * p.z)),
           100,
         );
         const orbitRadius = Math.max(maxSpread * 1.5, 200);
