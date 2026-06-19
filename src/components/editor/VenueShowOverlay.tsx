@@ -119,6 +119,24 @@ export default function VenueShowOverlay({ preset, onComplete }: Props) {
         const scene = useSceneStore.getState();
         const { positions, timelineItems } = preset.generate();
 
+        // ── Placement fix: rotate local (x,z) by gps.heading so barges land on
+        //   the water/axis the preset was authored for (não no meio da cidade).
+        //   Also clamp y=0 for water venues so Google 3D Tiles elevation does
+        //   not push balsas para cima de telhados/ruas. ──
+        const headingRad = ((preset.gps.heading ?? 0) * Math.PI) / 180;
+        const cosH = Math.cos(headingRad);
+        const sinH = Math.sin(headingRad);
+        const isWater = !!preset.sceneOverrides?.waterEnabled;
+        const transformXYZ = <T extends { x: number; y: number; z: number }>(p: T): T => {
+          const rx = p.x * cosH + p.z * sinH;
+          const rz = -p.x * sinH + p.z * cosH;
+          return { ...p, x: rx, y: isWater ? 0 : p.y, z: rz };
+        };
+        const rotatedPositions = positions.map(transformXYZ);
+        const rotatedTimeline = timelineItems.map((t) =>
+          t.position ? { ...t, position: transformXYZ(t.position) } : t,
+        );
+
         const existingTimeline = store.timelineItems.map(t => t.id);
         const existingPositions = store.positions.map(p => p.id);
         if (existingTimeline.length > 0) store.removeMultipleTimelineItems(existingTimeline);
@@ -135,13 +153,13 @@ export default function VenueShowOverlay({ preset, onComplete }: Props) {
           ...(preset.sceneOverrides as any),
         });
 
-        positions.forEach(p => store.addPosition(p));
+        rotatedPositions.forEach(p => store.addPosition(p));
 
         const BATCH = 50;
-        for (let i = 0; i < timelineItems.length; i += BATCH) {
-          const batch = timelineItems.slice(i, i + BATCH);
+        for (let i = 0; i < rotatedTimeline.length; i += BATCH) {
+          const batch = rotatedTimeline.slice(i, i + BATCH);
           batch.forEach(item => store.addTimelineItem(item));
-          if (i + BATCH < timelineItems.length) await new Promise(r => setTimeout(r, 0));
+          if (i + BATCH < rotatedTimeline.length) await new Promise(r => setTimeout(r, 0));
         }
 
         store.setDuration(preset.duration);
@@ -149,12 +167,12 @@ export default function VenueShowOverlay({ preset, onComplete }: Props) {
         store.setCurrentTime(0);
 
         toast.success(`${preset.flag} ${preset.name}`, {
-          description: `${positions.length} posições · ${timelineItems.length} cues · ${Math.round(preset.duration / 60)} min`,
+          description: `${rotatedPositions.length} posições · ${rotatedTimeline.length} cues · ${Math.round(preset.duration / 60)} min`,
         });
 
         // Dynamic orbit radius based on show spread
         const maxSpread = Math.max(
-          ...positions.map(p => Math.sqrt(p.x * p.x + p.z * p.z)),
+          ...rotatedPositions.map(p => Math.sqrt(p.x * p.x + p.z * p.z)),
           100,
         );
         const orbitRadius = Math.max(maxSpread * 1.5, 200);
