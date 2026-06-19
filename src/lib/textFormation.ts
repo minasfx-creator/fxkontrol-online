@@ -126,10 +126,26 @@ export interface TextFormationOptions {
   weight?: number;
   italic?: boolean;
   letterSpacing?: number;     // CSS px at render size
+  /** Em-based kerning multiplier (1 = native, 1.1 widens 10%, 0.9 tightens 10%). */
+  kerning?: number;
   outlineOnly?: boolean;      // stroke instead of fill
   outlineWidth?: number;      // px stroke width when outlineOnly
   droneCount: number;
   radius?: number;            // meters, drives output scale (default auto)
+  /** Plane rotation in degrees, applied after sampling. Default 180° to face audience. */
+  rotationDeg?: number;
+  /** Mirror horizontally (after rotation). */
+  flipH?: boolean;
+  /** Mirror vertically (after rotation). */
+  flipV?: boolean;
+  /**
+   * Baseline alignment relative to glyph bbox center.
+   * 'center' = bbox center on origin (default), 'baseline' = font baseline on origin,
+   * 'bottom' = descender bottom on origin, 'top' = caps top on origin.
+   */
+  baselineAlign?: 'center' | 'baseline' | 'bottom' | 'top';
+  /** Extra vertical offset in meters applied after baselineAlign. */
+  baselineOffset?: number;
 }
 
 export interface TextFormationPoint { x: number; z: number; }
@@ -145,9 +161,15 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     weight = font.defaultWeight,
     italic = false,
     letterSpacing = 0,
+    kerning = 1,
     outlineOnly = false,
     outlineWidth = 3,
     droneCount,
+    rotationDeg = 180,
+    flipH = false,
+    flipV = false,
+    baselineAlign = 'center',
+    baselineOffset = 0,
   } = opts;
 
   if (!text.trim() || droneCount <= 0) return [];
@@ -162,6 +184,8 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const lengthScale = text.length > 8 ? Math.sqrt(8 / text.length) : 1;
   const fontSizePx = Math.max(96, Math.round(baseSize * lengthScale));
   const padding = Math.round(fontSizePx * 0.2);
+  // Kerning is an em multiplier; convert into additional pixel tracking on top of letterSpacing.
+  const effectiveLetterSpacing = letterSpacing + (kerning - 1) * fontSizePx;
 
   // Measure with a throwaway canvas
   const measureCanvas = document.createElement('canvas');
@@ -170,7 +194,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const fontDecl = `${italic ? 'italic ' : ''}${weight} ${fontSizePx}px ${font.family}`;
   mctx.font = fontDecl;
   const supportsLetterSpacing = 'letterSpacing' in mctx;
-  if (supportsLetterSpacing) (mctx as any).letterSpacing = `${letterSpacing}px`;
+  if (supportsLetterSpacing) (mctx as any).letterSpacing = `${effectiveLetterSpacing}px`;
   // Use geometric precision when available for crisper glyph outlines
   try { (mctx as any).fontKerning = 'normal'; } catch { /* noop */ }
 
@@ -181,7 +205,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
     charWidths.push(w);
     totalWidth += w;
   }
-  totalWidth += letterSpacing * Math.max(0, text.length - 1);
+  totalWidth += effectiveLetterSpacing * Math.max(0, text.length - 1);
 
   let canvasW = Math.ceil(totalWidth + padding * 2);
   let canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
@@ -202,7 +226,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
   ctx.font = fontDecl;
-  if (supportsLetterSpacing) (ctx as any).letterSpacing = `${letterSpacing}px`;
+  if (supportsLetterSpacing) (ctx as any).letterSpacing = `${effectiveLetterSpacing}px`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#fff';
@@ -220,7 +244,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
       const ch = text[i];
       if (outlineOnly) ctx.strokeText(ch, cursorX, baselineY);
       else ctx.fillText(ch, cursorX, baselineY);
-      cursorX += charWidths[i] + letterSpacing;
+      cursorX += charWidths[i] + effectiveLetterSpacing;
     }
   }
 
@@ -244,8 +268,26 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const cx = canvasW / 2;
   const cy = canvasH / 2;
 
-  return samples.map((p) => ({
-    x: (p.x - cx) * scale,
-    z: (cy - p.y) * scale,
-  }));
+  // Pre-compute baseline-alignment offset in meters (applied to local z before rotation).
+  // textBaseline='middle' was used, so glyph cap-top ≈ -fontSize/2, baseline ≈ +0.35*fontSize,
+  // descender bottom ≈ +fontSize/2 (canvas-y values around baselineY).
+  let zAlignOffset = 0;
+  if (baselineAlign === 'baseline') zAlignOffset = -0.35 * fontSizePx * scale;
+  else if (baselineAlign === 'bottom') zAlignOffset = -0.5 * fontSizePx * scale;
+  else if (baselineAlign === 'top') zAlignOffset = 0.5 * fontSizePx * scale;
+
+  const rotRad = (rotationDeg * Math.PI) / 180;
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  const sx = flipH ? -1 : 1;
+  const sz = flipV ? -1 : 1;
+
+  return samples.map((p) => {
+    const lx = (p.x - cx) * scale * sx;
+    const lz = ((cy - p.y) * scale + zAlignOffset) * sz;
+    // 2D rotation in the (x, z) plane.
+    const x = lx * cosR - lz * sinR;
+    const z = lx * sinR + lz * cosR + baselineOffset;
+    return { x, z };
+  });
 }
