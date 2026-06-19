@@ -25,6 +25,7 @@ import {
   generateTextFormation,
   type TextFormationFont,
 } from '@/lib/textFormation';
+import { useWorkMode } from '@/lib/workMode';
 
 type Mode = 'presets' | 'single' | 'full-show' | 'music-sync' | 'image' | 'video' | 'text';
 
