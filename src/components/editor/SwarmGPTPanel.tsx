@@ -1128,11 +1128,85 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Espaçamento</span>
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Espaçamento (px)</span>
                   <span className="text-[9px] font-mono-code text-foreground">{textLetterSpacing}px</span>
                 </div>
                 <Slider value={[textLetterSpacing]} onValueChange={([v]) => setTextLetterSpacing(v)} min={-8} max={40} step={1} />
               </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Kerning (em)</span>
+                  <span className="text-[9px] font-mono-code text-foreground">{textKerning.toFixed(2)}×</span>
+                </div>
+                <Slider value={[textKerning]} onValueChange={([v]) => setTextKerning(v)} min={0.7} max={1.6} step={0.01} />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Rotação</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[9px] font-mono-code text-foreground">{textRotation}°</span>
+                    <button
+                      onClick={() => setTextRotation(0)}
+                      className="px-1 h-4 text-[8px] rounded-sm border border-border/50 bg-surface-2 text-muted-foreground hover:text-foreground"
+                      title="Reset 0°"
+                    >0</button>
+                    <button
+                      onClick={() => setTextRotation(180)}
+                      className="px-1 h-4 text-[8px] rounded-sm border border-border/50 bg-surface-2 text-muted-foreground hover:text-foreground"
+                      title="Audience-facing 180°"
+                    >180</button>
+                  </div>
+                </div>
+                <Slider value={[textRotation]} onValueChange={([v]) => setTextRotation(v)} min={-180} max={180} step={5} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Espelhar</span>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => setTextFlipH(!textFlipH)}
+                      className={cn(
+                        "flex-1 h-7 text-[9px] rounded-sm border font-mono font-bold",
+                        textFlipH ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                      title="Flip horizontal"
+                    >⇋ H</button>
+                    <button
+                      onClick={() => setTextFlipV(!textFlipV)}
+                      className={cn(
+                        "flex-1 h-7 text-[9px] rounded-sm border font-mono font-bold",
+                        textFlipV ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-surface-2 text-muted-foreground"
+                      )}
+                      title="Flip vertical"
+                    >⇅ V</button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Baseline</span>
+                  <select
+                    value={textBaselineAlign}
+                    onChange={(e) => setTextBaselineAlign(e.target.value as any)}
+                    className="w-full h-7 px-1.5 text-[10px] rounded-sm bg-surface-2 border border-border/50 text-foreground font-mono"
+                  >
+                    <option value="center">Centro</option>
+                    <option value="baseline">Baseline</option>
+                    <option value="bottom">Descender</option>
+                    <option value="top">Cap-top</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Offset Baseline (m)</span>
+                  <span className="text-[9px] font-mono-code text-foreground">{textBaselineOffset.toFixed(1)}m</span>
+                </div>
+                <Slider value={[textBaselineOffset]} onValueChange={([v]) => setTextBaselineOffset(v)} min={-30} max={30} step={0.5} />
+              </div>
+
 
               <div
                 className="rounded-sm border border-border/50 bg-black/40 p-2 flex items-center justify-center overflow-hidden"
