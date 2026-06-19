@@ -226,7 +226,7 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
   ctx.font = fontDecl;
-  if (supportsLetterSpacing) (ctx as any).letterSpacing = `${letterSpacing}px`;
+  if (supportsLetterSpacing) (ctx as any).letterSpacing = `${effectiveLetterSpacing}px`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#fff';
