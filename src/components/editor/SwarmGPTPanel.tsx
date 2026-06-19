@@ -164,6 +164,8 @@ function MiniPreview({ points }: { points: { x: number; z: number }[] }) {
 
 export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<Mode>('single');
+  const workMode = useWorkMode();
+  const isDesignMode = workMode === 'design' || workMode === 'simulation';
   const [prompt, setPrompt] = useState('');
   const [droneCount, setDroneCount] = useState(300);
   const [loading, setLoading] = useState(false);
