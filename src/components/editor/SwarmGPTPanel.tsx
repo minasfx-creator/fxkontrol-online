@@ -201,7 +201,13 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const [textWeight, setTextWeight] = useState<number>(TEXT_FORMATION_FONTS[0].defaultWeight);
   const [textItalic, setTextItalic] = useState(false);
   const [textLetterSpacing, setTextLetterSpacing] = useState(0);
+  const [textKerning, setTextKerning] = useState(1); // em multiplier
   const [textOutline, setTextOutline] = useState(false);
+  const [textRotation, setTextRotation] = useState(180); // °, default 180 = audience-facing
+  const [textFlipH, setTextFlipH] = useState(false);
+  const [textFlipV, setTextFlipV] = useState(false);
+  const [textBaselineAlign, setTextBaselineAlign] = useState<'center' | 'baseline' | 'bottom' | 'top'>('center');
+  const [textBaselineOffset, setTextBaselineOffset] = useState(0); // meters
 
   const addDroneFormation = useProjectStore((s) => s.addDroneFormation);
   const addTimelineItem = useProjectStore((s) => s.addTimelineItem);
