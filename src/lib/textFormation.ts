@@ -155,8 +155,12 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   await ensureFontLoaded(font, weight);
 
   // Raster res — bigger raster = better letterforms & lower sampler clustering.
-  // Cap is generous; sampler grid keeps the cost reasonable.
-  const fontSizePx = Math.max(128, Math.min(512, Math.round(Math.sqrt(droneCount) * 22)));
+  // Cap by total pixel budget (≤1.6M px) so longas frases não estouram getImageData
+  // nem fazem o pipeline travar — escala automaticamente com comprimento do texto.
+  const baseSize = Math.max(128, Math.min(512, Math.round(Math.sqrt(droneCount) * 22)));
+  // Long text shrinks font so the raster stays under the pixel budget.
+  const lengthScale = text.length > 8 ? Math.sqrt(8 / text.length) : 1;
+  const fontSizePx = Math.max(96, Math.round(baseSize * lengthScale));
   const padding = Math.round(fontSizePx * 0.2);
 
   // Measure with a throwaway canvas
@@ -179,8 +183,17 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   }
   totalWidth += letterSpacing * Math.max(0, text.length - 1);
 
-  const canvasW = Math.ceil(totalWidth + padding * 2);
-  const canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
+  let canvasW = Math.ceil(totalWidth + padding * 2);
+  let canvasH = Math.ceil(fontSizePx * 1.5 + padding * 2);
+
+  // Hard cap (≤1.6M px) — downscale uniformly if the raster is too big.
+  const MAX_PIXELS = 1_600_000;
+  const pixels = canvasW * canvasH;
+  if (pixels > MAX_PIXELS) {
+    const k = Math.sqrt(MAX_PIXELS / pixels);
+    canvasW = Math.max(64, Math.floor(canvasW * k));
+    canvasH = Math.max(64, Math.floor(canvasH * k));
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasW;
