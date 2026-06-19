@@ -669,7 +669,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
       setLoading(false);
       setLoadingPhase('');
     }
-  }, [textInput, textFontId, textWeight, textItalic, textLetterSpacing, textOutline, droneCount, droneFormations, addDroneFormation, setCurrentTime]);
+  }, [textInput, textFontId, textWeight, textItalic, textLetterSpacing, textKerning, textOutline, textRotation, textFlipH, textFlipV, textBaselineAlign, textBaselineOffset, droneCount, droneFormations, addDroneFormation, setCurrentTime]);
 
   const handleGenerate = () => {
     if (mode === 'full-show') generateFullShow();
