@@ -43,19 +43,45 @@ const uid = () => crypto.randomUUID();
 const pos = (id: string, name: string, x: number, y: number, z: number, heading = 0): Position => ({
   id, name, type: 'pyro', x, y, z, heading, pitch: 0, roll: 0, color: '#FF6B35',
 });
+
+/**
+ * Caliber policy v2 (user request): avoid mortars >6".
+ * Substitute big shells (8"/10"/12") with ≤6" siblings keeping family/colour intent.
+ * Applied globally so every preset.generate() is normalized in one place.
+ */
+const EFFECT_REMAP: Record<string, string> = {
+  'shell-08': 'shell-03', // Nishiki Kamuro 8" → Kamuro 5"
+  'shell-09': 'shell-19', // Peony 8"          → Multi-Break 6"
+  'shell-10': 'shell-17', // Chrysanthemum 10" → Dahlia 6"
+  'shell-11': 'shell-05', // Willow 10"        → Horsetail 6"
+  'shell-12': 'shell-02', // Grand Peony 12"   → Color Shell 6"
+  'shell-13': 'shell-03', // Kamuro 12"        → Kamuro 5"
+  'shell-14': 'shell-17', // Palm 8"           → Dahlia 6"
+};
+export const remapEffect = (id: string): string => EFFECT_REMAP[id] ?? id;
+
+/**
+ * Densification policy v2 (user request): tighten intervals for "mais detalhamento".
+ * Halves spacing but never below 0.08s (firing-bus safe floor used across pyro stack).
+ */
+const DENSIFY_FACTOR = 0.5;
+const MIN_INTERVAL_S = 0.08;
+const tighten = (s: number) => Math.max(MIN_INTERVAL_S, s * DENSIFY_FACTOR);
+
 const cue = (
   id: string, effectId: string, startTime: number, track: number,
   position: { x: number; y: number; z: number }, positionId: string,
 ): TimelineItem => ({
-  id, effectId, startTime, trackIndex: track, position, positionId,
+  id, effectId: remapEffect(effectId), startTime, trackIndex: track, position, positionId,
 });
 
 // ── Wave pattern: fire cues left-to-right across positions ──
 function wavePattern(
   positions: Position[], effectId: string, startTime: number, track: number, interval: number,
 ): TimelineItem[] {
+  const step = tighten(interval);
   return positions.map((p, i) =>
-    cue(uid(), effectId, startTime + i * interval, track, { x: p.x, y: p.y, z: p.z }, p.id)
+    cue(uid(), effectId, startTime + i * step, track, { x: p.x, y: p.y, z: p.z }, p.id)
   );
 }
 
@@ -76,7 +102,7 @@ function alternating(
   const odds = positions.filter((_, i) => i % 2 !== 0);
   return [
     ...simultaneous(evens, effectId, startTime, track),
-    ...simultaneous(odds, effectId, startTime + delay, track),
+    ...simultaneous(odds, effectId, startTime + tighten(delay), track),
   ];
 }
 
