@@ -312,17 +312,21 @@ export default function MineEffect({
         }
       }
 
-      // Drips have higher drag
+      // Drips have higher drag and DO NOT bounce (heavy slag); spray bounces lightly.
       const dragCoeff = isDrip ? 0.08 : (isColumn ? 0.02 : 0.04);
       const dragH = Math.exp(-dragCoeff * t);
       const dragV = Math.exp(-(dragCoeff * 0.75) * t);
 
       const rawY = vy * t * dragV + 0.5 * GRAV * t * t;
       const bounced = rawY < 0;
-      const restitution = isDrip ? 0.05 : 0.2;
+      const restitution = isDrip ? 0 : 0.2;
 
+      const localGround = -position[1]; // world Y = 0 expressed in this group's local space
       posArr[i * 3] = vx * t * dragH + windX * t * t * 0.5;
-      posArr[i * 3 + 1] = bounced ? Math.abs(rawY) * restitution : rawY;
+      let outY = bounced ? Math.abs(rawY) * restitution : rawY;
+      // Absolute ground clamp — particle never sinks below world Y = 0.
+      if (outY < localGround) outY = localGround;
+      posArr[i * 3 + 1] = outY;
       posArr[i * 3 + 2] = vz * t * dragH + windZ * t * t * 0.5;
 
       // Combustion flicker for column particles, temporal for spray/drips.
