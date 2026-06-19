@@ -67,11 +67,15 @@ export function samplePoissonFromMask(opts: MaskSampleOptions): MaskSample[] {
   const area = inside.length;
   let r = Math.max(1, Math.sqrt(area / count) * 0.92);
 
-  // 3. Grid bucketization, deterministic-ish per cell (first index wins)
+  // 3. Grid bucketization — pick the pixel closest to each cell's centre
+  //    (replaces "first index wins" which biased samples toward the top-left
+  //    of each cell and produced visible diagonal banding on letterforms).
   const pickFromCells = (cellSize: number): MaskSample[] => {
     const cols = Math.max(1, Math.ceil(width / cellSize));
     const rows = Math.max(1, Math.ceil(height / cellSize));
     const grid = new Int32Array(cols * rows).fill(-1);
+    const bestD2 = new Float32Array(cols * rows).fill(Infinity);
+    const half = cellSize * 0.5;
     for (let k = 0; k < inside.length; k++) {
       const idx = inside[k];
       const px = idx % width;
@@ -79,7 +83,15 @@ export function samplePoissonFromMask(opts: MaskSampleOptions): MaskSample[] {
       const cx = Math.min(cols - 1, Math.floor(px / cellSize));
       const cy = Math.min(rows - 1, Math.floor(py / cellSize));
       const slot = cy * cols + cx;
-      if (grid[slot] === -1) grid[slot] = idx;
+      const ccx = cx * cellSize + half;
+      const ccy = cy * cellSize + half;
+      const dx = px - ccx;
+      const dy = py - ccy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2[slot]) {
+        bestD2[slot] = d2;
+        grid[slot] = idx;
+      }
     }
     const out: MaskSample[] = [];
     for (let i = 0; i < grid.length; i++) {
