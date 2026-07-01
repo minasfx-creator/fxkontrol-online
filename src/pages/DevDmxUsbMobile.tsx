@@ -37,8 +37,40 @@ export default function DevDmxUsbMobile() {
   const [running, setRunning] = useState(false);
   const [adapterId, setAdapterId] = useState(DMX_ADAPTERS[0].id);
   const [preferred, setPreferred] = useState<SerialTransportKind | ''>('');
+  const [detected, setDetected] = useState<DmxAutoDetectResult | null>(null);
+  const [detecting, setDetecting] = useState(false);
 
-  useEffect(() => { setTransports(listAvailableTransports()); }, []);
+  useEffect(() => {
+    setTransports(listAvailableTransports());
+    // Silent scan on mount — no user prompt.
+    autoDetectDmxAdapter().then(r => {
+      if (r) { setDetected(r); setAdapterId(r.adapter.id); }
+    }).catch(() => {});
+  }, []);
+
+  const runAutoDetect = async (promptIfMissing: boolean) => {
+    setDetecting(true);
+    try {
+      const r = await autoDetectDmxAdapter({ promptIfMissing });
+      setDetected(r);
+      if (r) {
+        setAdapterId(r.adapter.id);
+        push({
+          ts: Date.now(),
+          transport: 'unknown',
+          ok: true,
+          detail: `auto-detect · ${r.label} (VID:${r.vendorId?.toString(16)} PID:${r.productId?.toString(16)}) → ${r.adapter.name}`,
+        });
+      } else {
+        push({
+          ts: Date.now(), transport: 'unknown', ok: false,
+          detail: 'auto-detect · nenhum dispositivo USB-DMX conhecido encontrado',
+        });
+      }
+    } finally {
+      setDetecting(false);
+    }
+  };
 
   const push = (e: BenchEvent) =>
     setEvents(prev => [e, ...prev].slice(0, 50));
