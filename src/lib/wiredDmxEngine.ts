@@ -211,6 +211,112 @@ export function detectAdapter(deviceName: string): DMXOutputAdapter {
   return DMX_ADAPTERS[4];
 }
 
+// ── Auto-detect known USB-DMX interfaces by VID/PID ─────────────────
+// FTDI VID 0x0403 covers 90%+ of USB-DMX hardware in the field.
+export const DMX_USB_ID_MAP: ReadonlyArray<{
+  vendorId: number; productId: number; adapterId: DMXOutputAdapter['id']; label: string;
+}> = [
+  // ENTTEC DMX USB Pro (FT232R + widget protocol)
+  { vendorId: 0x0403, productId: 0x6001, adapterId: 'enttec-open', label: 'FTDI FT232R (Enttec Open / generic)' },
+  // ENTTEC DMX USB Pro Mk2 uses FT2232H
+  { vendorId: 0x0403, productId: 0x6015, adapterId: 'enttec-pro',  label: 'FTDI FT-X (Enttec Pro Mk2 / DMXking)' },
+  { vendorId: 0x0403, productId: 0x6010, adapterId: 'enttec-pro',  label: 'FTDI FT2232H (Enttec Pro Mk2)' },
+  { vendorId: 0x0403, productId: 0x6014, adapterId: 'dmxking-micro', label: 'FTDI FT232H (DMXking ultraDMX Micro)' },
+  // DMXking assigned VID
+  { vendorId: 0x16C0, productId: 0x088B, adapterId: 'dmxking-micro', label: 'DMXking ultraDMX' },
+  // Eurolite USB-DMX512 Pro MK2 (FTDI-based)
+  { vendorId: 0x0403, productId: 0x6011, adapterId: 'eurolite-mk2', label: 'Eurolite USB-DMX512 Pro MK2' },
+];
+
+export function detectAdapterByUsbIds(vendorId?: number, productId?: number): DMXOutputAdapter | null {
+  if (vendorId == null || productId == null) return null;
+  const hit = DMX_USB_ID_MAP.find(m => m.vendorId === vendorId && m.productId === productId);
+  if (hit) return DMX_ADAPTERS.find(a => a.id === hit.adapterId) ?? null;
+  // FTDI VID with unknown PID → assume generic FTDI DMX open interface.
+  if (vendorId === 0x0403) return DMX_ADAPTERS[0];
+  return null;
+}
+
+export interface DmxAutoDetectResult {
+  adapter: DMXOutputAdapter;
+  vendorId?: number;
+  productId?: number;
+  label: string;
+  source: 'granted-port' | 'webusb-device' | 'user-picker' | 'fallback';
+}
+
+/**
+ * Auto-detect a plugged USB-DMX interface.
+ * 1. Scan Web Serial ports already granted (silent, no prompt).
+ * 2. Scan WebUSB devices already granted (silent).
+ * 3. If `promptIfMissing`, open a Web Serial picker filtered to FTDI VID.
+ * Never opens the link — caller decides.
+ */
+export async function autoDetectDmxAdapter(
+  opts: { promptIfMissing?: boolean } = {},
+): Promise<DmxAutoDetectResult | null> {
+  const nav: any = typeof navigator !== 'undefined' ? navigator : {};
+
+  // 1) Web Serial: already-granted ports
+  if (nav.serial?.getPorts) {
+    try {
+      const ports: any[] = await nav.serial.getPorts();
+      for (const p of ports) {
+        const info = typeof p.getInfo === 'function' ? p.getInfo() : {};
+        const a = detectAdapterByUsbIds(info.usbVendorId, info.usbProductId);
+        if (a) {
+          const label = DMX_USB_ID_MAP.find(
+            m => m.vendorId === info.usbVendorId && m.productId === info.usbProductId,
+          )?.label ?? a.name;
+          return {
+            adapter: a, vendorId: info.usbVendorId, productId: info.usbProductId,
+            label, source: 'granted-port',
+          };
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  // 2) WebUSB: already-granted devices
+  if (nav.usb?.getDevices) {
+    try {
+      const devices: any[] = await nav.usb.getDevices();
+      for (const d of devices) {
+        const a = detectAdapterByUsbIds(d.vendorId, d.productId);
+        if (a) {
+          const label = DMX_USB_ID_MAP.find(
+            m => m.vendorId === d.vendorId && m.productId === d.productId,
+          )?.label ?? d.productName ?? a.name;
+          return {
+            adapter: a, vendorId: d.vendorId, productId: d.productId,
+            label, source: 'webusb-device',
+          };
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  // 3) Optional picker filtered to FTDI VID
+  if (opts.promptIfMissing && nav.serial?.requestPort) {
+    try {
+      const port = await nav.serial.requestPort({
+        filters: DMX_USB_ID_MAP.map(m => ({ usbVendorId: m.vendorId, usbProductId: m.productId })),
+      });
+      const info = typeof port.getInfo === 'function' ? port.getInfo() : {};
+      const a = detectAdapterByUsbIds(info.usbVendorId, info.usbProductId) ?? DMX_ADAPTERS[4];
+      const label = DMX_USB_ID_MAP.find(
+        m => m.vendorId === info.usbVendorId && m.productId === info.usbProductId,
+      )?.label ?? a.name;
+      return {
+        adapter: a, vendorId: info.usbVendorId, productId: info.usbProductId,
+        label, source: 'user-picker',
+      };
+    } catch { /* user cancelled */ }
+  }
+
+  return null;
+}
+
 // ── Star Lighting Artnet8 (Ethernet-based, NOT USB serial) ──────────
 // Manual ref: "1055 Manual Interface Art-Net DMX 8 Saídas rev6"
 // This device uses Ethernet (Art-Net / sACN), not USB serial.
