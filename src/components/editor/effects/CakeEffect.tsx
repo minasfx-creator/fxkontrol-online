@@ -548,12 +548,24 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments` multipliers (spread/speed/size). */
-  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers + `withModifiers`. */
+  vdlPlan?: {
+    adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
+    withModifiers?: WithModifierLite[];
+  };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
   const vdlSpread = vdlPlan?.adjustments?.spread ?? 1;
   const vdlSpeed = vdlPlan?.adjustments?.speed ?? 1;
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
+  const vdlBrightness = vdlPlan?.adjustments?.brightness ?? 1;
+  const vdlLifetime = vdlPlan?.adjustments?.lifetime ?? 1;
+  const withModifiers = useMemo<WithModifierLite[]>(() => {
+    if (!isEnabled('r_vdl_with_modifiers_v1')) return [];
+    const raw = vdlPlan?.withModifiers ?? [];
+    // Only render kinds that have dedicated overlays.
+    return raw.filter((m) => m.kind === 'mine' || m.kind === 'bouquet' || m.kind === 'petal' || m.kind === 'tail');
+  }, [vdlPlan?.withModifiers]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
