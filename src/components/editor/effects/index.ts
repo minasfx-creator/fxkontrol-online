@@ -34,3 +34,4 @@ export { default as ParachuteFlareEffect } from './ParachuteFlareEffect';
 export { default as VolumetricSmoke } from './VolumetricSmoke';
 export { default as GirandolaEffect } from './GirandolaEffect';
 export { default as GenericFXFallback } from './GenericFXFallback';
+export { default as ShellBurstVdlOverlay } from './ShellBurstVdlOverlay';
