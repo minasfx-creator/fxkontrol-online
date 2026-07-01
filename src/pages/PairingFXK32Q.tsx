@@ -15,16 +15,37 @@ type Step = 'welcome' | 'connect' | 'handshake' | 'success' | 'error';
 
 const FXK32Q_BAUD = 115200;
 
-async function queryHandshake(link: SerialLink): Promise<string> {
-  // Best-effort: sends "VERSION\n" and returns whatever the transport wrote.
-  // Real firmware handshake is out of scope for this skeleton — the wizard
-  // just proves the port opens and accepts bytes.
+/**
+ * Handshake: envia `VERSION\n` e faz poll do read pump por até `budgetMs`
+ * agregando chunks. Aceita firmware quando resposta contém "FXK32Q" ou
+ * "VERSION". Se link não suporta read (capacitor/webusb-ftdi), degrada
+ * para o modo sintético anterior.
+ */
+async function queryHandshake(link: SerialLink, budgetMs = 4500): Promise<string> {
   const enc = new TextEncoder();
   await link.write(enc.encode('VERSION\n'));
-  // We can't easily read back through the current serialBridge without a
-  // dedicated read pump; return synthetic OK to keep wizard advancing.
-  return `link:${link.info.transport}`;
+  if (typeof link.read !== 'function') {
+    return `link:${link.info.transport} (no-read-pump)`;
+  }
+  const dec = new TextDecoder();
+  const deadline = performance.now() + budgetMs;
+  let acc = '';
+  while (performance.now() < deadline) {
+    const remaining = Math.max(50, deadline - performance.now());
+    const chunk = await link.read(Math.min(500, remaining));
+    if (chunk && chunk.byteLength > 0) {
+      acc += dec.decode(chunk, { stream: true });
+      // Accept as soon as we see a plausible identity token.
+      if (/FXK32Q|VERSION[:= ]|FW[:= ]/i.test(acc)) {
+        return acc.trim().split(/\r?\n/).find((l) => l.length > 0) ?? acc.trim();
+      }
+    }
+    // brief yield
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('Handshake timeout (sem resposta VERSION)');
 }
+
 
 export default function PairingFXK32Q() {
   const enabled = isEnabled('fxk32q_web_integration');
@@ -43,14 +64,19 @@ export default function PairingFXK32Q() {
       const transport = 'serial_usb' as const; // all SerialBridge kinds are USB variants
       fxk32qAdapter.markConnected({ transport });
       setStep('handshake');
-      const timeout = new Promise<never>((_, rej) =>
-        setTimeout(() => rej(new Error('Handshake timeout (3s)')), 3000),
-      );
-      const info = await Promise.race([queryHandshake(l), timeout]);
+      let info: string;
+      try {
+        info = await queryHandshake(l, 4500);
+      } catch (hsErr) {
+        // Registra timeout no adapter (retry budget); rethrow.
+        fxk32qAdapter.markHandshakeTimeout();
+        throw hsErr;
+      }
       const latencyMs = Math.round(performance.now() - t0);
       fxk32qAdapter.markHandshakeOk({ firmware: info, latencyMs });
       setInfo(info);
       setStep('success');
+
     } catch (err) {
       const reason =
         err instanceof SerialBridgeError ? `${err.reason}: ${err.message}` : (err as Error).message;
