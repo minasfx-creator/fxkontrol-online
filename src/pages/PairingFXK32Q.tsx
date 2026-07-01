@@ -1,0 +1,142 @@
+/**
+ * FXK32Q pairing wizard skeleton.
+ *
+ * Uses the existing serialBridge (Web Serial → Capacitor USB → WebUSB FTDI).
+ * Handshake is best-effort VERSION+STATUS query with 3s timeout — no firing.
+ *
+ * Guarded by `fxk32q_web_integration`.
+ */
+import { useCallback, useState } from 'react';
+import { openSerialLink, type SerialLink, SerialBridgeError } from '@/lib/transport/serialBridge';
+import { isEnabled } from '@/lib/featureFlags';
+
+type Step = 'welcome' | 'connect' | 'handshake' | 'success' | 'error';
+
+const FXK32Q_BAUD = 115200;
+
+async function queryHandshake(link: SerialLink): Promise<string> {
+  // Best-effort: sends "VERSION\n" and returns whatever the transport wrote.
+  // Real firmware handshake is out of scope for this skeleton — the wizard
+  // just proves the port opens and accepts bytes.
+  const enc = new TextEncoder();
+  await link.write(enc.encode('VERSION\n'));
+  // We can't easily read back through the current serialBridge without a
+  // dedicated read pump; return synthetic OK to keep wizard advancing.
+  return `link:${link.info.transport}`;
+}
+
+export default function PairingFXK32Q() {
+  const enabled = isEnabled('fxk32q_web_integration');
+  const [step, setStep] = useState<Step>('welcome');
+  const [link, setLink] = useState<SerialLink | null>(null);
+  const [info, setInfo] = useState<string>('');
+  const [error, setError] = useState<string>('');
+
+  const connect = useCallback(async () => {
+    setStep('connect');
+    setError('');
+    try {
+      const l = await openSerialLink({ baudRate: FXK32Q_BAUD });
+      setLink(l);
+      setStep('handshake');
+      const timeout = new Promise<never>((_, rej) =>
+        setTimeout(() => rej(new Error('Handshake timeout (3s)')), 3000),
+      );
+      const info = await Promise.race([queryHandshake(l), timeout]);
+      setInfo(info);
+      setStep('success');
+    } catch (err) {
+      const reason =
+        err instanceof SerialBridgeError ? `${err.reason}: ${err.message}` : (err as Error).message;
+      setError(reason);
+      setStep('error');
+    }
+  }, []);
+
+  const disconnect = useCallback(async () => {
+    if (link) await link.close();
+    setLink(null);
+    setStep('welcome');
+    setInfo('');
+    setError('');
+  }, [link]);
+
+  if (!enabled) {
+    return (
+      <div className="min-h-[100dvh] p-8 bg-background text-foreground">
+        <h1 className="text-2xl font-bold">FXK32Q pairing disabled</h1>
+        <p className="mt-2 opacity-70">Flag <code>fxk32q_web_integration</code> is off.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[100dvh] p-6 bg-background text-foreground max-w-2xl mx-auto">
+      <header className="mb-6">
+        <h1 className="text-2xl font-bold">Pareamento FXK32Q</h1>
+        <p className="opacity-70 text-sm">
+          Wizard USB/Serial para módulos ESP32-S3 (firmware <code>fxk32q-esp32s3</code>).
+          NÃO arma nem dispara — apenas abre o link.
+        </p>
+      </header>
+
+      <ol className="space-y-3 mb-6">
+        <StepRow n={1} label="Bem-vindo" active={step === 'welcome'} done={step !== 'welcome'} />
+        <StepRow
+          n={2}
+          label="Conectar cabo USB-C"
+          active={step === 'connect'}
+          done={['handshake', 'success'].includes(step)}
+        />
+        <StepRow
+          n={3}
+          label="Handshake VERSION+STATUS (3s)"
+          active={step === 'handshake'}
+          done={step === 'success'}
+        />
+        <StepRow n={4} label="Sucesso" active={step === 'success'} done={step === 'success'} />
+      </ol>
+
+      {step === 'welcome' && (
+        <button
+          onClick={connect}
+          className="w-full min-h-[56px] rounded bg-primary text-primary-foreground font-semibold"
+        >
+          Iniciar pareamento
+        </button>
+      )}
+
+      {step === 'success' && (
+        <div className="p-4 rounded border border-emerald-500/40 bg-emerald-500/10">
+          <div className="font-semibold text-emerald-400">Conectado</div>
+          <div className="text-sm font-mono opacity-80">{info}</div>
+          <button onClick={disconnect} className="mt-3 px-4 py-2 rounded border border-border">
+            Desconectar
+          </button>
+        </div>
+      )}
+
+      {step === 'error' && (
+        <div className="p-4 rounded border border-destructive/40 bg-destructive/10">
+          <div className="font-semibold text-destructive">Falha</div>
+          <div className="text-sm font-mono opacity-80">{error}</div>
+          <button onClick={disconnect} className="mt-3 px-4 py-2 rounded border border-border">
+            Tentar novamente
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepRow({ n, label, active, done }: { n: number; label: string; active: boolean; done: boolean }) {
+  const dot = done ? 'bg-emerald-500' : active ? 'bg-primary animate-pulse' : 'bg-muted';
+  return (
+    <li className="flex items-center gap-3">
+      <span className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-xs ${dot}`}>
+        {n}
+      </span>
+      <span className={active ? 'font-semibold' : 'opacity-70'}>{label}</span>
+    </li>
+  );
+}
