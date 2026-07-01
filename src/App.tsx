@@ -67,6 +67,7 @@ function App() {
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
+                <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                   <Route path="/" element={<Index />} />
                   <Route path="/editor" element={<Index />} />
