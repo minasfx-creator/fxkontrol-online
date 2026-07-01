@@ -1,0 +1,130 @@
+/**
+ * ShellBurstVdlOverlay — VDL `with …` overlays for aerial shells.
+ *
+ * Composes visually with ShellBurstRenderer / FireworkBurst at the same
+ * world position. Renders `petal` (colored equatorial ring at burst apex)
+ * and `tail` (extra bright ember trail during first ~15% of life) modifiers.
+ *
+ * `mine`/`bouquet` are cake-only (ground devices) and are ignored here.
+ *
+ * Gated by `r_vdl_shell_with_modifiers_v1` (default ON). Pure additive
+ * overlay — never mutates the underlying burst geometry.
+ */
+import { useMemo } from 'react';
+import * as THREE from 'three';
+import { isEnabled } from '@/lib/featureFlags';
+
+export interface ShellWithModifier {
+  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars';
+  shape?: string;
+  color?: string;
+  colorName?: string;
+  raw?: string;
+}
+
+interface Props {
+  position: [number, number, number];
+  progress: number;
+  caliber: number;
+  fallbackColor: string;
+  modifiers: ShellWithModifier[];
+  /** Optional VDL adjustment multipliers (defaults to neutral). */
+  sizeMul?: number;
+  brightMul?: number;
+  lifeMul?: number;
+}
+
+export default function ShellBurstVdlOverlay({
+  position,
+  progress,
+  caliber,
+  fallbackColor,
+  modifiers,
+  sizeMul = 1,
+  brightMul = 1,
+  lifeMul = 1,
+}: Props) {
+  const active = isEnabled('r_vdl_shell_with_modifiers_v1');
+  const filtered = useMemo(
+    () => (active ? modifiers.filter((m) => m.kind === 'petal' || m.kind === 'tail') : []),
+    [modifiers, active],
+  );
+  if (filtered.length === 0) return null;
+  if (progress <= 0 || progress >= 1) return null;
+
+  const size = Math.max(0.4, Math.min(2.2, sizeMul));
+  const bright = Math.max(0.4, Math.min(2.2, brightMul));
+  const life = Math.max(0.4, Math.min(2.5, lifeMul));
+
+  return (
+    <group position={position}>
+      {filtered.map((mod, idx) => {
+        const color = mod.color ?? fallbackColor;
+
+        // ── PETAL: colored equatorial ring around the burst apex ──
+        if (mod.kind === 'petal') {
+          // Ring rises with early burst, then holds through ~85% of life.
+          if (progress > 0.85) return null;
+          const ringCount = 20;
+          const t = Math.min(1, progress / 0.35);
+          const ringR = (1.4 + caliber * 0.45) * size * (0.35 + t * 0.85);
+          const fade = 1 - Math.max(0, (progress - 0.35)) / 0.5;
+          const shape = (mod.shape ?? 'ring').toLowerCase();
+          const flatten = shape === 'palm' || shape === 'willow' || shape === 'kamuro' ? 0.25 : 1.0;
+          return (
+            <group key={`shell-petal-${idx}`}>
+              {Array.from({ length: ringCount }).map((_, j) => {
+                const a = (j / ringCount) * Math.PI * 2;
+                const rx = Math.cos(a) * ringR;
+                const rz = Math.sin(a) * ringR * flatten;
+                return (
+                  <mesh key={j} position={[rx, 0, rz]}>
+                    <sphereGeometry args={[0.11 + caliber * 0.025, 5, 5]} />
+                    <meshBasicMaterial
+                      color={color}
+                      transparent
+                      opacity={Math.min(1, 0.9 * fade * bright)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          );
+        }
+
+        // ── TAIL: bright ember trail immediately below the burst point ──
+        if (mod.kind === 'tail') {
+          if (progress >= 0.25) return null;
+          const lp = progress / 0.25;
+          const trailLen = 14;
+          const trailH = (2.2 + caliber * 0.4) * life;
+          return (
+            <group key={`shell-tail-${idx}`}>
+              {Array.from({ length: trailLen }).map((_, j) => {
+                const ty = -trailH * (j / trailLen) * lp;
+                const fade = Math.pow(1 - j / trailLen, 1.5);
+                return (
+                  <mesh key={j} position={[0, ty, 0]}>
+                    <sphereGeometry args={[(0.06 + caliber * 0.012) * size, 4, 4]} />
+                    <meshBasicMaterial
+                      color={color}
+                      transparent
+                      opacity={Math.min(1, 0.7 * fade * bright)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          );
+        }
+        return null;
+      })}
+    </group>
+  );
+}

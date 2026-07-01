@@ -242,6 +242,11 @@ export interface VdlRenderPlan {
   chain: ChainStep[];
   adjustments: AdjustmentMultipliers;
   withModifiers: NonNullable<VdlParsedLike['withModifiers']>;
+  /**
+   * Per-tube overrides from VDL exact-simulation syntax (`.../CAK`).
+   * When present, renderers should prefer this over `tubes[]` for cakes.
+   */
+  exactTubes: NonNullable<VdlParsedLike['exactTubes']>;
   active: boolean;
 }
 
@@ -254,6 +259,7 @@ export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRen
       chain: [],
       adjustments: { ...NEUTRAL },
       withModifiers: [],
+      exactTubes: [],
       active: false,
     };
   }
@@ -271,6 +277,7 @@ export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRen
     chain: resolveChainSchedule(normalized),
     adjustments: resolveAdjustments(normalized),
     withModifiers: parsed.withModifiers ?? [],
+    exactTubes: parsed.exactTubes ?? [],
     active: true,
   };
 }

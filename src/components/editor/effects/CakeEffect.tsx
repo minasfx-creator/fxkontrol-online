@@ -548,10 +548,11 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments` multipliers + `withModifiers`. */
+  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`. */
   vdlPlan?: {
     adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
     withModifiers?: WithModifierLite[];
+    exactTubes?: Array<{ angleDeg: number; delayMs: number; label?: string }>;
   };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
@@ -566,6 +567,10 @@ export default function CakeEffect({
     // Only render kinds that have dedicated overlays.
     return raw.filter((m) => m.kind === 'mine' || m.kind === 'bouquet' || m.kind === 'petal' || m.kind === 'tail');
   }, [vdlPlan?.withModifiers]);
+  const exactTubes = useMemo(() => {
+    if (!isEnabled('r_vdl_exact_tubes_v1')) return [];
+    return vdlPlan?.exactTubes ?? [];
+  }, [vdlPlan?.exactTubes]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
@@ -580,6 +585,28 @@ export default function CakeEffect({
     const speedInv = 1 / Math.min(2.2, Math.max(0.5, vdlSpeed));
     const spreadK = Math.min(1.8, Math.max(0.5, vdlSpread));
     const s: { delay: number; angle: number; seed: number; offset: [number, number, number] }[] = [];
+
+    // ── Exact-simulation override (`.../CAK` per-tube angle+delay) ──
+    // When VDL parser produced an exactTubes[] list, honour it verbatim:
+    // each tube maps 1:1 to a shot, with its own angle and delay accumulating
+    // in ms (delay=0 means "with previous"). No row inference, no pattern math.
+    if (exactTubes.length > 0) {
+      let cumMs = 0;
+      exactTubes.forEach((et, i) => {
+        cumMs += Math.max(0, et.delayMs);
+        const angle = (et.angleDeg * Math.PI) / 180 + angleOffsetRad;
+        const ox = Math.sin(angle) * 0.15;
+        const oz = Math.cos(angle) * 0.05;
+        s.push({
+          delay: Math.min(0.95, (cumMs / 1000) * speedInv),
+          angle,
+          seed: i + 1,
+          offset: [ox, 0, oz] as [number, number, number],
+        });
+      });
+      return s;
+    }
+
 
     const canonPattern = normalizeFiringPattern(pattern);
     const useVdlFiring = isEnabled('r_vdl_firing_patterns') && canonPattern != null;
@@ -636,7 +663,7 @@ export default function CakeEffect({
     }
 
     return s;
-  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed]);
+  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed, exactTubes]);
 
   const launchRotation = useMemo(() => {
     const headingRad = -(launchHeading || 0) * Math.PI / 180;
