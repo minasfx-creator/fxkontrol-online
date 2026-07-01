@@ -579,6 +579,10 @@ export default function CakeEffect({
     if (!isEnabled('r_vdl_exact_tubes_v1')) return [];
     return vdlPlan?.exactTubes ?? [];
   }, [vdlPlan?.exactTubes]);
+  const rowPlans = useMemo(() => {
+    if (!isEnabled('r_vdl_row_plans_v1')) return [];
+    return vdlPlan?.rowPlans ?? [];
+  }, [vdlPlan?.rowPlans]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
