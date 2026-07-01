@@ -1018,6 +1018,12 @@ export function vdlToEffect(vdl: VDLResult) {
     }
   };
 
+  // Bridge: canonical render plan (tubes, adjustments, cake timeline, chain, withModifiers).
+  // Renderers may consume `vdlPlan.adjustments` for spread/size/speed multipliers.
+  // Lazy import via require would break tree-shaking; use a static import at top of file
+  // is preferred but this file is large — inline the bridge call at consumption sites.
+  const vdlPlan = _buildRenderPlanSafe(vdl);
+
   return {
     id: `vdl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name,
@@ -1049,5 +1055,9 @@ export function vdlToEffect(vdl: VDLResult) {
     // ── SuperVDL: Niagara profile ──
     niagaraPresetId: vdl.niagaraPreset || undefined,
     niagaraProfile: vdl.niagaraProfile || undefined,
+    // ── VDL Render Bridge (parser→renderer wiring pass 1) ──
+    cakeRows: vdl.cakeRows > 0 ? vdl.cakeRows : undefined,
+    cakeDuration: vdl.cakeDuration > 0 ? vdl.cakeDuration : undefined,
+    vdlPlan,
   };
 }
