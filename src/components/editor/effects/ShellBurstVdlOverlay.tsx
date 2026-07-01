@@ -96,6 +96,7 @@ export default function ShellBurstVdlOverlay({
 
         // ── PETAL: colored equatorial ring around the burst apex ──
         if (mod.kind === 'petal') {
+          const { size, bright } = resolveMuls('petal');
           // Ring rises with early burst, then holds through ~85% of life.
           if (progress > 0.85) return null;
           const ringCount = 20;
