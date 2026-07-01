@@ -1761,36 +1761,63 @@ export function TimelineEffects() {
               <RocketEffect position={pos} color={effect.color} progress={prefireProgress} caliber={caliber} />
             )}
             {progress > 0 && (
-              <FireworkBurst
-                position={burstPos} color={effect.color} progress={progress} caliber={caliber}
-                pattern={effect.pattern || 'peony'} angleOffset={vdlAngle} trailType={vdlTrailType}
-                noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
-                hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
-                presetId={shellPresetId}
-              />
+              <>
+                <FireworkBurst
+                  position={burstPos} color={effect.color} progress={progress} caliber={caliber}
+                  pattern={effect.pattern || 'peony'} angleOffset={vdlAngle} trailType={vdlTrailType}
+                  noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
+                  hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
+                  presetId={shellPresetId}
+                />
+                {vdlPlan?.withModifiers?.length > 0 && (
+                  <ShellBurstVdlOverlay
+                    position={burstPos}
+                    progress={progress}
+                    caliber={caliber}
+                    fallbackColor={effect.color}
+                    modifiers={vdlPlan.withModifiers as any}
+                    sizeMul={vdlPlan.adjustments?.size}
+                    brightMul={vdlPlan.adjustments?.brightness}
+                    lifeMul={vdlPlan.adjustments?.lifetime}
+                  />
+                )}
+              </>
             )}
           </group>
         );
 
 
         if (effect.type === 'firework') return (
-          <FireworkBurst 
-            key={item.id}
-            position={burstPos} 
-            color={effect.color} 
-            progress={progress} 
-            caliber={caliber}
-            pattern={effect.pattern || 'peony'}
-            angleOffset={vdlAngle}
-            trailType={vdlTrailType}
-            noTrail={vdlNoTrail}
-            secondaryColor={vdlSecondaryColor}
-            colorTransition={vdlColorTransition}
-            hasPistil={vdlHasPistil}
-            pistilColor={vdlPistilColor}
-            niagaraProfile={effect.niagaraProfile}
-            presetId={shellPresetId}
-          />
+          <group key={item.id}>
+            <FireworkBurst
+              position={burstPos}
+              color={effect.color}
+              progress={progress}
+              caliber={caliber}
+              pattern={effect.pattern || 'peony'}
+              angleOffset={vdlAngle}
+              trailType={vdlTrailType}
+              noTrail={vdlNoTrail}
+              secondaryColor={vdlSecondaryColor}
+              colorTransition={vdlColorTransition}
+              hasPistil={vdlHasPistil}
+              pistilColor={vdlPistilColor}
+              niagaraProfile={effect.niagaraProfile}
+              presetId={shellPresetId}
+            />
+            {vdlPlan?.withModifiers?.length > 0 && (
+              <ShellBurstVdlOverlay
+                position={burstPos}
+                progress={progress}
+                caliber={caliber}
+                fallbackColor={effect.color}
+                modifiers={vdlPlan.withModifiers as any}
+                sizeMul={vdlPlan.adjustments?.size}
+                brightMul={vdlPlan.adjustments?.brightness}
+                lifeMul={vdlPlan.adjustments?.lifetime}
+              />
+            )}
+          </group>
         );
         // Fallback genérico — qualquer efeito da livraria sem renderer dedicado
         // (lancework, flame Showven SHV3xxx, drone/form placeholders, lighting
