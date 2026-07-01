@@ -73,8 +73,8 @@ export default function CometEffect({
   useEffect(() => {
     const ribbon = new RibbonTrail({
       maxPoints: 96,
-      lifetime: 2.2,
-      baseWidth: (0.3 + caliber * 0.15) * 1.6 * 1.4,  // wider trunk + brighter head (FWsim rising comet)
+      lifetime: 2.2 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
+      baseWidth: (0.3 + caliber * 0.15) * 1.6 * 1.4 * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
       blendMode: 'additive',
       widthCurve: [
         { t: 0, value: 1.0 },
