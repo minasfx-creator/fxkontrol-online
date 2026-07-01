@@ -61,14 +61,15 @@ const BURST_VERTEX = `
     // Size: larger at birth, shrinking as star burns out
     float rawRatio = clamp(aLife / aMaxLife, 0.0, 1.0);
     
-    // Detonation envelope: burst expands progressively in first 3% of life
-    // Simulates real shell break — not instantaneous
-    float detonationPhase = smoothstep(0.0, 0.03, rawRatio);
-    float burstEnvelope = mix(0.15, 1.0, detonationPhase);
+    // Detonation envelope: burst expands progressively in first 1% of life
+    // (fast enough to look like a real shell break, not slow-motion)
+    float detonationPhase = smoothstep(0.0, 0.01, rawRatio);
+    float burstEnvelope = mix(0.55, 1.0, detonationPhase);
     
     float sizeDecay = mix(1.0, 0.15, pow(rawRatio, 0.8));
     // Slight bloom pulse at birth, modulated by detonation
     float birthPulse = rawRatio < 0.05 ? 1.0 + (1.0 - rawRatio / 0.05) * 0.8 * burstEnvelope : 1.0;
+
     
     gl_PointSize = uBaseSize * sizeDecay * birthPulse * burstEnvelope * (300.0 / -mvPosition.z);
     gl_PointSize = clamp(gl_PointSize, 1.0, 64.0 + uCaliberScale * 8.0);
