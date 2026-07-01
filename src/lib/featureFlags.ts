@@ -84,6 +84,8 @@ const FLAGS = {
   r_fwsim_step5_shell_stars: true,
   /** Golden Shows v2 catalog (5 new nichos). */
   golden_shows_v2: true,
+  /** Debug: render arrows for each resolved effect vector (behavior map v1). */
+  r_behavior_map_debug: false,
 } as const;
 
 export type FeatureFlag = keyof typeof FLAGS;
