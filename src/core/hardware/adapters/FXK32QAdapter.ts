@@ -35,6 +35,8 @@ export interface FXK32QState {
 }
 
 const CHANNELS = 32;
+/** Max consecutive handshake timeouts tolerated before we mark disconnected. */
+const HANDSHAKE_RETRY_BUDGET = 2;
 
 function initialState(): FXK32QState {
   return {
@@ -57,6 +59,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
 
   private _state: FXK32QState = initialState();
   private _lastSeen = 0;
+  private _handshakeTimeouts = 0;
 
   getConnectionState(): DeviceConnectionState {
     if (!this._state.connected) return 'disconnected';
@@ -138,6 +141,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
   reset(): void {
     this._state = initialState();
     this._lastSeen = 0;
+    this._handshakeTimeouts = 0;
   }
 
   // ── Session hooks called by the /pairing/fxk32q wizard ────────────
@@ -159,6 +163,24 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
     this._state.lastHandshakeAt = Date.now();
     this._state.lastError = null;
     this._lastSeen = Date.now();
+    this._handshakeTimeouts = 0;
+  }
+
+  /**
+   * Record a transient handshake miss. Keeps the link marked `degraded`
+   * (via `lastError`) until the retry budget is exhausted, at which point
+   * we drop to `disconnected`. Returns the surviving timeout count.
+   */
+  markHandshakeTimeout(): number {
+    this._handshakeTimeouts += 1;
+    const count = this._handshakeTimeouts;
+    if (count >= HANDSHAKE_RETRY_BUDGET) {
+      this.markDisconnected(); // resets the counter internally
+      this._state.lastError = 'Handshake retries exhausted';
+      return count;
+    }
+    this._state.lastError = `Handshake timeout (${count}/${HANDSHAKE_RETRY_BUDGET})`;
+    return count;
   }
 
   markError(message: string): void {
@@ -175,6 +197,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
     this._state.linkLatencyMs = null;
     this._state.rssi = null;
     this._state.lastHandshakeAt = null;
+    this._handshakeTimeouts = 0;
   }
 }
 

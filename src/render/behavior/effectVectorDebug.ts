@@ -21,14 +21,15 @@ export interface EffectVectorSample {
 }
 
 const RING_MAX = 200;
-const TTL_MS = 1500;
+const DEFAULT_TTL_MS = 1500;
 
 const _ring: EffectVectorSample[] = [];
 type Listener = (samples: EffectVectorSample[]) => void;
 const _listeners = new Set<Listener>();
+let _ttlMs = DEFAULT_TTL_MS;
 
 function _prune(now: number) {
-  while (_ring.length > 0 && now - _ring[0].t > TTL_MS) _ring.shift();
+  while (_ring.length > 0 && now - _ring[0].t > _ttlMs) _ring.shift();
   while (_ring.length > RING_MAX) _ring.shift();
 }
 
@@ -80,5 +81,24 @@ export const effectVectorDebug = {
   clear(): void {
     _ring.length = 0;
     _emit();
+  },
+
+  /**
+   * Configure TTL (ms) for how long entries stay in the ring before pruning.
+   * Useful when inspecting paused/slow-motion frames in dev tools.
+   * Clamped to [50, 60000]. Returns the effective value.
+   */
+  setTtl(ms: number): number {
+    const clamped = Math.max(50, Math.min(60_000, Math.floor(ms)));
+    _ttlMs = clamped;
+    return _ttlMs;
+  },
+
+  getTtl(): number {
+    return _ttlMs;
+  },
+
+  resetTtl(): void {
+    _ttlMs = DEFAULT_TTL_MS;
   },
 };

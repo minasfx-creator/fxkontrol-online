@@ -207,15 +207,27 @@ export function resolveAdjustments(parsed: VdlParsedLike): AdjustmentMultipliers
         break;
       case 'lifetime':
       case 'duration':
+      case 'droopy':          // gerb/fountain hang time → lifetime
         acc.lifetime *= factor;
         break;
       case 'brightness':
       case 'intensity':
+      case 'trailBrightness': // tail glow
+      case 'tipBrightness':   // star tip glow
         acc.brightness *= factor;
         break;
       case 'size':
       case 'height':
+      case 'stars':           // dense/sparse → visual mass proxy
+      case 'trailThickness':  // thick/thin trail → size
+      case 'trailLength':     // long/short trail → size proxy
         acc.size *= factor;
+        break;
+      case 'ragged':          // uneven break → slight extra spread
+        acc.spread *= factor;
+        break;
+      case 'uniform':         // regular break → slight tightening (invert)
+        acc.spread *= 1 / factor;
         break;
       default:
         // Unknown adjectives fall back to spread — matches Finale 3D "loose" tuning.
