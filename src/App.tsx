@@ -22,6 +22,8 @@ const Settings = lazy(() => import("./pages/Settings"));
 const FestivalStageDemo = lazy(() => import("./pages/FestivalStageDemo"));
 const PairingTwoWire = lazy(() => import("./pages/PairingTwoWire"));
 const FieldTest = lazy(() => import("./pages/FieldTest"));
+const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
+
 
 const queryClient = new QueryClient();
 
@@ -71,6 +73,8 @@ function App() {
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
                   <Route path="/field-test" element={<FieldTest />} />
+                  <Route path="/dev/dmx-usb-mobile" element={<DevDmxUsbMobile />} />
+
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>
