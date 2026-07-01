@@ -762,6 +762,23 @@ export function createShellBurst(
     vx = jVx;
     vz = jVz;
 
+    // ── Per-burst random spin (yaw · pitch · roll) ──
+    // Rotates the whole star velocity so identical patterns don't align to
+    // world axes; makes back-to-back peonies/dahlias look distinct.
+    if (applySpin) {
+      // Ry(yaw)
+      const rx1 =  vx * cy + vz * sy2;
+      const rz1 = -vx * sy2 + vz * cy;
+      // Rx(pitch)
+      const ry2 =  vy * cp - rz1 * sp;
+      const rz2 =  vy * sp + rz1 * cp;
+      // Rz(roll)
+      const rx3 =  rx1 * cr - ry2 * sr;
+      const ry3 =  rx1 * sr + ry2 * cr;
+      vx = rx3; vy = ry3; vz = rz2;
+    }
+
+
     // Intensity: ±15% initial brightness variation
     const brightnessVariance = 0.85 + Math.random() * 0.30;
 
