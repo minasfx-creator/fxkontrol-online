@@ -6,6 +6,8 @@
 
 import { artNetBridge, type ArtNetState } from './ArtNetBridge';
 import { blackbox } from '@/core/reliability/blackBoxRecorder';
+import { getActiveStream } from '@/lib/wiredDmxEngine';
+
 
 export type ProtocolLink = 'artnet' | 'sacn' | 'serial';
 
