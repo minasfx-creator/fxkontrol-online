@@ -648,6 +648,19 @@ export function createShellBurst(
     horsetail: true, coconut_tree: true,
   };
 
+  // ── Random shell spin (per-burst) ─────────────────────────────────
+  // Real mortar-launched shells arrive at apex with residual spin, so the
+  // burst pattern is rotated at a random orientation instead of always
+  // aligning to world axes. Skips ring/palm which have visual "up" cues.
+  const spinYaw   = (Math.random() - 0.5) * Math.PI * 2;      // full 360° yaw
+  const spinRoll  = (Math.random() - 0.5) * (Math.PI / 3);    // ±30° roll
+  const spinPitch = (Math.random() - 0.5) * (Math.PI / 4);    // ±22.5° pitch tilt
+  const cy = Math.cos(spinYaw),   sy2 = Math.sin(spinYaw);
+  const cr = Math.cos(spinRoll),  sr = Math.sin(spinRoll);
+  const cp = Math.cos(spinPitch), sp = Math.sin(spinPitch);
+  const applySpin = pattern !== 'ring' && pattern !== 'palm' && pattern !== 'willow' && pattern !== 'kamuro' && pattern !== 'horsetail';
+
+
   for (let i = 0; i < count; i++) {
     const useFib = polish && USE_FIBONACCI[pattern];
     const { sx, sy, sz, theta } = useFib
@@ -748,6 +761,23 @@ export function createShellBurst(
     const jVz = vx * sinJ + vz * cosJ;
     vx = jVx;
     vz = jVz;
+
+    // ── Per-burst random spin (yaw · pitch · roll) ──
+    // Rotates the whole star velocity so identical patterns don't align to
+    // world axes; makes back-to-back peonies/dahlias look distinct.
+    if (applySpin) {
+      // Ry(yaw)
+      const rx1 =  vx * cy + vz * sy2;
+      const rz1 = -vx * sy2 + vz * cy;
+      // Rx(pitch)
+      const ry2 =  vy * cp - rz1 * sp;
+      const rz2 =  vy * sp + rz1 * cp;
+      // Rz(roll)
+      const rx3 =  rx1 * cr - ry2 * sr;
+      const ry3 =  rx1 * sr + ry2 * cr;
+      vx = rx3; vy = ry3; vz = rz2;
+    }
+
 
     // Intensity: ±15% initial brightness variation
     const brightnessVariance = 0.85 + Math.random() * 0.30;
