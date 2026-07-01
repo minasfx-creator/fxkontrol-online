@@ -548,11 +548,19 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`. */
+  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`, `rowPlans`. */
   vdlPlan?: {
     adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
     withModifiers?: WithModifierLite[];
     exactTubes?: Array<{ angleDeg: number; delayMs: number; label?: string }>;
+    rowPlans?: Array<{
+      rowIndex: number;
+      pattern: string;
+      delayMs: number;    // -1 = unspecified
+      durationMs: number; // -1 = unspecified
+      parallel: boolean;
+      tubeLabels: string[];
+    }>;
   };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
@@ -571,6 +579,10 @@ export default function CakeEffect({
     if (!isEnabled('r_vdl_exact_tubes_v1')) return [];
     return vdlPlan?.exactTubes ?? [];
   }, [vdlPlan?.exactTubes]);
+  const rowPlans = useMemo(() => {
+    if (!isEnabled('r_vdl_row_plans_v1')) return [];
+    return vdlPlan?.rowPlans ?? [];
+  }, [vdlPlan?.rowPlans]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
@@ -607,6 +619,70 @@ export default function CakeEffect({
       return s;
     }
 
+
+    // ── Row-plans branch (`cakeDescription.rowSpecs`) ──
+    // Each rowPlan carries its OWN pattern, per-row delay, duration and
+    // parallel flag. Tubes are distributed across the declared rows
+    // proportionally to shotCount (min 1 tube/row), then each row is fired
+    // through computeRowFiring with the row's canonical pattern.
+    if (rowPlans.length > 0) {
+      const uniqueRowIdxs = Array.from(new Set(rowPlans.map((p) => p.rowIndex))).sort((a, b) => a - b);
+      const rowByIdx = new Map<number, typeof rowPlans[number]>();
+      for (const p of rowPlans) if (!rowByIdx.has(p.rowIndex)) rowByIdx.set(p.rowIndex, p);
+      const totalRows = uniqueRowIdxs.length;
+      const perRow = Math.max(1, Math.floor(shotCount / totalRows));
+      let allocated = 0;
+      let cumRowDelayMs = 0;
+      uniqueRowIdxs.forEach((ridx, i) => {
+        const plan = rowByIdx.get(ridx)!;
+        const isLast = i === totalRows - 1;
+        const tubesThisRow = isLast ? Math.max(1, shotCount - allocated) : perRow;
+        // Row-level scheduling: explicit delayMs from plan, else stagger.
+        if (plan.delayMs >= 0) cumRowDelayMs += plan.delayMs;
+        else cumRowDelayMs += 350; // default inter-row 350ms when unspecified
+        const baseDelay = (cumRowDelayMs / 1000) * speedInv;
+
+        const canon = normalizeFiringPattern(plan.pattern);
+        const spacingMs = plan.parallel
+          ? 0
+          : (plan.durationMs > 0 && tubesThisRow > 1
+              ? plan.durationMs / (tubesThisRow - 1)
+              : 80) * speedInv;
+        const fanAngleDeg = 45 * spreadK;
+
+        if (canon && isEnabled('r_vdl_firing_patterns')) {
+          const firing = computeRowFiring({
+            tubeCount: tubesThisRow,
+            pattern: canon,
+            spacingMs,
+            fanAngleDeg,
+          });
+          for (const tf of firing) {
+            const angle = (tf.angleDeg * Math.PI) / 180 + angleOffsetRad;
+            const ox = Math.sin(angle) * 0.15;
+            const oz = Math.cos(angle) * 0.05;
+            s.push({
+              delay: Math.min(0.95, baseDelay + tf.delayMs / 1000),
+              angle,
+              seed: allocated + tf.tubeIndex + 1,
+              offset: [ox, 0, oz] as [number, number, number],
+            });
+          }
+        } else {
+          // No canonical pattern → straight-up, spaced by spacingMs.
+          for (let t = 0; t < tubesThisRow; t++) {
+            s.push({
+              delay: Math.min(0.95, baseDelay + (t * spacingMs) / 1000),
+              angle: angleOffsetRad,
+              seed: allocated + t + 1,
+              offset: [0, 0, 0] as [number, number, number],
+            });
+          }
+        }
+        allocated += tubesThisRow;
+      });
+      return s;
+    }
 
     const canonPattern = normalizeFiringPattern(pattern);
     const useVdlFiring = isEnabled('r_vdl_firing_patterns') && canonPattern != null;
@@ -663,7 +739,7 @@ export default function CakeEffect({
     }
 
     return s;
-  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed, exactTubes]);
+  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed, exactTubes, rowPlans]);
 
   const launchRotation = useMemo(() => {
     const headingRad = -(launchHeading || 0) * Math.PI / 180;
