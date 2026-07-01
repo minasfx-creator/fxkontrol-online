@@ -65,6 +65,7 @@ import {
   ShellBurstVdlOverlay,
 } from '../effects';
 import QuadcopterModel from '../QuadcopterModel';
+import EffectVectorOverlay from '@/render/behavior/EffectVectorOverlay';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1825,6 +1826,7 @@ export function TimelineEffects() {
         // por partType + id-prefix). Antes virava QuadcopterModel invisível.
         return <GenericFXFallback key={item.id} position={pos} color={effect.color} progress={progress} kind={pt} id={eid} />;
       })}
+      <EffectVectorOverlay />
     </>
   );
 }
