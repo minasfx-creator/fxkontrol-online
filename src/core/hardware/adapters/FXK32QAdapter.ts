@@ -59,6 +59,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
 
   private _state: FXK32QState = initialState();
   private _lastSeen = 0;
+  private _handshakeTimeouts = 0;
 
   getConnectionState(): DeviceConnectionState {
     if (!this._state.connected) return 'disconnected';
