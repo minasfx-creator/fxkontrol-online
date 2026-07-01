@@ -649,16 +649,31 @@ export default function CakeEffect({
       {shots.map((shot, i) => {
         const shotDuration = (1 / shotCount) * (2.0 + caliber * 0.3); // larger caliber = longer per-shot duration
         const shotProgress = (progress - shot.delay) / shotDuration;
+        const clamped = Math.max(0, Math.min(1, shotProgress));
         return (
-          <CakeShot
-            key={i}
-            offset={shot.offset}
-            color={effectiveColor}
-            progress={Math.max(0, Math.min(1, shotProgress))}
-            seed={shot.seed}
-            angle={shot.angle}
-            caliber={caliber}
-          />
+          <group key={i}>
+            <CakeShot
+              offset={shot.offset}
+              color={effectiveColor}
+              progress={clamped}
+              seed={shot.seed}
+              angle={shot.angle}
+              caliber={caliber}
+            />
+            {withModifiers.length > 0 && (
+              <CakeShotModifiers
+                offset={shot.offset}
+                progress={clamped}
+                angle={shot.angle}
+                caliber={caliber}
+                modifiers={withModifiers}
+                sizeMul={Math.max(0.4, Math.min(2.2, vdlSize))}
+                brightMul={Math.max(0.4, Math.min(2.2, vdlBrightness))}
+                lifeMul={Math.max(0.4, Math.min(2.5, vdlLifetime))}
+                fallbackColor={effectiveColor}
+              />
+            )}
+          </group>
         );
       })}
     </group>
