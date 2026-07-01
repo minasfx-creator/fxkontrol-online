@@ -82,4 +82,23 @@ export const effectVectorDebug = {
     _ring.length = 0;
     _emit();
   },
+
+  /**
+   * Configure TTL (ms) for how long entries stay in the ring before pruning.
+   * Useful when inspecting paused/slow-motion frames in dev tools.
+   * Clamped to [50, 60000]. Returns the effective value.
+   */
+  setTtl(ms: number): number {
+    const clamped = Math.max(50, Math.min(60_000, Math.floor(ms)));
+    _ttlMs = clamped;
+    return _ttlMs;
+  },
+
+  getTtl(): number {
+    return _ttlMs;
+  },
+
+  resetTtl(): void {
+    _ttlMs = DEFAULT_TTL_MS;
+  },
 };
