@@ -543,9 +543,11 @@ export default function ShellBurstRenderer({
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.life < p.maxLife) {
-        // Detonation envelope: particles start slow and reach full velocity over first 3% of life
+        // Detonation envelope: particles ramp to full velocity over first 1% of life
+        // (short + high floor to avoid slow-motion look while preserving break impulse)
         const lifeRatio = p.life / p.maxLife;
-        const detonationMult = lifeRatio < 0.03 ? 0.15 + (lifeRatio / 0.03) * 0.85 : 1.0;
+        const detonationMult = lifeRatio < 0.01 ? 0.6 + (lifeRatio / 0.01) * 0.4 : 1.0;
+
         
         // Per-particle drag from material density
         const particleDrag = baseDrag * dragCoeffs[i];
