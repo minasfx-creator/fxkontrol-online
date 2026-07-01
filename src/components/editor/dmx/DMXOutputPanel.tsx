@@ -65,11 +65,16 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
       s.universe = universe;
       s.fps = fps;
       setStream(s);
-      toast.success(`🔌 ${selectedAdapter.name} conectado`);
+      toast.success(`🔌 ${selectedAdapter.name} conectado via ${TRANSPORT_LABEL[s.link.info.transport]}`);
     } catch (err: any) {
-      toast.error(`DMX: ${err.message}`);
+      if (err instanceof SerialBridgeError) {
+        toast.error(`DMX: ${REASON_LABEL[err.reason] || err.message}`);
+      } else {
+        toast.error(`DMX: ${err?.message || 'erro desconhecido'}`);
+      }
     }
   }, [selectedAdapter, universe, fps]);
+
 
   const handleClosePort = useCallback(async () => {
     if (stream) {
