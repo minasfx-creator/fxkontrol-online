@@ -1,104 +1,87 @@
-## Objetivo
+# FXK DMX via USB-C no mobile — plano refinado
 
-Plataforma inicia em **Performance**, World Shows posicionados corretamente sobre água/local proposto, templates mais detalhados, e auditoria de bugs/gaps em coreografia, scripts e formações de drones.
+**Problema:** Hoje `openDMXOutput()` (`src/lib/wiredDmxEngine.ts:96`) só funciona quando `navigator.serial` existe. No app nativo Capacitor iOS/Android empacotado ele lança "WebSerial não disponível", e no PWA iOS (WKWebView) o mesmo. Também há duplicação: `useUSBDeviceStore` roda um caminho paralelo via `usbEngine` sem timing DMX, e `LinkFailoverPolicy` marca serial como stub permanente. Nada disso está integrado ao `deviceAggregator` / `portRegistry` / `MultiTransportLink`, então mesmo quando funciona não aparece na SafetyBar nem participa do fallback.
 
-## Escopo
+**Escopo:** só transporte + UI honesta + integração com a agregação já existente. Zero mudança em `uiCommandGateway`, `SafetyStateMachine`, `CommandBus`, `workMode`, safety gates, pyro firing, protocolos VDL/Finale.
 
-### 1. Boot default: `qualityPreset: 'performance'`
+## Matriz de suporte (honesta, sem simular)
 
-**Arquivo:** `src/store/useSceneStore.ts`
+| Alvo | Transporte | Adaptadores validáveis | Observação |
+|---|---|---|---|
+| Chrome/Edge desktop | Web Serial | ENTTEC Open/Pro, DMXking Micro, Eurolite, genérico FTDI | atual |
+| Chrome Android (WebSerial + WebUSB) | Web Serial → WebUSB bulk (FTDI) | mesmos, se OTG-C liberar | mantém UX atual, ganha fallback FTDI |
+| App nativo Android (Capacitor) | Plugin USB Serial nativo | FT232R, CH340, CP210x, PL2303 | plugin **opcional**, degrada limpo no bundle web |
+| iOS PWA/nativo | ❌ USB serial indisponível (MFi bloqueia FTDI genérico) | — | UI mostra chip vermelho + CTA Art-Net Wi-Fi (usa `artnetModuleService` existente) |
 
-- Linha 816: trocar `qualityPreset: 'show'` → `qualityPreset: 'performance'`.
-- Linha 851 (`resetToDefault`): idem `'show'` → `'performance'`.
-- `DEFAULT_SETTINGS` (no topo do store) recebe override do bloco `QUALITY_PRESETS.performance.settings` para que o primeiro frame já carregue partículas reduzidas (sem flash de qualidade ultra antes do preset aplicar).
-- `SceneEditorPanel` continua permitindo trocar para Show/Realistic manualmente — só o boot muda.
+## Arquivos novos
 
-### 2. World Shows — bug de posicionamento (balsas no meio da cidade)
+1. **`src/lib/platformCapabilities.ts`** — fonte única. Exporta `getPlatformCapabilities()` puro retornando `{ isNative, platform: 'ios'|'android'|'web', hasWebSerial, hasWebUsb, hasCapacitorSerial }`. Detecta `Capacitor.isNativePlatform()` via `import('@capacitor/core')` lazy + presença de `navigator.serial`/`navigator.usb` + `(globalThis as any).CapacitorUsbSerial`. Cache por sessão. Sem side-effects.
 
-**Causa raiz:** `worldShowPresets.ts` define posições em coords locais (`x`, `z` em metros) assumindo que `+z` aponta para terra firme e `-z` para água. Quando o `gpsOrigin` é aplicado, `preset.gps.heading` **não é usado para rotacionar** o conjunto de balsas — então shows como Copacabana, Sydney, Thames, Seine renderizam o array de balsas atravessando a costa ou dentro da cidade, dependendo do azimute real da praia/rio.
+2. **`src/lib/transport/serialBridge.ts`** — API unificada:
+   ```ts
+   export interface SerialLink {
+     write(bytes: Uint8Array): Promise<void>;
+     close(): Promise<void>;
+     readonly info: { transport: SerialTransportKind; label: string; vendorId?: number; productId?: number };
+   }
+   export type SerialTransportKind = 'web-serial' | 'capacitor-usb' | 'webusb-ftdi';
+   export async function openSerialLink(opts: SerialOpenOpts): Promise<SerialLink>;
+   export async function listAvailableTransports(): Promise<SerialTransportKind[]>;
+   ```
+   Ordem: `preferred` → Web Serial → Capacitor USB (lazy) → WebUSB FTDI bulk. Cada tentativa reporta erro tipado (`SerialBridgeError` com `reason: 'unavailable'|'denied'|'no-device'|'plugin-missing'|'io'`). Nunca falha silencioso.
 
-**Correção:**
+3. **`src/lib/transport/webusbFtdiAdapter.ts`** — mínimo viável para ENTTEC Open / DMXking Micro / genérico FT232R:
+   - `requestDevice({ filters: [{ vendorId: 0x0403 }, { vendorId: 0x10c4 }, { vendorId: 0x1a86 }, { vendorId: 0x067b }] })`
+   - `claimInterface(0)`, control transfers: `SET_BAUD_RATE` (bRequest 0x03) usando divisor FT232R canônico (250000 baud = divisor 12 = 0x000C, 57600 = 0x0034), `SET_LINE_PROPERTY` (0x04) para 8N2/8N1, `SET_MODEM_CTRL` (0x01).
+   - `transferOut(endpoint, bytes)` para frame DMX.
+   - ENTTEC Pro (widget) opera igual — os bytes de framing já são preparados pelo `wiredDmxEngine`.
 
-- Adicionar helper `applyHeading(positions, headingDeg)` em `worldShowPresets.ts` que rotaciona `(x, z)` em torno da origem usando `preset.gps.heading` antes de retornar `positions`.
-- Cada `generate*()` chama `applyHeading(all, preset.gps.heading)` no return final.
-- Auditar e corrigir `gps.heading` por preset (Copacabana ≈ 35° NE p/ oceano; Sydney ≈ 0° N; Thames ≈ depende do trecho; Seine ≈ 100°; Dubai/Burj fica em terra firme — heading irrelevante).
-- Adicionar campo opcional `surface: 'water' | 'ground' | 'mixed'` em cada preset; quando `water`, `VenueShowOverlay` força `terrainHeight=0` e desabilita raycast ao terreno Google Tiles (que pode colocar balsas em telhados).
-- `VenueShowOverlay.tsx` ao chamar `addPosition(p)`, se `surface === 'water'` força `p.y = 0` (nível do mar) ignorando elevação do tileset.
+4. **`src/lib/transport/capacitorSerialAdapter.ts`** — wrapper fino sobre plugin. Detecta em runtime: primeiro `(globalThis as any).CapacitorUsbSerial`, senão tenta `await import('@lovable/capacitor-usb-serial').catch(() => null)`. Se ausente → `throw new SerialBridgeError('plugin-missing', 'Instale o plugin USB serial após npx cap add android')`. **NÃO adicionamos ao `package.json`** para não quebrar o bundle Lovable — o usuário instala manualmente quando exportar para Android Studio (documentado).
 
-**Testes:** estender `worldShowPresetsCaliber.spec.ts` (ou novo `worldShowPresetsPlacement.spec.ts`) verificando que após `applyHeading`, o centroide do conjunto fica do lado correto da costa (validação simples: para shows `water`, distância média do ponto à origem > 50m e dispersão em x/z coerente com `surface`).
+## Arquivos modificados
 
-### 3. Refinar templates (detalhamento + realismo + performance)
+5. **`src/lib/wiredDmxEngine.ts`** — refactor mínimo. `openDMXOutput()` passa a chamar `openSerialLink({ preferred, baudRate, dataBits, stopBits, parity })` e guarda o `SerialLink` no `DMXOutputStream` (novo campo `link: SerialLink`, mantém `writer` como shim que chama `link.write`). `closeDMXOutput` chama `link.close()`. Assinaturas públicas preservadas. Adiciona `export function getPreferredDmxTransport(): SerialTransportKind | null` para UI.
 
-Mantém a política já consolidada (`EFFECT_REMAP` ≤6", `tighten()` reduz intervalo):
+6. **`src/components/editor/dmx/DMXOutputPanel.tsx`** — usa `getPlatformCapabilities()` + `listAvailableTransports()`:
+   - Chip de transporte ativo (**Web Serial** / **USB Nativo** / **WebUSB FTDI** / **Indisponível**).
+   - Botão "Conectar" habilitado se **qualquer** transporte disponível.
+   - iOS PWA/nativo sem MFi: banner honesto "USB-C DMX indisponível em iOS — use Art-Net Wi-Fi" + botão que dispara `onSwitchToArtNet` (ou toast com deep link se prop ausente).
+   - Mensagem de erro exibe `SerialBridgeError.reason` traduzido.
 
-- Aumentar densidade de mines/comets de baixa altitude nas fases de abertura (1.5× mais cues simultâneos, calibres 3"–4").
-- Substituir as poucas referências residuais a `shell-12`, `shell-13`, `shell-14` (visíveis em Copacabana fase 6) pelo `EFFECT_REMAP` → `shell-05`/`shell-17` (já existe; só validar cobertura).
-- Inserir camadas paralelas (mine + comet + shell baixo) nas fases 2–4 para preencher silêncios visuais.
-- Atualizar `stats.calibers` para refletir o pós-remap (`"3-6"`).
-- Adicionar `tighten()` faltante em chamadas de `alternating()` ainda em delay bruto.
+7. **`src/core/protocols/LinkFailoverPolicy.ts`** — `_check()` deixa de tratar serial como stub. Consulta `getActiveStream()` do `wiredDmxEngine`; se stream vivo → `serial: 'connected'`. Failover Art-Net → serial só promove serial quando `connected`. Sem mudar prioridade (Art-Net continua preferido).
 
-### 4. Auditoria de coreografia / scripts / formações de drones
+8. **`src/store/useUSBDeviceStore.ts`** — só ajuste de comentário indicando que este store é o caminho **legacy per-device**; para o pipeline principal `openDMXOutput` é a fonte. Sem mudança de comportamento.
 
-Quatro itens conhecidos a corrigir (escopo cirúrgico, sem mexer em SafetyStateMachine/CommandBus):
+## Diagnóstico e docs
 
-a) **`SwarmGPTPanel`** — quando IA gera formação > N drones disponíveis, falha silenciosa. Adicionar guard em `joiChoreographyHelpers.ts` (`generateFormation`) que clampa `count` ao `fleetSize` e emite warning toast em vez de no-op.
+9. **`src/pages/DevDmxUsbMobile.tsx` + rota `/dev/dmx-usb-mobile`** — página read-only:
+   - Dump `platformCapabilities`.
+   - Lista transportes disponíveis (`listAvailableTransports()`).
+   - Botão "Abrir & enviar frame all-zeros" reporta transport, bytes escritos, latência ms.
+   - Ring buffer 50 eventos (transport, ok/err, ms).
+   - Nenhum canal ativo, nenhuma fixture ligada — puramente bench.
 
-b) **`formationMaterializer.ts`** — formações geradas por IA herdam `heading=0` mesmo quando o vento/palco exige rotação; expor parâmetro `orientationDeg` propagado da intent JOI (`textFormation.ts` já tem o campo, faltava ligação no materializer → cue).
+10. **`docs/hardware/dmx-usb-mobile.md`** — matriz de suporte, VIDs testáveis, passos: `npx cap add android` → instalar plugin USB serial (comando exato) → `npx cap sync`. Nota MFi iOS. Link para `docs/reference/two-wire-cds-protocol.md` para contexto de outros transportes.
 
-c) **`fireoneScriptParser.ts`** — cues com `chainCount` > devices reais produzem rows órfãs no export. Adicionar validação que retorna `ChainOverflowWarning` em `verificationEngine` (severity: warn, não bloqueia em design/simulation).
+## Testes (Vitest, puros)
 
-d) **`textFormation.ts`** — sampler de texto não respeita aspect ratio quando string contém emoji/acento alto; trocar para `formationSampler.sampleGlyphs()` (já existe) e remover caminho legado.
+- `src/__tests__/platformCapabilities.spec.ts` — matriz iOS/Android/web com `navigator.serial`/`usb`/`Capacitor` mockados.
+- `src/__tests__/serialBridge.spec.ts` — ordem de tentativa, propagação de `SerialBridgeError.reason`, `preferred` respeitado, todos ausentes → erro final claro.
+- `src/__tests__/webusbFtdiAdapter.divisor.spec.ts` — tabela de divisores FT232R (250000→0x000C, 57600→0x0034, 115200→0x001A com sub-integer bits).
+- `src/__tests__/wiredDmxEngine.transport.spec.ts` — `openDMXOutput` chama `openSerialLink` com params do adapter; `sendDMXFrame` roteia via `link.write`; `closeDMXOutput` chama `link.close`.
+- `src/__tests__/linkFailoverPolicy.serial.spec.ts` — quando `getActiveStream()` retorna stream vivo, status.serial = connected e failover Art-Net→serial funciona.
 
-Cada item ganha 1 teste pinando o contrato.
+## Fora de escopo
 
-## O que NÃO muda
+- Nenhuma mudança em safety/CommandBus/gateway/workMode.
+- Não publicar plugin próprio; adapter degrada limpo se ausente.
+- Sem alterar Art-Net/sACN engines.
+- Sem tocar em VDL, Finale, pyro fire, drone formation.
+- Sem integrar ao `deviceAggregator` nesta rodada — feito em rodada seguinte, quando o transporte estiver estável (esta memory já prevê `preferredTransport` no `portRegistry`).
 
-- Não toco em `SafetyStateMachine`, `CommandBus`, `uiCommandGateway`, `FieldBus`, `executor`, `workMode`, `requestRealOperation`.
-- Não altero `EFFECT_LIBRARY` nem renderers (`CometEffect`, `MineEffect`, `ShellBurst`).
-- Não removo presets Show/Realistic — só o default inicial muda.
-- Não toco em edge functions, schema do banco, ou exportadores (FireOne/Skybrush).
+## Riscos
 
-## Detalhes técnicos
-
-```
-src/store/useSceneStore.ts
-  ├─ DEFAULT_SETTINGS: merge com QUALITY_PRESETS.performance.settings
-  ├─ initial qualityPreset: 'performance'
-  └─ resetToDefault → 'performance'
-
-src/data/worldShowPresets.ts
-  ├─ applyHeading(positions, deg) helper (rotação 2D em x/z)
-  ├─ surface?: 'water' | 'ground' | 'mixed' por preset
-  ├─ heading corrigido para 8 presets aquáticos
-  ├─ densidade aumentada em fases 1-4
-  └─ resíduos shell-12/13/14 → REMAP
-
-src/components/editor/VenueShowOverlay.tsx
-  └─ if preset.surface === 'water': p.y = 0, skip terrain raycast
-
-src/utils/joiChoreographyHelpers.ts
-  └─ generateFormation: clamp count ao fleetSize + toast warning
-
-src/lib/formationMaterializer.ts
-  └─ propagar orientationDeg → cue.heading
-
-src/lib/textFormation.ts
-  └─ remover caminho legado, usar formationSampler.sampleGlyphs
-
-src/lib/fireoneScriptParser.ts (ou verificationEngine)
-  └─ ChainOverflowWarning (warn, não bloqueia simulation)
-
-Tests:
-  ├─ worldShowPresetsPlacement.spec.ts (heading + surface)
-  ├─ defaultPerformancePreset.spec.ts (boot state)
-  ├─ joiChoreographyHelpers.formationClamp.spec.ts
-  └─ fireoneChainOverflowWarning.spec.ts
-```
-
-## Critério de aceite
-
-- App abre com chip "Performance" ativo em SceneEditorPanel.
-- Selecionar Copacabana/Sydney/Thames/Seine renderiza balsas sobre a água do tileset (não em ruas/telhados).
-- Templates não usam mais shells > 6" (teste de calibre já existente continua verde).
-- IA não trava ao pedir formação maior que a frota — aplica clamp e avisa.
-- Suite de testes existente continua verde + 4 novos arquivos passam.
+- **Plugin Capacitor ausente no bundle web** → import dinâmico com try/catch retorna `plugin-missing`; UI mostra reason.
+- **iOS sem MFi** → chip explícito, sem simular sucesso.
+- **FT232R divisor não-inteiro para 115200** → tabela cobre sub-integer bits (0, 3, 2, 4, 1, 5, 6, 7 mapeados no bit 14-16 do wValue), testes fixam.
+- **Concorrência writer** → `serialBridge.write` awaita a promise anterior antes de emitir a próxima (queue interna simples) para evitar `InvalidStateError` no WebSerial em 44 fps.
