@@ -138,8 +138,8 @@ export function resolveEffectVector(input: ResolveInput): ResolveOutput {
     case 'pts': {
       const pan = normalizePan(pts?.pan ?? 0);
       const tilt = normalizeTilt(pts?.tilt ?? 0);
-      // spin não afeta vetor (afeta orientação da estrela/asset)
-      normalizeSpin(pts?.spin ?? 0);
+      // spin (normalizeSpin) NÃO afeta o vetor de lançamento — é aplicado
+      // downstream pela orientação da estrela/asset, não aqui.
       unit = applyPTS(pan, tilt);
       unit = rotateY(unit, parentHeadingDeg);
       break;
