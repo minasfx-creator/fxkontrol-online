@@ -64,14 +64,19 @@ export default function PairingFXK32Q() {
       const transport = 'serial_usb' as const; // all SerialBridge kinds are USB variants
       fxk32qAdapter.markConnected({ transport });
       setStep('handshake');
-      const timeout = new Promise<never>((_, rej) =>
-        setTimeout(() => rej(new Error('Handshake timeout (3s)')), 3000),
-      );
-      const info = await Promise.race([queryHandshake(l), timeout]);
+      let info: string;
+      try {
+        info = await queryHandshake(l, 4500);
+      } catch (hsErr) {
+        // Registra timeout no adapter (retry budget); rethrow.
+        fxk32qAdapter.markHandshakeTimeout();
+        throw hsErr;
+      }
       const latencyMs = Math.round(performance.now() - t0);
       fxk32qAdapter.markHandshakeOk({ firmware: info, latencyMs });
       setInfo(info);
       setStep('success');
+
     } catch (err) {
       const reason =
         err instanceof SerialBridgeError ? `${err.reason}: ${err.message}` : (err as Error).message;
