@@ -98,6 +98,28 @@ export default function CometEffect({
     };
   }, [scene, caliber, vdlLifetime, vdlSize]);
 
+  // Debug: publish resolved effect vector (arrow overlay) when flag ON.
+  const _debugId = useId();
+  useEffect(() => {
+    if (!isEnabled('r_behavior_map_debug' as any)) return;
+    const behavior = getBehavior('comet');
+    if (!behavior) return;
+    const r = resolveEffectVector({
+      behavior,
+      pts: { pan: launchHeading + angleOffset, tilt: 90 - launchPitch },
+      parentHeadingDeg: 0,
+      parentPitchDeg: launchPitch,
+      jitterSeed: 0.5,
+    });
+    effectVectorDebug.publish({
+      id: `comet:${_debugId}`,
+      family: 'comet',
+      position: position as [number, number, number],
+      canonical: [r.canonical.x, r.canonical.y, r.canonical.z],
+      resolved: [r.unit.x, r.unit.y, r.unit.z],
+    });
+  }, [_debugId, position, launchHeading, launchPitch, angleOffset]);
+
   // Wobble path
   const wobbleSeeds = useMemo(() => ({
     freqX: 8 + Math.random() * 6,
