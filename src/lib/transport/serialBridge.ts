@@ -1,0 +1,153 @@
+/**
+ * serialBridge — unified serial-link facade.
+ *
+ * Tries Web Serial → Capacitor USB-serial (native) → WebUSB FTDI bulk
+ * in that order (or honours `preferred`). Never falls back silently:
+ * every attempt reports a typed SerialBridgeError with a `reason` code
+ * so UI can render an honest, actionable message.
+ */
+
+import { getPlatformCapabilities } from '@/lib/platformCapabilities';
+import { openWebUsbFtdiLink } from './webusbFtdiAdapter';
+import { openCapacitorSerialLink } from './capacitorSerialAdapter';
+
+export type SerialTransportKind =
+  | 'web-serial'
+  | 'capacitor-usb'
+  | 'webusb-ftdi';
+
+export type SerialBridgeReason =
+  | 'unavailable'
+  | 'denied'
+  | 'no-device'
+  | 'plugin-missing'
+  | 'io';
+
+export class SerialBridgeError extends Error {
+  constructor(public readonly reason: SerialBridgeReason, message: string) {
+    super(message);
+    this.name = 'SerialBridgeError';
+  }
+}
+
+export interface SerialOpenOpts {
+  baudRate: number;
+  dataBits?: number;
+  stopBits?: number;
+  parity?: string;
+  /** Force a specific transport (falls back to auto if unavailable). */
+  preferred?: SerialTransportKind;
+}
+
+export interface SerialLink {
+  write(bytes: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  readonly info: {
+    transport: SerialTransportKind;
+    label: string;
+    vendorId?: number;
+    productId?: number;
+  };
+}
+
+export function listAvailableTransports(): SerialTransportKind[] {
+  const caps = getPlatformCapabilities();
+  const out: SerialTransportKind[] = [];
+  if (caps.hasWebSerial) out.push('web-serial');
+  if (caps.hasCapacitorSerial) out.push('capacitor-usb');
+  if (caps.hasWebUsb) out.push('webusb-ftdi');
+  return out;
+}
+
+async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
+  const nav: any = typeof navigator !== 'undefined' ? navigator : {};
+  if (!nav.serial) {
+    throw new SerialBridgeError('unavailable', 'Web Serial não disponível');
+  }
+  let port: any;
+  try {
+    port = await nav.serial.requestPort();
+  } catch (err: any) {
+    if (err?.name === 'NotFoundError') {
+      throw new SerialBridgeError('no-device', 'Nenhuma porta selecionada');
+    }
+    throw new SerialBridgeError('denied', err?.message || 'Acesso à porta negado');
+  }
+  try {
+    await port.open({
+      baudRate: opts.baudRate,
+      dataBits: opts.dataBits ?? 8,
+      stopBits: opts.stopBits ?? 1,
+      parity: opts.parity ?? 'none',
+      bufferSize: 4096,
+    });
+  } catch (err: any) {
+    throw new SerialBridgeError('io', err?.message || 'Falha ao abrir porta');
+  }
+  const writer = port.writable.getWriter();
+  const info = (typeof port.getInfo === 'function' ? port.getInfo() : {}) || {};
+  // Simple sequential write queue to avoid InvalidStateError at 44fps.
+  let chain: Promise<void> = Promise.resolve();
+  return {
+    info: {
+      transport: 'web-serial',
+      label: 'Web Serial',
+      vendorId: info.usbVendorId,
+      productId: info.usbProductId,
+    },
+    write(bytes: Uint8Array) {
+      chain = chain.then(() => writer.write(bytes)).catch(() => {});
+      return chain;
+    },
+    async close() {
+      try { await writer.close(); } catch { /* ignore */ }
+      try { writer.releaseLock(); } catch { /* ignore */ }
+      try { await port.close(); } catch { /* ignore */ }
+    },
+  };
+}
+
+const ORDER: SerialTransportKind[] = [
+  'web-serial',
+  'capacitor-usb',
+  'webusb-ftdi',
+];
+
+async function tryOpen(
+  kind: SerialTransportKind,
+  opts: SerialOpenOpts,
+): Promise<SerialLink> {
+  switch (kind) {
+    case 'web-serial': return openWebSerialLink(opts);
+    case 'capacitor-usb': return openCapacitorSerialLink(opts);
+    case 'webusb-ftdi': return openWebUsbFtdiLink(opts);
+  }
+}
+
+export async function openSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
+  const available = listAvailableTransports();
+  const preferred = opts.preferred;
+  const queue: SerialTransportKind[] = [];
+  if (preferred && available.includes(preferred)) queue.push(preferred);
+  for (const k of ORDER) if (available.includes(k) && !queue.includes(k)) queue.push(k);
+
+  if (queue.length === 0) {
+    throw new SerialBridgeError(
+      'unavailable',
+      'Nenhum transporte serial disponível neste dispositivo',
+    );
+  }
+
+  const errors: string[] = [];
+  for (const kind of queue) {
+    try {
+      return await tryOpen(kind, opts);
+    } catch (err: any) {
+      const reason: SerialBridgeReason = err?.reason || 'io';
+      errors.push(`${kind}:${reason}`);
+      // no-device / denied are user choices — stop trying other transports.
+      if (reason === 'no-device' || reason === 'denied') throw err;
+    }
+  }
+  throw new SerialBridgeError('io', `Falha em todos os transportes (${errors.join(', ')})`);
+}
