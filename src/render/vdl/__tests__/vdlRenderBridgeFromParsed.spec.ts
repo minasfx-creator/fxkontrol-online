@@ -27,10 +27,10 @@ describe('buildVdlRenderPlanFromParsed', () => {
 
   it('auto-types raw `adjustments[]` via toTypedAdjustments()', () => {
     const plan = buildVdlRenderPlanFromParsed({
-      adjustments: ['Very Big', 'Fast'],
+      adjustments: ['very big', 'fast'],
     });
-    // "Very Big" → size↑; "Fast" → speed↑
-    expect(plan.adjustments.size).toBeGreaterThan(1);
+    // "very big" → spread↑; "fast" → speed↑ (per ADJ_MAP)
+    expect(plan.adjustments.spread).toBeGreaterThan(1);
     expect(plan.adjustments.speed).toBeGreaterThan(1);
   });
 
