@@ -7,6 +7,12 @@ import { useDisplayStore } from '@/store/useDisplayStore';
 import { ambientSound } from '@/lib/ambientSound';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import DockBar from '@/components/DockBar';
+import { useFormationTransformShortcuts } from '@/hooks/useFormationTransformShortcuts';
+
+function EditorTransformShortcuts() {
+  useFormationTransformShortcuts();
+  return null;
+}
 
 // RenderCounterOverlay (dev) removido — Joi é produto final, sem instrumentação dev.
 const RenderCounterOverlay = () => null;
@@ -188,6 +194,7 @@ export default function MainLayout() {
         <Suspense fallback={null}>
           <RotationDock />
           <CommsDock />
+          <EditorTransformShortcuts />
         </Suspense>
       )}
 
