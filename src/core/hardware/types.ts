@@ -19,7 +19,8 @@ export type HardwareDeviceCategory =
   | 'dmx-interface'    // USB-DMX
   | 'fireone-profile'  // FireOne export profile (logical)
   | 'timecode-reader'  // LTC/SMPTE
-  | 'drone-bridge';    // Drone telemetry bridge
+  | 'drone-bridge'     // Drone telemetry bridge
+  | 'fxk32q-module';   // FXK32Q ESP32-S3 32-channel pyro module
 
 export interface HardwareCapabilities {
   canRead: boolean;

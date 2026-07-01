@@ -9,6 +9,7 @@
 import { useCallback, useState } from 'react';
 import { openSerialLink, type SerialLink, SerialBridgeError } from '@/lib/transport/serialBridge';
 import { isEnabled } from '@/lib/featureFlags';
+import { fxk32qAdapter } from '@/core/hardware/adapters/FXK32QAdapter';
 
 type Step = 'welcome' | 'connect' | 'handshake' | 'success' | 'error';
 
@@ -36,18 +37,25 @@ export default function PairingFXK32Q() {
     setStep('connect');
     setError('');
     try {
+      const t0 = performance.now();
       const l = await openSerialLink({ baudRate: FXK32Q_BAUD });
       setLink(l);
+      const transport = 'serial_usb' as const; // all SerialBridge kinds are USB variants
+      fxk32qAdapter.markConnected({ transport });
       setStep('handshake');
       const timeout = new Promise<never>((_, rej) =>
         setTimeout(() => rej(new Error('Handshake timeout (3s)')), 3000),
       );
       const info = await Promise.race([queryHandshake(l), timeout]);
+      const latencyMs = Math.round(performance.now() - t0);
+      fxk32qAdapter.markHandshakeOk({ firmware: info, latencyMs });
       setInfo(info);
       setStep('success');
     } catch (err) {
       const reason =
         err instanceof SerialBridgeError ? `${err.reason}: ${err.message}` : (err as Error).message;
+      fxk32qAdapter.markError(reason);
+      fxk32qAdapter.markDisconnected();
       setError(reason);
       setStep('error');
     }
@@ -55,6 +63,7 @@ export default function PairingFXK32Q() {
 
   const disconnect = useCallback(async () => {
     if (link) await link.close();
+    fxk32qAdapter.markDisconnected();
     setLink(null);
     setStep('welcome');
     setInfo('');
