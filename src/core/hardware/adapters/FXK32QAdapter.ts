@@ -173,13 +173,14 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
    */
   markHandshakeTimeout(): number {
     this._handshakeTimeouts += 1;
-    if (this._handshakeTimeouts >= HANDSHAKE_RETRY_BUDGET) {
-      this.markDisconnected();
+    const count = this._handshakeTimeouts;
+    if (count >= HANDSHAKE_RETRY_BUDGET) {
+      this.markDisconnected(); // resets the counter internally
       this._state.lastError = 'Handshake retries exhausted';
-      return this._handshakeTimeouts;
+      return count;
     }
-    this._state.lastError = `Handshake timeout (${this._handshakeTimeouts}/${HANDSHAKE_RETRY_BUDGET})`;
-    return this._handshakeTimeouts;
+    this._state.lastError = `Handshake timeout (${count}/${HANDSHAKE_RETRY_BUDGET})`;
+    return count;
   }
 
   markError(message: string): void {
