@@ -52,12 +52,43 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
   const [fps, setFps] = useState(44);
   const [streaming, setStreaming] = useState(false);
   const channelsRef = useRef(new Uint8Array(512));
+  const [detectedLabel, setDetectedLabel] = useState<string | null>(null);
+  const [detecting, setDetecting] = useState(false);
 
   const caps = useMemo(() => getPlatformCapabilities(), []);
   const transports = useMemo(() => listAvailableTransports(), []);
   const supported = transports.length > 0;
   const iosNoTransport = caps.platform === 'ios' && !supported;
   const activeTransport = stream ? stream.link.info.transport : transports[0];
+
+  // Silent auto-detect on mount — pre-selects the right adapter when a
+  // known FTDI/DMXking device is already authorized in the browser.
+  useEffect(() => {
+    if (!supported) return;
+    autoDetectDmxAdapter().then(r => {
+      if (r) {
+        setSelectedAdapter(r.adapter);
+        setDetectedLabel(r.label);
+      }
+    }).catch(() => {});
+  }, [supported]);
+
+  const handleAutoDetect = useCallback(async () => {
+    setDetecting(true);
+    try {
+      const r = await autoDetectDmxAdapter({ promptIfMissing: true });
+      if (r) {
+        setSelectedAdapter(r.adapter);
+        setDetectedLabel(r.label);
+        toast.success(`🎯 Detectado: ${r.label} → ${r.adapter.name}`);
+      } else {
+        toast.info('Nenhum USB-DMX conhecido detectado');
+      }
+    } finally {
+      setDetecting(false);
+    }
+  }, []);
+
 
 
   const handleOpenPort = useCallback(async () => {
