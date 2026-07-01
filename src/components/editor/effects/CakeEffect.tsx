@@ -343,6 +343,176 @@ function CakeShot({
 }
 
 // ═══════════════════════════════════════════════════════════════════════
+// VDL `with …` modifier overlays (mine / petal / tail)
+// ═══════════════════════════════════════════════════════════════════════
+
+interface WithModifierLite {
+  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars';
+  shape?: string;
+  color?: string;
+  colorName?: string;
+  raw?: string;
+}
+
+/**
+ * Renders per-shot overlays for VDL `with …` modifiers.
+ * - **mine**: ground fountain at the pad, sync'd to shot ignition (t≈0..0.18).
+ * - **tail**: extra bright ascent trail during lift phase.
+ * - **petal**: additional colored ring at burst apex.
+ * All scaled by VDL adjustments.size / .brightness / .lifetime.
+ */
+function CakeShotModifiers({
+  offset,
+  progress,
+  angle,
+  caliber,
+  modifiers,
+  sizeMul,
+  brightMul,
+  lifeMul,
+  fallbackColor,
+}: {
+  offset: [number, number, number];
+  progress: number;
+  angle: number;
+  caliber: number;
+  modifiers: WithModifierLite[];
+  sizeMul: number;
+  brightMul: number;
+  lifeMul: number;
+  fallbackColor: string;
+}) {
+  const screen = useMemo(() => getThreeBlending('screen'), []);
+  const breakH = useMemo(() => getBreakHeight(caliber), [caliber]);
+  if (progress <= 0 || progress >= 1) return null;
+
+  const liftFraction = 0.25;
+  const burstProg = progress < liftFraction ? -1 : (progress - liftFraction) / (1 - liftFraction);
+
+  return (
+    <group position={offset}>
+      {modifiers.map((mod, idx) => {
+        const modColor = mod.color ?? fallbackColor;
+
+        // ── MINE: ground fountain at ignition ──
+        if (mod.kind === 'mine' || mod.kind === 'bouquet') {
+          const mineWindow = 0.18 * lifeMul;
+          if (progress > mineWindow) return null;
+          const t = progress / mineWindow;
+          const fade = 1 - t;
+          const jets = 7;
+          const height = (2.4 + caliber * 0.3) * sizeMul * t;
+          return (
+            <group key={`mine-${idx}`}>
+              {Array.from({ length: jets }).map((_, j) => {
+                const jAng = (j / jets) * Math.PI * 2;
+                const spread = 0.4 + t * 1.2;
+                const jx = Math.cos(jAng) * spread;
+                const jz = Math.sin(jAng) * spread;
+                return (
+                  <mesh key={j} position={[jx, height * (0.5 + (j % 3) * 0.15), jz]}>
+                    <sphereGeometry args={[0.08 + caliber * 0.02, 5, 5]} />
+                    <meshBasicMaterial
+                      color={modColor}
+                      transparent
+                      opacity={Math.min(1, 0.9 * fade * brightMul)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+              {/* muzzle flash */}
+              <mesh position={[0, 0.1, 0]}>
+                <sphereGeometry args={[0.35 + caliber * 0.1, 8, 8]} />
+                <meshBasicMaterial
+                  color="#FFEEAA"
+                  transparent
+                  opacity={0.6 * fade}
+                  blending={screen.blending}
+                  blendEquation={screen.blendEquation}
+                  blendSrc={screen.blendSrc as any}
+                  blendDst={screen.blendDst as any}
+                  depthWrite={false}
+                  depthTest={false}
+                />
+              </mesh>
+            </group>
+          );
+        }
+
+        // ── TAIL: extra ascent trail during lift ──
+        if (mod.kind === 'tail') {
+          if (progress >= liftFraction) return null;
+          const lp = progress / liftFraction;
+          const y = lp * breakH;
+          const lateralX = Math.sin(angle) * lp * breakH;
+          const trailLen = 12;
+          return (
+            <group key={`tail-${idx}`}>
+              {Array.from({ length: trailLen }).map((_, j) => {
+                const ty = y * (1 - j * 0.075);
+                const fade = Math.pow(1 - j / trailLen, 1.6);
+                return (
+                  <mesh key={j} position={[lateralX * (1 - j * 0.06), ty, 0]}>
+                    <sphereGeometry args={[(0.04 + caliber * 0.008) * sizeMul, 4, 4]} />
+                    <meshBasicMaterial
+                      color={modColor}
+                      transparent
+                      opacity={Math.min(1, 0.55 * fade * brightMul * lifeMul)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          );
+        }
+
+        // ── PETAL: additional colored ring at burst apex ──
+        if (mod.kind === 'petal') {
+          if (burstProg < 0 || burstProg > 0.85) return null;
+          const ringCount = 18;
+          const ringR = (1.2 + caliber * 0.4) * sizeMul * (0.4 + burstProg * 0.8);
+          const centerX = Math.sin(angle) * breakH;
+          const fade = 1 - burstProg / 0.85;
+          const shape = (mod.shape ?? 'ring').toLowerCase();
+          const flatten = shape === 'palm' || shape === 'willow' || shape === 'kamuro' ? 0.2 : 1.0;
+          return (
+            <group key={`petal-${idx}`} position={[centerX, breakH, 0]}>
+              {Array.from({ length: ringCount }).map((_, j) => {
+                const a = (j / ringCount) * Math.PI * 2;
+                const rx = Math.cos(a) * ringR;
+                const rz = Math.sin(a) * ringR * flatten;
+                return (
+                  <mesh key={j} position={[rx, 0, rz]}>
+                    <sphereGeometry args={[0.09 + caliber * 0.02, 5, 5]} />
+                    <meshBasicMaterial
+                      color={modColor}
+                      transparent
+                      opacity={Math.min(1, 0.85 * fade * brightMul)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          );
+        }
+
+        // mixedStars — handled by main burst color mix, nothing extra here.
+        return null;
+      })}
+    </group>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
 // Main CakeEffect Component
 // ═══════════════════════════════════════════════════════════════════════
 
@@ -378,12 +548,24 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments` multipliers (spread/speed/size). */
-  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers + `withModifiers`. */
+  vdlPlan?: {
+    adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
+    withModifiers?: WithModifierLite[];
+  };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
   const vdlSpread = vdlPlan?.adjustments?.spread ?? 1;
   const vdlSpeed = vdlPlan?.adjustments?.speed ?? 1;
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
+  const vdlBrightness = vdlPlan?.adjustments?.brightness ?? 1;
+  const vdlLifetime = vdlPlan?.adjustments?.lifetime ?? 1;
+  const withModifiers = useMemo<WithModifierLite[]>(() => {
+    if (!isEnabled('r_vdl_with_modifiers_v1')) return [];
+    const raw = vdlPlan?.withModifiers ?? [];
+    // Only render kinds that have dedicated overlays.
+    return raw.filter((m) => m.kind === 'mine' || m.kind === 'bouquet' || m.kind === 'petal' || m.kind === 'tail');
+  }, [vdlPlan?.withModifiers]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
@@ -467,16 +649,31 @@ export default function CakeEffect({
       {shots.map((shot, i) => {
         const shotDuration = (1 / shotCount) * (2.0 + caliber * 0.3); // larger caliber = longer per-shot duration
         const shotProgress = (progress - shot.delay) / shotDuration;
+        const clamped = Math.max(0, Math.min(1, shotProgress));
         return (
-          <CakeShot
-            key={i}
-            offset={shot.offset}
-            color={effectiveColor}
-            progress={Math.max(0, Math.min(1, shotProgress))}
-            seed={shot.seed}
-            angle={shot.angle}
-            caliber={caliber}
-          />
+          <group key={i}>
+            <CakeShot
+              offset={shot.offset}
+              color={effectiveColor}
+              progress={clamped}
+              seed={shot.seed}
+              angle={shot.angle}
+              caliber={caliber}
+            />
+            {withModifiers.length > 0 && (
+              <CakeShotModifiers
+                offset={shot.offset}
+                progress={clamped}
+                angle={shot.angle}
+                caliber={caliber}
+                modifiers={withModifiers}
+                sizeMul={Math.max(0.4, Math.min(2.2, vdlSize))}
+                brightMul={Math.max(0.4, Math.min(2.2, vdlBrightness))}
+                lifeMul={Math.max(0.4, Math.min(2.5, vdlLifetime))}
+                fallbackColor={effectiveColor}
+              />
+            )}
+          </group>
         );
       })}
     </group>
