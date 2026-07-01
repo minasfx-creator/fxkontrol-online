@@ -42,6 +42,7 @@ export default function MineEffect({
   launchPitch = 85,
   pattern = 'fan',
   presetId,
+  vdlPlan,
 }: {
   position: [number, number, number];
   color: string;
@@ -55,7 +56,13 @@ export default function MineEffect({
   pattern?: MinePattern;
   /** Canonical Finale Mine preset id (rev5–7). Overrides body color and applies tail strobe. */
   presetId?: string;
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers (size/spread/brightness). */
+  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
+  // VDL adjustment multipliers (Very Big → size↑, Wide → spread↑, etc.).
+  // Falls back to neutral 1.0 when no plan present.
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
+  const vdlSpread = vdlPlan?.adjustments?.spread ?? 1;
   // Resolve canonical Finale Mine preset (rev5–7). Overrides body color and
   // tail strobe. Geometry/lifetime/count remain renderer-driven for now.
   const preset = useMemo(
@@ -65,7 +72,10 @@ export default function MineEffect({
   const effectiveColor = preset?.color ?? color;
   const tailStrobeHz = preset?.strobeHz ?? 0;
 
-  const count = useMemo(() => Math.min(600, Math.round(200 + caliber * caliber * 14)), [caliber]);
+  const count = useMemo(
+    () => Math.min(900, Math.round((200 + caliber * caliber * 14) * Math.min(1.5, Math.max(0.6, vdlSize)))),
+    [caliber, vdlSize],
+  );
   const pointsRef = useRef<THREE.Points>(null);
   const smokePointsRef = useRef<THREE.Points>(null);
   const trailRef = useRef<THREE.LineSegments>(null);
