@@ -108,16 +108,41 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
           <Cable className="w-4 h-4 text-primary" />
           <h3 className="text-xs font-black uppercase tracking-wider text-foreground">DMX Output</h3>
         </div>
-        <Badge variant={streaming ? 'default' : 'secondary'} className="text-[8px]">
-          {streaming ? 'Streaming' : stream ? 'Pronto' : 'Desconectado'}
-        </Badge>
+        <div className="flex items-center gap-1">
+          {activeTransport && (
+            <Badge variant="outline" className="text-[8px]">
+              {TRANSPORT_LABEL[activeTransport]}
+            </Badge>
+          )}
+          <Badge variant={streaming ? 'default' : 'secondary'} className="text-[8px]">
+            {streaming ? 'Streaming' : stream ? 'Pronto' : supported ? 'Desconectado' : 'Indisponível'}
+          </Badge>
+        </div>
       </div>
 
-      {!supported && (
-        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2">
-          <p className="text-[9px] text-destructive">WebSerial não disponível. Use Chrome/Edge ou o app nativo.</p>
+      {iosNoTransport && (
+        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">
+          <p className="text-[10px] text-destructive font-semibold">USB-C DMX indisponível em iOS</p>
+          <p className="text-[9px] text-muted-foreground">
+            Adaptadores FTDI genéricos não são reconhecidos pelo iOS (restrição MFi). Use Art-Net Wi-Fi.
+          </p>
+          {onSwitchToArtNet && (
+            <Button size="sm" variant="outline" className="h-7 text-[9px] w-full" onClick={onSwitchToArtNet}>
+              <Wifi className="w-3 h-3 mr-1" /> Trocar para Art-Net
+            </Button>
+          )}
         </div>
       )}
+
+      {!supported && !iosNoTransport && (
+        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2">
+          <p className="text-[9px] text-destructive">
+            Nenhum transporte USB serial disponível. Use Chrome/Edge, app Android nativo, ou Art-Net Wi-Fi.
+          </p>
+        </div>
+      )}
+
+
 
       {/* Adapter selection */}
       <div className="space-y-1">
