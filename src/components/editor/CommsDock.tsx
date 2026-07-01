@@ -93,7 +93,7 @@ function TeamTab() {
 
   const send = useCallback(() => {
     if (!text.trim()) return;
-    haptics.light();
+    haptics.tap();
     post(text, { channel: active === 'all' ? 'ops' : active, priority: prio });
     setText('');
   }, [text, active, prio, post]);
@@ -105,7 +105,7 @@ function TeamTab() {
         {CHANNELS.map(c => (
           <button
             key={c.id}
-            onClick={() => { haptics.light(); setActive(c.id); }}
+            onClick={() => { haptics.tap(); setActive(c.id); }}
             className={cn(
               'flex-1 px-1 py-1 rounded text-[9px] font-mono uppercase tracking-wider transition-colors',
               active === c.id ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-foreground'
@@ -233,7 +233,7 @@ function PttTab() {
   const listening = (voice as any)?.state === 'listening';
 
   const holdStart = useCallback(() => {
-    haptics.medium();
+    haptics.select();
     (voice as any)?.start?.();
     startMeter();
   }, [voice, startMeter]);
@@ -346,7 +346,7 @@ function CommsDockBody() {
         {TABS.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
-            onClick={() => { haptics.light(); setTab(id); }}
+            onClick={() => { haptics.tap(); setTab(id); }}
             className={cn(
               'flex-1 flex items-center justify-center gap-1 px-1 py-1.5 rounded text-[9px] font-mono uppercase tracking-wider transition-colors',
               tab === id ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-foreground'

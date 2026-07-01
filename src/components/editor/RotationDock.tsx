@@ -44,7 +44,7 @@ function RotationDockBody() {
   const s = useFormationTransformStore();
 
   const nudge = useCallback((k: 'heading' | 'pitch' | 'roll', delta: number) => {
-    haptics.light();
+    haptics.tap();
     const cur = s[k];
     if (k === 'heading') s.setHeading((cur + delta + 360) % 360);
     else if (k === 'pitch') s.setPitch(Math.max(-90, Math.min(90, cur + delta)));
@@ -67,7 +67,7 @@ function RotationDockBody() {
         {FORMATION_PRESETS.map((p) => (
           <button
             key={p.id}
-            onClick={() => { haptics.light(); s.applyPreset(p.id); }}
+            onClick={() => { haptics.tap(); s.applyPreset(p.id); }}
             title={p.hint}
             className="px-1.5 py-1.5 rounded-md text-[9px] font-mono uppercase tracking-wider bg-muted/20 hover:bg-primary/20 hover:text-primary border border-border/25 transition-colors"
           >
@@ -102,7 +102,7 @@ function RotationDockBody() {
       {/* Mirror */}
       <div className="flex items-center gap-1.5">
         <button
-          onClick={() => { haptics.light(); s.toggleMirrorH(); }}
+          onClick={() => { haptics.tap(); s.toggleMirrorH(); }}
           className={cn(
             'flex-1 flex items-center justify-center gap-1 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider border transition-colors',
             s.mirrorH ? 'bg-primary/20 text-primary border-primary/40' : 'bg-muted/15 border-border/25 text-muted-foreground hover:text-foreground'
@@ -111,7 +111,7 @@ function RotationDockBody() {
           <FlipHorizontal2 className="w-3 h-3" /> H
         </button>
         <button
-          onClick={() => { haptics.light(); s.toggleMirrorV(); }}
+          onClick={() => { haptics.tap(); s.toggleMirrorV(); }}
           className={cn(
             'flex-1 flex items-center justify-center gap-1 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider border transition-colors',
             s.mirrorV ? 'bg-primary/20 text-primary border-primary/40' : 'bg-muted/15 border-border/25 text-muted-foreground hover:text-foreground'
@@ -150,7 +150,7 @@ function RotationDockBody() {
             {BASELINES.map((b) => (
               <button
                 key={b.id}
-                onClick={() => { haptics.light(); s.setBaseline(b.id); }}
+                onClick={() => { haptics.tap(); s.setBaseline(b.id); }}
                 className={cn(
                   'py-1 rounded text-[9px] font-mono uppercase transition-colors',
                   s.baseline === b.id ? 'bg-primary/20 text-primary' : 'bg-muted/15 text-muted-foreground hover:text-foreground'
@@ -173,7 +173,7 @@ function RotationDockBody() {
       <Button
         variant="ghost"
         size="sm"
-        onClick={() => { haptics.medium(); s.reset(); }}
+        onClick={() => { haptics.select(); s.reset(); }}
         className="w-full h-7 text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-destructive"
       >
         Reset transform
