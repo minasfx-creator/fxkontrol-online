@@ -29,6 +29,19 @@ import {
   parseCakeDescription,
   type CakeDescription,
 } from './vdlCakeDescriptions';
+import {
+  buildVdlRenderPlanFromParsed,
+  type VdlRenderPlan,
+} from '@/render/vdl/vdlRenderBridge';
+
+/** Safe bridge call — never throws so parser callers stay resilient. */
+function _buildRenderPlanSafe(v: VDLResult): VdlRenderPlan | undefined {
+  try {
+    return buildVdlRenderPlanFromParsed(v as unknown as Parameters<typeof buildVdlRenderPlanFromParsed>[0]);
+  } catch {
+    return undefined;
+  }
+}
 
 export interface VDLResult {
   caliber: number;
