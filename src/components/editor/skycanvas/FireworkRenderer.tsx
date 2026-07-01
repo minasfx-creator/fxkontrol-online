@@ -62,6 +62,7 @@ import {
   BubbleMachineEffect,
   GirandolaEffect,
   RocketEffect,
+  ShellBurstVdlOverlay,
 } from '../effects';
 import QuadcopterModel from '../QuadcopterModel';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
