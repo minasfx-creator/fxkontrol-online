@@ -95,6 +95,12 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
   const info = (typeof port.getInfo === 'function' ? port.getInfo() : {}) || {};
   // Simple sequential write queue to avoid InvalidStateError at 44fps.
   let chain: Promise<void> = Promise.resolve();
+  // Shared reader — created lazily on first read() call.
+  let reader: any = null;
+  function ensureReader() {
+    if (!reader && port.readable) reader = port.readable.getReader();
+    return reader;
+  }
   return {
     info: {
       transport: 'web-serial',
@@ -106,13 +112,34 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
       chain = chain.then(() => writer.write(bytes)).catch(() => {});
       return chain;
     },
+    async read(timeoutMs: number) {
+      const r = ensureReader();
+      if (!r) return null;
+      let timer: any;
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), Math.max(1, timeoutMs));
+      });
+      try {
+        const race = await Promise.race([
+          r.read().then((res: any) => (res?.done ? null : (res?.value as Uint8Array) ?? null)),
+          timeout,
+        ]);
+        return race;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     async close() {
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch { /* ignore */ }
       try { await writer.close(); } catch { /* ignore */ }
       try { writer.releaseLock(); } catch { /* ignore */ }
       try { await port.close(); } catch { /* ignore */ }
     },
   };
 }
+
 
 const ORDER: SerialTransportKind[] = [
   'web-serial',
