@@ -40,7 +40,7 @@ export default function PairingFXK32Q() {
       const t0 = performance.now();
       const l = await openSerialLink({ baudRate: FXK32Q_BAUD });
       setLink(l);
-      const transport = (l.info.transport as 'serial_usb' | 'wifi') ?? 'serial_usb';
+      const transport = 'serial_usb' as const; // all SerialBridge kinds are USB variants
       fxk32qAdapter.markConnected({ transport });
       setStep('handshake');
       const timeout = new Promise<never>((_, rej) =>
