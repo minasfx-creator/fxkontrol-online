@@ -388,18 +388,49 @@ function clamp(x: number, lo: number, hi: number): number {
 }
 
 // ── Unified bridge entry point ──
+export interface CakeRowPlan {
+  rowIndex: number; // 0-based
+  pattern: string; // '' when unspecified
+  delayMs: number; // -1 when unspecified
+  durationMs: number; // -1 when unspecified
+  parallel: boolean;
+  tubeLabels: string[];
+}
+
 export interface VdlRenderPlan {
   tubes: TubeOffset[];
   cake: CakeSegmentPlan[];
   chain: ChainStep[];
   adjustments: AdjustmentMultipliers;
   withModifiers: NonNullable<VdlParsedLike['withModifiers']>;
-  /**
-   * Per-tube overrides from VDL exact-simulation syntax (`.../CAK`).
-   * When present, renderers should prefer this over `tubes[]` for cakes.
-   */
   exactTubes: NonNullable<VdlParsedLike['exactTubes']>;
+  /** Per-row firing plan derived from cakeDescription.rowSpecs. Empty when absent. */
+  rowPlans: CakeRowPlan[];
   active: boolean;
+}
+
+function resolveRowPlans(parsed: VdlParsedLike): CakeRowPlan[] {
+  const desc = parsed.cakeDescription;
+  if (!desc || !desc.rowSpecs || desc.rowSpecs.length === 0) return [];
+  const bodyPattern = (desc.bodyFiringPattern ?? '').trim();
+  const out: CakeRowPlan[] = [];
+  for (const spec of desc.rowSpecs) {
+    const rows = Array.isArray(spec.rows) ? spec.rows : [];
+    const f = spec.firing;
+    for (const r of rows) {
+      const rowIndex = Math.max(0, (r | 0) - 1);
+      out.push({
+        rowIndex,
+        pattern: (f?.pattern ?? bodyPattern ?? '').trim(),
+        delayMs: typeof f?.delayMs === 'number' ? f.delayMs : -1,
+        durationMs: typeof f?.durationMs === 'number' ? f.durationMs : -1,
+        parallel: !!f?.parallel,
+        tubeLabels: Array.isArray(f?.tubeLabels) ? f!.tubeLabels : [],
+      });
+    }
+  }
+  out.sort((a, b) => a.rowIndex - b.rowIndex);
+  return out;
 }
 
 export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRenderPlan {
@@ -412,11 +443,10 @@ export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRen
       adjustments: { ...NEUTRAL },
       withModifiers: [],
       exactTubes: [],
+      rowPlans: [],
       active: false,
     };
   }
-  // Normalize dual-shape fields — parser emits singular `firingPattern`
-  // and raw `adjustments[]`; older callers use plural/typed variants.
   const primaryPattern = parsed.firingPatterns?.[0] ?? parsed.firingPattern;
   const normalized: VdlParsedLike =
     parsed.typedAdjustments || !parsed.adjustments?.length
@@ -430,6 +460,7 @@ export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRen
     adjustments: resolveAdjustments(normalized),
     withModifiers: parsed.withModifiers ?? [],
     exactTubes: parsed.exactTubes ?? [],
+    rowPlans: resolveRowPlans(normalized),
     active: true,
   };
 }
