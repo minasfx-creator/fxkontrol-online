@@ -1749,7 +1749,7 @@ export function TimelineEffects() {
 
         if (eid.startsWith('comet-')) {
           const isWaterfall = eid === 'comet-02';
-          return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} mode={isWaterfall ? 'waterfall' : 'rising'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={isWaterfall ? 90 : launchPitch} />;
+          return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} mode={isWaterfall ? 'waterfall' : 'rising'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={isWaterfall ? 90 : launchPitch} vdlPlan={vdlPlan} />;
         }
         if (eid.startsWith('mburst-')) return <MultiBurstEffect key={item.id} position={burstPos} color={effect.color} progress={progress} burstCount={eid === 'mburst-02' ? 5 : 3} caliber={caliber} />;
         if (eid.startsWith('fan-')) return <FanEffect key={item.id} position={pos} color={effect.color} progress={progress} spreadAngle={eid === 'fan-02' ? 180 : 90} caliber={caliber} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
