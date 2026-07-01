@@ -663,7 +663,7 @@ export default function CakeEffect({
     }
 
     return s;
-  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed]);
+  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed, exactTubes]);
 
   const launchRotation = useMemo(() => {
     const headingRad = -(launchHeading || 0) * Math.PI / 180;
