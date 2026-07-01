@@ -11,24 +11,39 @@ function make(kind: TypedAdjustment['kind'], intensity: number): TypedAdjustment
 }
 
 describe('resolveAdjustments — extended kind coverage', () => {
-  it('stars/trailThickness/trailLength → size axis', () => {
-    for (const k of ['stars', 'trailThickness', 'trailLength'] as const) {
-      const r = resolveAdjustments({ typedAdjustments: [make(k, 2)] } as any);
-      expect(r.size, `${k} should nudge size`).toBeGreaterThan(1);
-      expect(r.spread, `${k} must not spill into spread`).toBe(1);
-    }
+  it('stars → dedicated stars axis (+ gentle size hint)', () => {
+    const r = resolveAdjustments({ typedAdjustments: [make('stars', 2)] } as any);
+    expect(r.stars).toBeGreaterThan(1);
+    expect(r.size).toBeGreaterThan(1);
+    expect(r.spread).toBe(1);
   });
 
-  it('trailBrightness/tipBrightness → brightness axis', () => {
+  it('trailThickness → dedicated field (+ size hint)', () => {
+    const r = resolveAdjustments({ typedAdjustments: [make('trailThickness', 2)] } as any);
+    expect(r.trailThickness).toBeGreaterThan(1);
+    expect(r.size).toBeGreaterThan(1);
+    expect(r.spread).toBe(1);
+  });
+
+  it('trailLength → dedicated field (+ lifetime hint, not size)', () => {
+    const r = resolveAdjustments({ typedAdjustments: [make('trailLength', 2)] } as any);
+    expect(r.trailLength).toBeGreaterThan(1);
+    expect(r.lifetime).toBeGreaterThan(1);
+    expect(r.spread).toBe(1);
+  });
+
+  it('trailBrightness/tipBrightness → typed fields (+ brightness hint)', () => {
     for (const k of ['trailBrightness', 'tipBrightness'] as const) {
       const r = resolveAdjustments({ typedAdjustments: [make(k, 3)] } as any);
+      expect(r[k]).toBeGreaterThan(1);
       expect(r.brightness).toBeGreaterThan(1);
       expect(r.size).toBe(1);
     }
   });
 
-  it('droopy → lifetime axis', () => {
+  it('droopy → droopy axis (+ lifetime hint)', () => {
     const r = resolveAdjustments({ typedAdjustments: [make('droopy', 2)] } as any);
+    expect(r.droopy).toBeGreaterThan(1);
     expect(r.lifetime).toBeGreaterThan(1);
   });
 

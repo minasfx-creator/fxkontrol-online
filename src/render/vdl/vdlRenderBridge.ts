@@ -179,15 +179,44 @@ export function resolveChainSchedule(parsed: VdlParsedLike): ChainStep[] {
 }
 
 // ── Adjustments → multipliers on physical params ──
+//
+// Two-layer model:
+//   1. Legacy aggregate axes (spread/speed/lifetime/brightness/size) —
+//      preserved for consumers that read a single "global feel".
+//   2. Typed per-property axes (stars/height/trail*/tip*/droopy/uniformity)
+//      — each `AdjustmentKind` writes to exactly one dedicated field so
+//      renderers can wire the RIGHT property (e.g. `trailLength` scales
+//      trail texture UV, not spark size).
+//
+// `resolvePartAdjustment(mult, part)` composes the aggregate + relevant
+// typed slice into a per-part view (base/tail/tip/mine/petal) that
+// `ShellBurstVdlOverlay`, `CakeShotModifiers`, and `CometEffect` can
+// consume without knowing about the internal kind list.
 export interface AdjustmentMultipliers {
+  // Aggregate axes (back-compat)
   spread: number;
   speed: number;
   lifetime: number;
   brightness: number;
   size: number;
+  // Typed per-property axes — 1:1 with AdjustmentKind
+  stars: number;            // dense/sparse → particle count
+  height: number;           // high/low → break apex / cake HTM
+  trailBrightness: number;  // bright trail / dim trail
+  trailLength: number;      // long trail / short trail
+  trailThickness: number;   // thick / thin trail
+  tipBrightness: number;    // bright tip / dim tip → star tip only
+  droopy: number;           // gerb/fountain hang time (part-scoped to tail)
+  /** >1 = ragged, <1 = uniform, 1 = neutral. Consumers use as jitter mul. */
+  uniformity: number;
 }
 
-const NEUTRAL: AdjustmentMultipliers = { spread: 1, speed: 1, lifetime: 1, brightness: 1, size: 1 };
+const NEUTRAL: AdjustmentMultipliers = {
+  spread: 1, speed: 1, lifetime: 1, brightness: 1, size: 1,
+  stars: 1, height: 1,
+  trailBrightness: 1, trailLength: 1, trailThickness: 1,
+  tipBrightness: 1, droopy: 1, uniformity: 1,
+};
 // Each ±1 intensity step nudges the target axis by ±12% (clamped to sensible bounds).
 const STEP = 0.12;
 
@@ -197,6 +226,7 @@ export function resolveAdjustments(parsed: VdlParsedLike): AdjustmentMultipliers
   for (const adj of parsed.typedAdjustments ?? []) {
     const factor = 1 + STEP * Math.max(-3, Math.min(3, adj.intensity));
     switch (adj.kind) {
+      // ── Aggregate-only axes ──
       case 'spread':
       case 'width':
         acc.spread *= factor;
@@ -207,28 +237,56 @@ export function resolveAdjustments(parsed: VdlParsedLike): AdjustmentMultipliers
         break;
       case 'lifetime':
       case 'duration':
-      case 'droopy':          // gerb/fountain hang time → lifetime
         acc.lifetime *= factor;
         break;
       case 'brightness':
       case 'intensity':
-      case 'trailBrightness': // tail glow
-      case 'tipBrightness':   // star tip glow
         acc.brightness *= factor;
         break;
       case 'size':
-      case 'height':
-      case 'stars':           // dense/sparse → visual mass proxy
-      case 'trailThickness':  // thick/thin trail → size
-      case 'trailLength':     // long/short trail → size proxy
         acc.size *= factor;
         break;
-      case 'ragged':          // uneven break → slight extra spread
-        acc.spread *= factor;
+
+      // ── Typed axes: write dedicated field + gentle aggregate hint ──
+      case 'stars':            // dense/sparse → count (primary) + mass hint (size)
+        acc.stars *= factor;
+        acc.size *= 1 + (factor - 1) * 0.35;
         break;
-      case 'uniform':         // regular break → slight tightening (invert)
-        acc.spread *= 1 / factor;
+      case 'height':           // apex/HTM
+        acc.height *= factor;
+        acc.size *= 1 + (factor - 1) * 0.15;
         break;
+      case 'trailBrightness':
+        acc.trailBrightness *= factor;
+        acc.brightness *= 1 + (factor - 1) * 0.4;
+        break;
+      case 'trailLength':
+        acc.trailLength *= factor;
+        acc.lifetime *= 1 + (factor - 1) * 0.3;
+        break;
+      case 'trailThickness':
+        acc.trailThickness *= factor;
+        acc.size *= 1 + (factor - 1) * 0.25;
+        break;
+      case 'tipBrightness':
+        acc.tipBrightness *= factor;
+        acc.brightness *= 1 + (factor - 1) * 0.25;
+        break;
+      case 'droopy':           // gerb/fountain hang time → scoped lifetime
+        acc.droopy *= factor;
+        acc.lifetime *= 1 + (factor - 1) * 0.6;
+        break;
+
+      // ── Break-uniformity axis ──
+      case 'ragged':
+        acc.uniformity *= factor;
+        acc.spread *= 1 + (factor - 1) * 0.5;
+        break;
+      case 'uniform':
+        acc.uniformity *= 1 / factor;
+        acc.spread *= 1 / (1 + (factor - 1) * 0.5);
+        break;
+
       default:
         // Unknown adjectives fall back to spread — matches Finale 3D "loose" tuning.
         acc.spread *= factor;
@@ -240,7 +298,74 @@ export function resolveAdjustments(parsed: VdlParsedLike): AdjustmentMultipliers
   acc.lifetime = clamp(acc.lifetime, 0.4, 2.5);
   acc.brightness = clamp(acc.brightness, 0.4, 3);
   acc.size = clamp(acc.size, 0.4, 2.5);
+  acc.stars = clamp(acc.stars, 0.4, 3);
+  acc.height = clamp(acc.height, 0.4, 2.5);
+  acc.trailBrightness = clamp(acc.trailBrightness, 0.4, 3);
+  acc.trailLength = clamp(acc.trailLength, 0.3, 3);
+  acc.trailThickness = clamp(acc.trailThickness, 0.3, 3);
+  acc.tipBrightness = clamp(acc.tipBrightness, 0.4, 3);
+  acc.droopy = clamp(acc.droopy, 0.5, 2.5);
+  acc.uniformity = clamp(acc.uniformity, 0.4, 2);
   return acc;
+}
+
+// ── Per-part view ──
+export type EffectPart = 'base' | 'tail' | 'tip' | 'mine' | 'petal';
+
+export interface PartAdjustment {
+  spread: number;
+  speed: number;
+  lifetime: number;
+  brightness: number;
+  size: number;
+  count: number; // particle count multiplier
+}
+
+/**
+ * Compose a per-part multiplier view for a specific effect component.
+ * Base always contributes; typed slices apply where meaningful for the part.
+ */
+export function resolvePartAdjustment(
+  mult: AdjustmentMultipliers,
+  part: EffectPart,
+): PartAdjustment {
+  const base: PartAdjustment = {
+    spread: mult.spread,
+    speed: mult.speed,
+    lifetime: mult.lifetime,
+    brightness: mult.brightness,
+    size: mult.size,
+    count: mult.stars,
+  };
+  switch (part) {
+    case 'tail':
+      return {
+        ...base,
+        brightness: base.brightness * mult.trailBrightness,
+        lifetime: base.lifetime * mult.trailLength * mult.droopy,
+        size: base.size * mult.trailThickness,
+      };
+    case 'tip':
+      return {
+        ...base,
+        brightness: base.brightness * mult.tipBrightness,
+      };
+    case 'mine':
+      // Mines: spread + apex height dominate; break-uniformity applies.
+      return {
+        ...base,
+        spread: base.spread * mult.uniformity,
+        size: base.size * mult.height,
+      };
+    case 'petal':
+      return {
+        ...base,
+        spread: base.spread * mult.uniformity,
+      };
+    case 'base':
+    default:
+      return base;
+  }
 }
 
 function clamp(x: number, lo: number, hi: number): number {
