@@ -78,6 +78,8 @@ const FLAGS = {
   r_vdl_with_modifiers_v1: true,
   /** VDL exact-simulation per-tube (angle+delay) override for `.../CAK` cakes. */
   r_vdl_exact_tubes_v1: true,
+  /** VDL cakeDescription.rowSpecs → per-row heterogeneous firing in CakeEffect. */
+  r_vdl_row_plans_v1: true,
   /** VDL `with …` petal/tail overlays materialized on aerial ShellBurst. */
   r_vdl_shell_with_modifiers_v1: true,
   /** FWsim Wiring Step 5: extended palette + perTypeStars in shell burst. */
