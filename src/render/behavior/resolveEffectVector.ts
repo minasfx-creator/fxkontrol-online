@@ -25,9 +25,8 @@ function normalizePan(deg: number): number {
   if (v === -180) v = 180;
   return v;
 }
-function normalizeSpin(deg: number): number {
-  return normalizePan(deg);
-}
+// normalizeSpin removido — spin não afeta vetor (Ry(spin) é aplicado
+// downstream na orientação da estrela/asset, não no launch direction).
 function normalizeTilt(deg: number): number {
   // Clamp to [0, 180] — Finale 3D convention.
   if (!Number.isFinite(deg)) return 0;
