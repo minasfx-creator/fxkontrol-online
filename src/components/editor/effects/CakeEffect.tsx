@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { getBreakHeight, getMortarVelocity, GRAVITY, getStarLifetime, getCakeParticlesPerShot, getParticleSize, getBreakSpeed } from '@/lib/pyroPhysics';
 import { getThreeBlending } from '@/lib/niagaraBlenderRules';
 import { resolveCakeShotPresetProps } from '@/data/finalePresets';
+import { computeRowFiring, normalizeFiringPattern } from '@/lib/vdlFiringPatterns';
+import { isEnabled } from '@/lib/featureFlags';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Finale 3D Firing Pattern System
