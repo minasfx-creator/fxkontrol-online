@@ -1811,9 +1811,7 @@ export function TimelineEffects() {
                 caliber={caliber}
                 fallbackColor={effect.color}
                 modifiers={vdlPlan.withModifiers as any}
-                sizeMul={vdlPlan.adjustments?.size}
-                brightMul={vdlPlan.adjustments?.brightness}
-                lifeMul={vdlPlan.adjustments?.lifetime}
+                adjustments={vdlPlan.adjustments as any}
               />
             )}
           </group>
