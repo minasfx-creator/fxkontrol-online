@@ -35,6 +35,8 @@ export interface FXK32QState {
 }
 
 const CHANNELS = 32;
+/** Max consecutive handshake timeouts tolerated before we mark disconnected. */
+const HANDSHAKE_RETRY_BUDGET = 2;
 
 function initialState(): FXK32QState {
   return {
