@@ -35,6 +35,7 @@ export default function CometEffect({
   formulationId,
   launchHeading = 0,
   launchPitch = 85,
+  vdlPlan,
 }: {
   position: [number, number, number];
   color: string;
@@ -48,7 +49,12 @@ export default function CometEffect({
   formulationId?: string;
   launchHeading?: number;
   launchPitch?: number;
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers (lifetime/size/speed). */
+  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
+  // VDL adjustment multipliers (Long → lifetime↑, Big → size↑, Fast → speed↑).
+  const vdlLifetime = vdlPlan?.adjustments?.lifetime ?? 1;
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
   // Resolve mode (mode wins; direction is legacy alias)
   const effectiveMode: 'rising' | 'waterfall' = mode ?? (direction === 'down' ? 'waterfall' : 'rising');
   // Pad world Y (group is placed at `position`); we clamp local Y so world Y ≥ 0.
