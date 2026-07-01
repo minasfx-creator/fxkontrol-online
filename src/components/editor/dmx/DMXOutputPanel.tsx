@@ -2,7 +2,7 @@
  * DMXOutputPanel — Wired USB-C/Lightning DMX output dashboard
  * Port selection, adapter detection, universe, FPS, live channel monitor.
  */
-import { useState, useCallback, useRef, useMemo } from 'react';
+import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { Cable, Play, Square, Activity, Wifi, Radar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
