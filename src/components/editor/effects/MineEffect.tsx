@@ -223,7 +223,7 @@ export default function MineEffect({
     }
 
     return { velocities: v, lifetimes: l, sparkleSeeds: s, particleSizes: ps, smokeSeeds: ss };
-  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette]);
+  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette, vdlSpread]);
 
   // Smoke initial velocities (radial expansion)
   const smokeVelocities = useMemo(() => {
