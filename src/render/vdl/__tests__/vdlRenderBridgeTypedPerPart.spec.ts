@@ -1,16 +1,12 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   resolveAdjustments,
   resolvePartAdjustment,
   type AdjustmentMultipliers,
 } from '../vdlRenderBridge';
 import { toTypedAdjustments } from '@/lib/vdlAdjustments';
-import { enable } from '@/lib/featureFlags';
 
-beforeAll(() => {
-  enable('r_vdl_adjustments');
-  enable('r_vdl_render_bridge_v1');
-});
+// r_vdl_adjustments is default-ON in featureFlags.ts
 
 const from = (terms: string[]) =>
   resolveAdjustments({ typedAdjustments: toTypedAdjustments(terms) });
