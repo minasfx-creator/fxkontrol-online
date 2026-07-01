@@ -185,7 +185,12 @@ export async function generateTextFormation(opts: TextFormationOptions): Promise
   const fontSizePx = Math.max(96, Math.round(baseSize * lengthScale));
   const padding = Math.round(fontSizePx * 0.2);
   // Kerning is an em multiplier; convert into additional pixel tracking on top of letterSpacing.
-  const effectiveLetterSpacing = letterSpacing + (kerning - 1) * fontSizePx;
+  // Clamp to [-0.15em, +0.5em] so extreme negatives don't collapse glyphs into a zero-width blob
+  // (which busts sampling → empty formation) and huge positives don't overflow the canvas bounds.
+  const rawSpacing = letterSpacing + (kerning - 1) * fontSizePx;
+  const minSpacing = -fontSizePx * 0.15;
+  const maxSpacing = fontSizePx * 0.5;
+  const effectiveLetterSpacing = Math.max(minSpacing, Math.min(maxSpacing, rawSpacing));
 
   // Measure with a throwaway canvas
   const measureCanvas = document.createElement('canvas');

@@ -29,9 +29,18 @@ const REQ_SET_MODEM_CTRL = 0x01;
  */
 export function encodeFt232Baud(baud: number): { value: number; index: number } {
   if (baud <= 0) throw new Error('invalid baud');
-  // Special canonical values used by DMX:
-  if (baud === 250000) return { value: 0x000C, index: 0x0000 };
-  if (baud === 57600)  return { value: 0x0034, index: 0x0000 };
+  // Canonical divisors (FTDI AN232B-05). Adding common serial baud rates so
+  // console/service protocols line up with the datasheet exactly instead of
+  // being reconstructed via the fractional table.
+  const CANONICAL: Record<number, { value: number; index: number }> = {
+    250000: { value: 0x000C, index: 0x0000 },
+    115200: { value: 0x001A, index: 0x0000 },
+    57600:  { value: 0x0034, index: 0x0000 },
+    38400:  { value: 0x004E, index: 0x0000 },
+    19200:  { value: 0x009C, index: 0x0000 },
+    9600:   { value: 0x4138, index: 0x0000 },
+  };
+  if (CANONICAL[baud]) return CANONICAL[baud];
   // General case (approximate). FT232 fractional table.
   const FRAC = [0, 3, 2, 4, 1, 5, 6, 7];
   const divisor3 = Math.round((3_000_000 * 8) / baud); // in eighths
