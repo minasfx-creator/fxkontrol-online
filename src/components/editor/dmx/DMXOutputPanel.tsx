@@ -178,19 +178,34 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
 
       {/* Adapter selection */}
       <div className="space-y-1">
-        <p className="text-[8px] text-muted-foreground uppercase font-semibold">Adaptador DMX:</p>
+        <div className="flex items-center justify-between">
+          <p className="text-[8px] text-muted-foreground uppercase font-semibold">Adaptador DMX:</p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-[8px] gap-1"
+            disabled={!supported || !!stream || detecting}
+            onClick={handleAutoDetect}
+            title="Escaneia portas já autorizadas ou abre picker filtrado a FTDI/DMXking"
+          >
+            <Radar className="w-3 h-3" /> {detecting ? '...' : 'Auto-detect'}
+          </Button>
+        </div>
         <select
           className="w-full h-8 bg-background border border-border rounded text-[9px] px-2"
           value={selectedAdapter.id}
-          onChange={(e) => setSelectedAdapter(DMX_ADAPTERS.find(a => a.id === e.target.value) || DMX_ADAPTERS[0])}
+          onChange={(e) => { setSelectedAdapter(DMX_ADAPTERS.find(a => a.id === e.target.value) || DMX_ADAPTERS[0]); setDetectedLabel(null); }}
           disabled={!!stream}
         >
           {DMX_ADAPTERS.map(a => (
             <option key={a.id} value={a.id}>{a.name}</option>
           ))}
         </select>
-        <p className="text-[7px] text-muted-foreground/60">{selectedAdapter.description}</p>
+        {detectedLabel
+          ? <p className="text-[7px] text-emerald-500">🎯 {detectedLabel}</p>
+          : <p className="text-[7px] text-muted-foreground/60">{selectedAdapter.description}</p>}
       </div>
+
 
       {/* Settings */}
       <div className="grid grid-cols-2 gap-3">
