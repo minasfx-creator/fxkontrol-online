@@ -63,6 +63,21 @@ const FLAGS = {
   fwsim_extended_palette: true,
   /** Pass 5: Shape polish v1 — Fibonacci-sphere seeding + +20% star count + extended willow life for rounder/denser bursts. */
   r_shape_polish_v1: true,
+  // ── Sprint 30d additions ──
+  /** Bench E-STOP diagnostic page at /dev/bench-e-stop enabled. */
+  bench_estop_v1: true,
+  /** FXK32Q Web-Serial/WebUSB adapter + /pairing/fxk32q wizard. */
+  fxk32q_web_integration: true,
+  /** VDL parser → renderer bridge master flag. */
+  r_vdl_render_bridge_v1: true,
+  r_vdl_firing_patterns: true,
+  r_vdl_cake_segments: true,
+  r_vdl_chains_visual: true,
+  r_vdl_adjustments: true,
+  /** FWsim Wiring Step 5: extended palette + perTypeStars in shell burst. */
+  r_fwsim_step5_shell_stars: true,
+  /** Golden Shows v2 catalog (5 new nichos). */
+  golden_shows_v2: true,
 } as const;
 
 export type FeatureFlag = keyof typeof FLAGS;

@@ -23,6 +23,8 @@ const FestivalStageDemo = lazy(() => import("./pages/FestivalStageDemo"));
 const PairingTwoWire = lazy(() => import("./pages/PairingTwoWire"));
 const FieldTest = lazy(() => import("./pages/FieldTest"));
 const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
+const DevBenchEStop = lazy(() => import("./pages/DevBenchEStop"));
+const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
 
 
 const queryClient = new QueryClient();
@@ -65,6 +67,7 @@ function App() {
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
+                <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                   <Route path="/" element={<Index />} />
                   <Route path="/editor" element={<Index />} />
@@ -74,6 +77,7 @@ function App() {
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
                   <Route path="/field-test" element={<FieldTest />} />
                   <Route path="/dev/dmx-usb-mobile" element={<DevDmxUsbMobile />} />
+                  <Route path="/dev/bench-e-stop" element={<DevBenchEStop />} />
 
                 </Route>
                 <Route path="*" element={<NotFound />} />
