@@ -41,13 +41,15 @@ class LinkFailoverPolicy {
 
   private _check(): void {
     const artnetState = artNetBridge.getState();
+    const serialConnected = !!getActiveStream();
 
     if (this._activeLink === 'artnet' && artnetState !== 'connected') {
-      // Failover to sACN (stub) or serial
-      this._activeLink = 'serial';
+      // Failover to serial only if we actually have a live serial link.
+      const next: ProtocolLink = serialConnected ? 'serial' : 'sacn';
+      this._activeLink = next;
       this._failoverCount++;
       this._lastFailover = Date.now();
-      blackbox.record('net', `LinkFailover: artnet → ${this._activeLink} (count: ${this._failoverCount})`);
+      blackbox.record('net', `LinkFailover: artnet → ${next} (count: ${this._failoverCount})`);
     }
 
     // Recovery: if Art-Net comes back and we're on fallback
@@ -63,11 +65,12 @@ class LinkFailoverPolicy {
       activeLink: this._activeLink,
       artnet: artNetBridge.getState(),
       sacn: 'disconnected', // Stub
-      serial: 'disconnected', // Stub — future WebSerial
+      serial: getActiveStream() ? 'connected' : 'disconnected',
       failoverCount: this._failoverCount,
       lastFailover: this._lastFailover,
     };
   }
+
 
   getActiveLink(): ProtocolLink { return this._activeLink; }
 }
