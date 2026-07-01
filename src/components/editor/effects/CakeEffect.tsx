@@ -548,11 +548,19 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`. */
+  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`, `rowPlans`. */
   vdlPlan?: {
     adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
     withModifiers?: WithModifierLite[];
     exactTubes?: Array<{ angleDeg: number; delayMs: number; label?: string }>;
+    rowPlans?: Array<{
+      rowIndex: number;
+      pattern: string;
+      delayMs: number;    // -1 = unspecified
+      durationMs: number; // -1 = unspecified
+      parallel: boolean;
+      tubeLabels: string[];
+    }>;
   };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
