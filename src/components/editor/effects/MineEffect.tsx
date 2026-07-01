@@ -100,13 +100,15 @@ export default function MineEffect({
       patternAngleDeg: angleOffset,
       jitterSeed: 0.5,
     });
+    const debugKey = `mine:${_debugId}`;
     effectVectorDebug.publish({
-      id: `mine:${_debugId}`,
+      id: debugKey,
       family: 'mine',
       position: position as [number, number, number],
       canonical: [r.canonical.x, r.canonical.y, r.canonical.z],
       resolved: [r.unit.x, r.unit.y, r.unit.z],
     });
+    return () => { effectVectorDebug.retract(debugKey); };
   }, [_debugId, position, launchHeading, launchPitch, angleOffset]);
 
   // Smoke buffers (zero-GC)

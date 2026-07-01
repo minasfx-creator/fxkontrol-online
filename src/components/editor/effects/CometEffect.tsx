@@ -111,13 +111,15 @@ export default function CometEffect({
       parentPitchDeg: launchPitch,
       jitterSeed: 0.5,
     });
+    const debugKey = `comet:${_debugId}`;
     effectVectorDebug.publish({
-      id: `comet:${_debugId}`,
+      id: debugKey,
       family: 'comet',
       position: position as [number, number, number],
       canonical: [r.canonical.x, r.canonical.y, r.canonical.z],
       resolved: [r.unit.x, r.unit.y, r.unit.z],
     });
+    return () => { effectVectorDebug.retract(debugKey); };
   }, [_debugId, position, launchHeading, launchPitch, angleOffset]);
 
   // Wobble path

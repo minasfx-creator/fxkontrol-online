@@ -1,82 +1,41 @@
+# Gap & Bug Sweep — Triagem Cirúrgica (1–2h)
 
-# Plano de Execução — Curto Prazo (30d) + Fechamento de Gaps Técnicos
+Escopo: 4 áreas escolhidas (Render 3D · Drones · Hardware/DMX · Safety/Cockpit). Sem refactor — só fechar gaps conhecidos, corrigir bugs de baixo risco e adicionar guard tests. Zero mudança em `workMode`, `SafetyStateMachine.transition`, ou contratos de comando.
 
-Combino os dois eixos escolhidos em uma sprint única de ~30 dias, com entregas verificáveis por semana. Nada aqui altera `workMode`, política de transporte pyro, `SafetyStateMachine` ou o Safety Gate — apenas fecha wiring e amplia catálogo.
+## Método
+1. **Diagnóstico (15 min)** — `rg` por `TODO`/`FIXME`/`@ts-expect-error`/`console.warn`/`// HACK` nas 4 áreas + `tsgo` + `vitest run` para baseline.
+2. **Fix cirúrgico** — cada bug em commit lógico separado, atrás de fallback quando ambíguo.
+3. **Guard test** — pelo menos 1 teste por fix não-trivial.
+4. **Report final** — tabela do que fechou / o que ficou pendente pra rodada seguinte.
 
----
+## Alvos por área (top-10 candidatos)
 
-## Semana 1 — Fase 3 Bench Físico (FXK16 + E-STOP end-to-end)
+### Render 3D
+1. **`ShellBurstVdlOverlay` — pistil não implementado**: parser já rota pistil pra `hasPistil/pistilColor`, mas overlay ignora. Adicionar `pistil` como esfera densa central (menor que petal, mesma janela).
+2. **Petal ring z-fight / depthTest**: `depthTest={false}` em modificadores força overlay a aparecer *através* de terreno. Trocar para `depthTest={true}, depthWrite={false}` + `renderOrder` explícito.
+3. **`effectVectorDebug` leak**: publishers em `CometEffect`/`MineEffect` publicam no mount mas nunca limpam no unmount (ring de 200 + TTL 1.5s protege, mas subscribers vazam se overlay desmonta mid-frame). Fechar `unsubscribe` no `useEffect` cleanup.
+4. **`CakeShotModifiers` — tail direção**: tail em cakes usa `-y` fixo em vez do inverso do vetor do tubo. Alinhar com `computeRowFiring` angle.
+5. **Behavior map Pass B (parcial)**: wiring de `resolveEffectVector` em `Salute` (debris) e `FallingLeaves` — 2 renderers restantes das 4 famílias declaradas.
 
-**Objetivo:** provar E-STOP <50ms com hardware real conectado.
+### Drones & Formações
+6. **`textFormation.ts` — kerning negativo colide**: kerning < 0 pode empurrar glyphs pra fora do canvas bounds → sample vazio. Clamp `letterSpacing >= -fontSize*0.15`.
+7. **Materializer NN — determinismo**: greedy NN sem seed em tie-break; sortear ties por índice para runs reproduzíveis (export ↔ preview).
 
-- Nova rota `/dev/bench-e-stop` (não indexada) com:
-  - Painel de conexão FXK16 (reusa `fxk16BleHandshake` + `useFXK16Bridge`).
-  - Botão "Iniciar teste" que envia N pulsos ARM→FIRE→E-STOP simulados contra LEDs de teste.
-  - Cronômetro de round-trip por UI→gateway→CommandBus→FieldBus→ack, com histograma p50/p95/p99.
-  - Registro automático em `safetyBlackBox` com nota `bench-e-stop-<seed>`.
-- Guard: só habilita quando `deviceAggregator` reporta FXK16 `live_read_only` + provenance verified.
-- 4-6 testes cobrindo cronometragem, gating por provenance e persistência do relatório.
+### Hardware/DMX
+8. **`serialBridge` — write race em disconnect**: promise chain não cancela em `close()`; adicionar `AbortController` e drop de writes pendentes.
+9. **WebUSB FTDI — baud divisor edge**: divisor 250k já correto, mas 200k (Pathport legado) cai em fallback errado. Adicionar caso explícito.
+10. **`FXK32QAdapter` — reconnect não limpa handshake state**: `firmwareVersion` fica stale após replug. Reset em `onDisconnect`.
 
-## Semana 2 — Integração FXK32Q na aplicação web
+### Safety/Cockpit
+11. **`GlobalSafetyBar` hash chip**: exibe `planHash` truncado mas não invalida quando ShowPlan muta sem `updatedAt` bump (edge do hash canonical ignorar `updatedAt` é *feature*, mas UI não mostra "dirty"). Adicionar dot amber quando `computedHash !== lastRecordedHash`.
+12. **`safetyBlackBox.verifyChain` UI**: `/dev/blackbox-inspector` faz verify mas não expõe *qual* entry quebrou. Retornar `{ok, brokenIndex}`.
+13. **`uiCommandGateway` — E-STOP idempotência**: dois E-STOP em <50ms produzem 2 entries no blackBox. Debounce 100ms no gateway (não no botão).
 
-**Objetivo:** tirar o firmware `firmware/fxk32q-esp32s3` do isolamento.
+## Fora de escopo (rodada seguinte)
+- Refactor de módulos, migrations Supabase, iOS Capacitor USB gaps profundos, novos Golden Shows, Pass B completo (17 famílias behavior map), any workMode/SSM change.
 
-- Novo adapter `src/lib/transport/esp32Fxk32qAdapter.ts` (Web Serial + WebUSB) espelhando contrato do FXK16 (`CommandResponse` tipado, auto-disarm em link-loss 500ms).
-- Registrar adapter no `UnifiedHardwareRegistry` e no `DeviceAggregator` (aliases cross-transport, provenance honesto por default `unknown/disconnected`).
-- Wizard `/pairing/fxk32q` (4 passos, espelhando `/pairing/ble`): welcome → cable/wifi → handshake VERSION+STATUS 3s → success.
-- Painel `FXK32QConnectionPanel` embutido no `PyroFireOnePanel` ao lado do FXK16, com Hold-to-Confirm 800ms.
-- Stub honesto de OTA (endpoint `POST /firmware/update` do device, sem executar fisicamente) — sinalizado como `pilot`.
-- Flag `fxk32q_web_integration` default ON, fallback OFF preserva estado atual.
-- 6-8 testes: adapter discovery, handshake, auto-disarm, aliases.
-
-## Semana 3 — Fechamento de gaps técnicos (VDL→renderer + FWsim Step 5)
-
-**Objetivo:** parar de decodificar VDL sem renderizar; concluir wiring FWsim.
-
-### VDL → renderer wiring (metadados que o parser já decodifica mas o motor ignora)
-Bridge única `src/render/vdl/vdlRenderBridge.ts` consumindo `resolveEffect` + parser output:
-- `firingPatterns` (STR/STL/FN*/BL*/TRI/VSS…) → offsets angulares de spawn em `ShellBurst` e `CakeRenderer`.
-- `htmOverride` / `fanAngleDeg` → altura de abertura e leque físico.
-- `cakeSegments` (HTM/DUR/LFT/DLY per-segment) → timeline interna do cake, sem re-parsear.
-- `exactTubes[]` → posições determinísticas quando `isExactSimulationCake`.
-- `withModifiers[]` (mine/bouquet/petal/tail/mixedStars) → materialização visual (mine burst secundária, tail nos stars, cauda mista).
-- `chainCount + chainEffects + chainDelays` → sequência visual encadeada com delay real.
-- `TypedAdjustment[]` (slightly/very × 18 categorias) → multiplicadores em spread/speed/lifetime.
-Flag guarda-chuva `r_vdl_render_bridge_v1` default ON, subflags por área (`r_vdl_firing_patterns`, `r_vdl_cake_segments`, `r_vdl_chains_visual`, `r_vdl_adjustments`) para rollback cirúrgico.
-Testes: 12-16 pinando output do bridge para cada família (não pixels — vetores/tempos).
-
-### FWsim Wiring Step 5 (último pendente)
-Ativar `r_fwsim_extended_palette` no path de resolução de cor + tunar shell burst com `perTypeStars` restantes já parseados em `fwsimGraphicsConfig.json`. Fallback OFF preservado. 4-5 testes.
-
-## Semana 4 — 5 novos Golden Shows
-
-**Objetivo:** cobrir os nichos de venda faltantes no `/strategy`.
-
-Adicionar a `src/data/goldenShows/catalog.ts` (mantendo pipeline `goldenShowExport` + disclaimer + validation):
-
-| Seed | Nicho | Duração | Módulos | Claim |
-|---|---|---|---|---|
-| `reveillon-copacabana-90s` | Praça urbana de grande porte, balsa | 90s | 6× FXK16 | pilot |
-| `estadio-indoor-nfpa1126` | Indoor arena com proximidade de público | 45s | 2× FXK16 (só ≤3", sem shells) | pilot |
-| `drone-fireworks-hybrid` | Enxame + pyro sincronizado | 120s | 4× FXK16 + Skybrush ZIP | marketing_hypothesis |
-| `wedding-boutique-indoor` | Cerimônia privada / cold-spark | 60s | 2× FXK16 + SPARKULAR (CubeMesh) | pilot |
-| `corporate-launch-outdoor` | Lançamento comercial sincronizado a música | 75s | 3× FXK16 | pilot |
-
-Cada seed: pyroCues + modules canônicos, passa por `evaluatePhase1Gate` sem error-severity, `fingerprint` determinístico, export ZIP `.fir+CSV+BoM+PDF+disclaimer` funcional. Estende `phase1ExitCatalog.test.ts` (parametrizado — cobre automaticamente os novos).
-
----
-
-## O que NÃO faço nesta rodada
-- Nenhuma mudança em `SafetyStateMachine`, `uiCommandGateway`, `phase1/phase2Transition`, `pyroTransportPolicy` — hierarquia canônica preservada.
-- Sem tocar `src/integrations/supabase/client.ts`, `.env`, `supabase/config.toml`.
-- Sem BLE em `real_operation`. Sem auto-arm em qualquer path novo.
-- Sem migrar claim de SwarmGPT/Skybrush de `marketing_hypothesis` (só validado após field-test real).
-- Sem instrumentar funil `/pitch/us` (fica para o eixo de médio prazo se você aprovar depois).
-
-## Entregáveis mensuráveis
-- 3 rotas novas: `/dev/bench-e-stop`, `/pairing/fxk32q`, atualizações em `/strategy` e `/dev/golden-shows`.
-- ~30 testes novos (bench, adapter, wizard, VDL bridge, FWsim step 5, 5 seeds).
-- Suite total esperada: 1263 → ~1295 verdes.
-- 4 memórias novas: bench-e-stop, fxk32q-web-integration, vdl-render-bridge-v1, golden-shows-catalog-v2.
-
-Aprove para eu iniciar pela Semana 1, ou reordene as semanas se preferir começar pelo wiring VDL (menor risco, sem hardware).
+## Entregáveis
+- Commits atômicos por fix (10–13 fixes)
+- +8–12 testes novos em `src/**/__tests__/`
+- Relatório final no chat: "fechados / adiados / novos gaps descobertos"
+- `tsgo` limpo + suite verde

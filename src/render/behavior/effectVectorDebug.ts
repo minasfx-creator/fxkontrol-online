@@ -47,8 +47,21 @@ export const effectVectorDebug = {
   publish(sample: Omit<EffectVectorSample, 't'>): void {
     const now = Date.now();
     _prune(now);
-    _ring.push({ ...sample, t: now });
+    // Replace-in-place when the same id already exists so re-renders
+    // don't inflate the ring and mid-frame unmounts can retract cleanly.
+    const existing = _ring.findIndex((s) => s.id === sample.id);
+    const enriched: EffectVectorSample = { ...sample, t: now };
+    if (existing >= 0) _ring[existing] = enriched;
+    else _ring.push(enriched);
     _emit();
+  },
+
+  retract(id: string): void {
+    const idx = _ring.findIndex((s) => s.id === id);
+    if (idx >= 0) {
+      _ring.splice(idx, 1);
+      _emit();
+    }
   },
 
   list(): EffectVectorSample[] {

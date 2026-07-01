@@ -166,10 +166,15 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
   }
 
   markDisconnected(): void {
+    // Clear volatile session state so a stale firmware/serial from the
+    // previous plug doesn't linger across a replug/reconnect cycle.
     this._state.connected = false;
     this._state.transport = 'none';
+    this._state.firmware = null;
+    this._state.serialNumber = null;
     this._state.linkLatencyMs = null;
     this._state.rssi = null;
+    this._state.lastHandshakeAt = null;
   }
 }
 

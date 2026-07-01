@@ -15,12 +15,14 @@ import * as THREE from 'three';
 import { isEnabled } from '@/lib/featureFlags';
 
 export interface ShellWithModifier {
-  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars';
+  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars' | 'pistil';
   shape?: string;
   color?: string;
   colorName?: string;
   raw?: string;
 }
+
+
 
 interface Props {
   position: [number, number, number];
@@ -46,7 +48,7 @@ export default function ShellBurstVdlOverlay({
 }: Props) {
   const active = isEnabled('r_vdl_shell_with_modifiers_v1');
   const filtered = useMemo(
-    () => (active ? modifiers.filter((m) => m.kind === 'petal' || m.kind === 'tail') : []),
+    () => (active ? modifiers.filter((m) => m.kind === 'petal' || m.kind === 'tail' || m.kind === 'pistil') : []),
     [modifiers, active],
   );
   if (filtered.length === 0) return null;
@@ -113,6 +115,54 @@ export default function ShellBurstVdlOverlay({
                       color={color}
                       transparent
                       opacity={Math.min(1, 0.7 * fade * bright)}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      depthTest={false}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          );
+        }
+
+        // ── PISTIL: dense colored core sphere at burst center ──
+        // Distinct from petal (ring): pistil is a solid inner heart that
+        // pulses with the burst. Small (0.35× petal radius) and short-lived.
+        if (mod.kind === 'pistil') {
+          if (progress > 0.75) return null;
+          const t = Math.min(1, progress / 0.28);
+          const coreR = (0.55 + caliber * 0.18) * size * (0.4 + t * 0.9);
+          const fade = 1 - Math.max(0, (progress - 0.28)) / 0.5;
+          const seedCount = 14;
+          return (
+            <group key={`shell-pistil-${idx}`}>
+              {/* Bright core */}
+              <mesh>
+                <sphereGeometry args={[coreR * 0.45, 12, 12]} />
+                <meshBasicMaterial
+                  color={color}
+                  transparent
+                  opacity={Math.min(1, 1.0 * fade * bright)}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                  depthTest={false}
+                />
+              </mesh>
+              {/* Fibonacci-distributed seed embers on the pistil surface */}
+              {Array.from({ length: seedCount }).map((_, j) => {
+                const phi = Math.acos(1 - (2 * (j + 0.5)) / seedCount);
+                const theta = Math.PI * (1 + Math.sqrt(5)) * j;
+                const sx = coreR * Math.sin(phi) * Math.cos(theta);
+                const sy = coreR * Math.cos(phi);
+                const sz = coreR * Math.sin(phi) * Math.sin(theta);
+                return (
+                  <mesh key={j} position={[sx, sy, sz]}>
+                    <sphereGeometry args={[(0.09 + caliber * 0.018) * size, 5, 5]} />
+                    <meshBasicMaterial
+                      color={color}
+                      transparent
+                      opacity={Math.min(1, 0.85 * fade * bright)}
                       blending={THREE.AdditiveBlending}
                       depthWrite={false}
                       depthTest={false}
