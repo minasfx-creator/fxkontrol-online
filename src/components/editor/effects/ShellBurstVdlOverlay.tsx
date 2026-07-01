@@ -15,12 +15,14 @@ import * as THREE from 'three';
 import { isEnabled } from '@/lib/featureFlags';
 
 export interface ShellWithModifier {
-  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars';
+  kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars' | 'pistil';
   shape?: string;
   color?: string;
   colorName?: string;
   raw?: string;
 }
+
+
 
 interface Props {
   position: [number, number, number];
