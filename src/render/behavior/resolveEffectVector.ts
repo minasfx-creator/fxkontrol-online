@@ -60,8 +60,10 @@ export interface ResolveInput {
 }
 
 export interface ResolveOutput {
-  /** Vetor unit em coords locais. */
+  /** Vetor unit em coords locais (pós-jitter). */
   unit: Vec3;
+  /** Vetor unit em coords locais (pré-jitter, útil pra debug/overlay). */
+  canonical: Vec3;
   /** Speed sugerida (média do range em behavior.motion.initialSpeed). */
   suggestedSpeed: number;
   /** Modo efetivamente usado (útil pra debug/teste). */
@@ -166,10 +168,11 @@ export function resolveEffectVector(input: ResolveInput): ResolveOutput {
   }
 
   unit = normalize(unit);
+  const canonical = { x: unit.x, y: unit.y, z: unit.z };
   unit = jitter(unit, behavior.launch.jitterDeg, seed);
 
   const [vmin, vmax] = behavior.motion.initialSpeed;
   const suggestedSpeed = (vmin + vmax) * 0.5;
 
-  return { unit, suggestedSpeed, modeUsed: mode };
+  return { unit, canonical, suggestedSpeed, modeUsed: mode };
 }

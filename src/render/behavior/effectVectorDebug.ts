@@ -1,0 +1,71 @@
+/**
+ * effectVectorDebug — singleton ring buffer of resolved effect vectors
+ * published by renderers when the `r_behavior_map_debug` flag is ON.
+ *
+ * Pure data (no Three.js). Read by `<EffectVectorOverlay>` (R3F) for
+ * visualization. TTL-based expiry keeps the ring self-pruning.
+ */
+
+export interface EffectVectorSample {
+  id: string;
+  /** World-space anchor (renderer group origin). */
+  position: [number, number, number];
+  /** Canonical PTS unit vector (before jitter). */
+  canonical: [number, number, number];
+  /** Resolved unit vector (after jitter/behavior). */
+  resolved: [number, number, number];
+  /** Family label (e.g. "comet", "mine"). */
+  family: string;
+  /** Enqueue timestamp (ms). */
+  t: number;
+}
+
+const RING_MAX = 200;
+const TTL_MS = 1500;
+
+const _ring: EffectVectorSample[] = [];
+type Listener = (samples: EffectVectorSample[]) => void;
+const _listeners = new Set<Listener>();
+
+function _prune(now: number) {
+  while (_ring.length > 0 && now - _ring[0].t > TTL_MS) _ring.shift();
+  while (_ring.length > RING_MAX) _ring.shift();
+}
+
+function _emit() {
+  const snap = _ring.slice();
+  _listeners.forEach((l) => {
+    try {
+      l(snap);
+    } catch {
+      /* listener errors don't propagate */
+    }
+  });
+}
+
+export const effectVectorDebug = {
+  publish(sample: Omit<EffectVectorSample, 't'>): void {
+    const now = Date.now();
+    _prune(now);
+    _ring.push({ ...sample, t: now });
+    _emit();
+  },
+
+  list(): EffectVectorSample[] {
+    _prune(Date.now());
+    return _ring.slice();
+  },
+
+  subscribe(fn: Listener): () => void {
+    _listeners.add(fn);
+    fn(_ring.slice());
+    return () => {
+      _listeners.delete(fn);
+    };
+  },
+
+  clear(): void {
+    _ring.length = 0;
+    _emit();
+  },
+};

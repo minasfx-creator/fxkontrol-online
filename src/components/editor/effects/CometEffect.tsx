@@ -7,7 +7,7 @@
  * - Ignition flare at launch
  */
 
-import { useRef, useMemo, useEffect } from 'react';
+import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMortarVelocity, GRAVITY } from '@/lib/pyroPhysics';
@@ -16,6 +16,10 @@ import { combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
 import { RibbonTrail } from '@/render_ultra/fireworks/ribbonTrailRenderer';
 import { useProjectStore } from '@/store/useProjectStore';
 import { getChemistryForRendering, autoMatchFormulation } from '@/render_ultra/fireworks/particleChemistry';
+import { isEnabled } from '@/lib/featureFlags';
+import { getBehavior } from '@/render/behavior/effectBehaviorMap';
+import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
+import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
@@ -93,6 +97,28 @@ export default function CometEffect({
       ribbonRef.current = null;
     };
   }, [scene, caliber, vdlLifetime, vdlSize]);
+
+  // Debug: publish resolved effect vector (arrow overlay) when flag ON.
+  const _debugId = useId();
+  useEffect(() => {
+    if (!isEnabled('r_behavior_map_debug' as any)) return;
+    const behavior = getBehavior('comet');
+    if (!behavior) return;
+    const r = resolveEffectVector({
+      behavior,
+      pts: { pan: launchHeading + angleOffset, tilt: 90 - launchPitch },
+      parentHeadingDeg: 0,
+      parentPitchDeg: launchPitch,
+      jitterSeed: 0.5,
+    });
+    effectVectorDebug.publish({
+      id: `comet:${_debugId}`,
+      family: 'comet',
+      position: position as [number, number, number],
+      canonical: [r.canonical.x, r.canonical.y, r.canonical.z],
+      resolved: [r.unit.x, r.unit.y, r.unit.z],
+    });
+  }, [_debugId, position, launchHeading, launchPitch, angleOffset]);
 
   // Wobble path
   const wobbleSeeds = useMemo(() => ({
