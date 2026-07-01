@@ -189,9 +189,9 @@ export default function MineEffect({
             ? Math.acos(1 - Math.random() * 0.95) // 0..~80° from vertical, dense at top
             : 0.30 + Math.random() * 0.35; // ~17–37° from vertical
           const speed = 10 + Math.random() * 18 + caliber * 4;
-          v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed;
+          v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
           v[i * 3 + 1] = Math.cos(upAngle) * speed + 2;
-          v[i * 3 + 2] = Math.sin(jetAzRad) * Math.sin(upAngle) * speed;
+          v[i * 3 + 2] = Math.sin(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
           l[i] = (0.4 + Math.random() * 1.0) * (0.6 + Math.random() * 0.8);
           ps[i] = 0.8 + Math.random() * 1.0;
         }
