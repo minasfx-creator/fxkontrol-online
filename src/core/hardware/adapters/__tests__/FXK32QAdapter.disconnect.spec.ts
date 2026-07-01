@@ -4,7 +4,7 @@ import { FXK32QAdapter } from '../FXK32QAdapter';
 describe('FXK32QAdapter.markDisconnected — clears volatile session state', () => {
   it('drops firmware/serial/handshake so a stale plug does not leak across replug', () => {
     const a = new FXK32QAdapter();
-    a.markConnected({ transport: 'serial', serialNumber: 'FXK32Q-0001' });
+    a.markConnected({ transport: 'serial_usb', serialNumber: 'FXK32Q-0001' });
     a.markHandshakeOk({ firmware: '1.2.3', latencyMs: 42, rssi: -60 });
 
     const before = a.getState();
