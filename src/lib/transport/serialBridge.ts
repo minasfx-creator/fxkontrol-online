@@ -41,6 +41,12 @@ export interface SerialOpenOpts {
 
 export interface SerialLink {
   write(bytes: Uint8Array): Promise<void>;
+  /**
+   * Optional read pump. Returns the next chunk received on the link, or
+   * `null` if `timeoutMs` elapsed with no data. Not every transport
+   * implements this yet — callers must feature-detect (`typeof read === 'function'`).
+   */
+  read?(timeoutMs: number): Promise<Uint8Array | null>;
   close(): Promise<void>;
   readonly info: {
     transport: SerialTransportKind;
@@ -49,6 +55,7 @@ export interface SerialLink {
     productId?: number;
   };
 }
+
 
 export function listAvailableTransports(): SerialTransportKind[] {
   const caps = getPlatformCapabilities();
