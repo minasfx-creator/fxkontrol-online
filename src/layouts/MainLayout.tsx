@@ -194,6 +194,7 @@ export default function MainLayout() {
         <Suspense fallback={null}>
           <RotationDock />
           <CommsDock />
+          <EditorTransformShortcuts />
         </Suspense>
       )}
 
