@@ -13,6 +13,11 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { isEnabled } from '@/lib/featureFlags';
+import {
+  resolvePartAdjustment,
+  type AdjustmentMultipliers,
+  type EffectPart,
+} from '@/render/vdl/vdlRenderBridge';
 
 export interface ShellWithModifier {
   kind: 'mine' | 'bouquet' | 'petal' | 'tail' | 'mixedStars' | 'pistil';
@@ -22,19 +27,29 @@ export interface ShellWithModifier {
   raw?: string;
 }
 
-
-
 interface Props {
   position: [number, number, number];
   progress: number;
   caliber: number;
   fallbackColor: string;
   modifiers: ShellWithModifier[];
-  /** Optional VDL adjustment multipliers (defaults to neutral). */
+  /** Preferred: full typed multipliers (routed per-part via resolvePartAdjustment). */
+  adjustments?: AdjustmentMultipliers;
+  /** Back-compat aggregate multipliers (used when `adjustments` absent). */
   sizeMul?: number;
   brightMul?: number;
   lifeMul?: number;
 }
+
+// Modifier kind → EffectPart mapping (kept local — overlay is the only consumer).
+const KIND_TO_PART: Record<ShellWithModifier['kind'], EffectPart> = {
+  petal: 'petal',
+  tail: 'tail',
+  pistil: 'tip' as EffectPart, // pistil = star heart → tipBrightness axis
+  mine: 'mine',
+  bouquet: 'mine',
+  mixedStars: 'base',
+};
 
 export default function ShellBurstVdlOverlay({
   position,
@@ -42,6 +57,7 @@ export default function ShellBurstVdlOverlay({
   caliber,
   fallbackColor,
   modifiers,
+  adjustments,
   sizeMul = 1,
   brightMul = 1,
   lifeMul = 1,
@@ -54,9 +70,24 @@ export default function ShellBurstVdlOverlay({
   if (filtered.length === 0) return null;
   if (progress <= 0 || progress >= 1) return null;
 
-  const size = Math.max(0.4, Math.min(2.2, sizeMul));
-  const bright = Math.max(0.4, Math.min(2.2, brightMul));
-  const life = Math.max(0.4, Math.min(2.5, lifeMul));
+  // Per-part resolver: uses typed slice when available, otherwise falls back
+  // to the aggregate mul props (back-compat with pre-typed callers).
+  const resolveMuls = (kind: ShellWithModifier['kind']): { size: number; bright: number; life: number } => {
+    if (adjustments) {
+      const part = KIND_TO_PART[kind] ?? 'base';
+      const pa = resolvePartAdjustment(adjustments, part);
+      return {
+        size: Math.max(0.4, Math.min(2.5, pa.size)),
+        bright: Math.max(0.4, Math.min(3, pa.brightness)),
+        life: Math.max(0.4, Math.min(2.5, pa.lifetime)),
+      };
+    }
+    return {
+      size: Math.max(0.4, Math.min(2.2, sizeMul)),
+      bright: Math.max(0.4, Math.min(2.2, brightMul)),
+      life: Math.max(0.4, Math.min(2.5, lifeMul)),
+    };
+  };
 
   return (
     <group position={position}>
@@ -65,6 +96,7 @@ export default function ShellBurstVdlOverlay({
 
         // ── PETAL: colored equatorial ring around the burst apex ──
         if (mod.kind === 'petal') {
+          const { size, bright } = resolveMuls('petal');
           // Ring rises with early burst, then holds through ~85% of life.
           if (progress > 0.85) return null;
           const ringCount = 20;
@@ -99,6 +131,7 @@ export default function ShellBurstVdlOverlay({
 
         // ── TAIL: bright ember trail immediately below the burst point ──
         if (mod.kind === 'tail') {
+          const { size, bright, life } = resolveMuls('tail');
           if (progress >= 0.25) return null;
           const lp = progress / 0.25;
           const trailLen = 14;
@@ -130,6 +163,7 @@ export default function ShellBurstVdlOverlay({
         // Distinct from petal (ring): pistil is a solid inner heart that
         // pulses with the burst. Small (0.35× petal radius) and short-lived.
         if (mod.kind === 'pistil') {
+          const { size, bright } = resolveMuls('pistil');
           if (progress > 0.75) return null;
           const t = Math.min(1, progress / 0.28);
           const coreR = (0.55 + caliber * 0.18) * size * (0.4 + t * 0.9);
