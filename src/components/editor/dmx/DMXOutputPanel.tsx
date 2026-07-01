@@ -2,12 +2,11 @@
  * DMXOutputPanel — Wired USB-C/Lightning DMX output dashboard
  * Port selection, adapter detection, universe, FPS, live channel monitor.
  */
-import { useState, useCallback, useRef } from 'react';
-import { Cable, Play, Square, RefreshCw, Activity } from 'lucide-react';
+import { useState, useCallback, useRef, useMemo } from 'react';
+import { Cable, Play, Square, Activity, Wifi } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
@@ -19,20 +18,46 @@ import {
   type DMXOutputStream,
   type DMXOutputAdapter,
 } from '@/lib/wiredDmxEngine';
-import { isWebSerialSupported } from '@/lib/usbEngine';
+import {
+  listAvailableTransports,
+  SerialBridgeError,
+  type SerialTransportKind,
+} from '@/lib/transport/serialBridge';
+import { getPlatformCapabilities } from '@/lib/platformCapabilities';
+
+const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
+  'web-serial': 'Web Serial',
+  'capacitor-usb': 'USB Nativo',
+  'webusb-ftdi': 'WebUSB FTDI',
+};
+
+const REASON_LABEL: Record<string, string> = {
+  'unavailable': 'Transporte USB serial indisponível neste dispositivo',
+  'denied': 'Permissão de acesso à porta USB negada',
+  'no-device': 'Nenhum dispositivo selecionado',
+  'plugin-missing': 'Plugin USB serial nativo ausente (Android)',
+  'io': 'Falha de I/O ao abrir a porta',
+};
 
 interface DMXOutputPanelProps {
   onClose?: () => void;
+  onSwitchToArtNet?: () => void;
 }
 
-export default function DMXOutputPanel({ onClose }: DMXOutputPanelProps) {
+export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps) {
   const [stream, setStream] = useState<DMXOutputStream | null>(null);
   const [selectedAdapter, setSelectedAdapter] = useState<DMXOutputAdapter>(DMX_ADAPTERS[0]);
   const [universe, setUniverse] = useState(1);
   const [fps, setFps] = useState(44);
   const [streaming, setStreaming] = useState(false);
   const channelsRef = useRef(new Uint8Array(512));
-  const supported = isWebSerialSupported();
+
+  const caps = useMemo(() => getPlatformCapabilities(), []);
+  const transports = useMemo(() => listAvailableTransports(), []);
+  const supported = transports.length > 0;
+  const iosNoTransport = caps.platform === 'ios' && !supported;
+  const activeTransport = stream ? stream.link.info.transport : transports[0];
+
 
   const handleOpenPort = useCallback(async () => {
     try {
