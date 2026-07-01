@@ -399,30 +399,56 @@ export default function CakeEffect({
     const spreadK = Math.min(1.8, Math.max(0.5, vdlSpread));
     const s: { delay: number; angle: number; seed: number; offset: [number, number, number] }[] = [];
 
+    const canonPattern = normalizeFiringPattern(pattern);
+    const useVdlFiring = isEnabled('r_vdl_firing_patterns') && canonPattern != null;
+
     let shotIdx = 0;
     for (let row = 0; row < rows; row++) {
       const tubesThisRow = Math.min(tubesPerRow, shotCount - shotIdx);
-      const patternAngles = getPatternAngles(pattern, tubesThisRow, row);
-      const firingOrder = getFiringOrder(pattern, tubesThisRow);
-      const allAtOnce = isAllAtOnce(pattern);
+      const baseDelay = (row / rows) * 0.7 * speedInv;
 
-      for (let t = 0; t < tubesThisRow; t++) {
-        const orderIdx = firingOrder.indexOf(t);
-        const globalIdx = shotIdx + t;
-        const baseDelay = (row / rows) * 0.7 * speedInv;
-        const tubeDelay = allAtOnce ? 0 : (orderIdx / Math.max(1, tubesThisRow - 1)) * (0.85 / rows) * speedInv;
-        const totalDelay = baseDelay + tubeDelay;
-
-        const angle = patternAngles[t] * spreadK + angleOffsetRad;
-        const ox = Math.sin(angle) * 0.15;
-        const oz = Math.cos(angle) * 0.05;
-
-        s.push({
-          delay: Math.min(0.95, totalDelay),
-          angle,
-          seed: globalIdx + 1,
-          offset: [ox, 0, oz] as [number, number, number],
+      if (useVdlFiring) {
+        // Canonical VDL row firing — spacingMs scales with speed (Fast/Slow)
+        // and fanAngleDeg picks up VDL spread multiplier.
+        const spacingMs = 80 * speedInv;
+        const fanAngleDeg = 45 * spreadK;
+        const firing = computeRowFiring({
+          tubeCount: tubesThisRow,
+          pattern: canonPattern!,
+          spacingMs,
+          fanAngleDeg,
         });
+        for (const tf of firing) {
+          const angle = (tf.angleDeg * Math.PI) / 180 + angleOffsetRad;
+          const ox = Math.sin(angle) * 0.15;
+          const oz = Math.cos(angle) * 0.05;
+          const totalDelay = baseDelay + tf.delayMs / 1000;
+          s.push({
+            delay: Math.min(0.95, totalDelay),
+            angle,
+            seed: shotIdx + tf.tubeIndex + 1,
+            offset: [ox, 0, oz] as [number, number, number],
+          });
+        }
+      } else {
+        // Legacy fallback: ad-hoc pattern angles + firing order.
+        const patternAngles = getPatternAngles(pattern, tubesThisRow, row);
+        const firingOrder = getFiringOrder(pattern, tubesThisRow);
+        const allAtOnce = isAllAtOnce(pattern);
+        for (let t = 0; t < tubesThisRow; t++) {
+          const orderIdx = firingOrder.indexOf(t);
+          const tubeDelay = allAtOnce ? 0 : (orderIdx / Math.max(1, tubesThisRow - 1)) * (0.85 / rows) * speedInv;
+          const totalDelay = baseDelay + tubeDelay;
+          const angle = patternAngles[t] * spreadK + angleOffsetRad;
+          const ox = Math.sin(angle) * 0.15;
+          const oz = Math.cos(angle) * 0.05;
+          s.push({
+            delay: Math.min(0.95, totalDelay),
+            angle,
+            seed: shotIdx + t + 1,
+            offset: [ox, 0, oz] as [number, number, number],
+          });
+        }
       }
       shotIdx += tubesThisRow;
     }
