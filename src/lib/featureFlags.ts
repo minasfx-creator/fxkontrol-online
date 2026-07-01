@@ -74,6 +74,8 @@ const FLAGS = {
   r_vdl_cake_segments: true,
   r_vdl_chains_visual: true,
   r_vdl_adjustments: true,
+  /** VDL `with …` modifiers (mine / petal / tail) materialized in-scene. */
+  r_vdl_with_modifiers_v1: true,
   /** FWsim Wiring Step 5: extended palette + perTypeStars in shell burst. */
   r_fwsim_step5_shell_stars: true,
   /** Golden Shows v2 catalog (5 new nichos). */
