@@ -92,7 +92,7 @@ export default function CometEffect({
       ribbon.dispose();
       ribbonRef.current = null;
     };
-  }, [scene, caliber]);
+  }, [scene, caliber, vdlLifetime, vdlSize]);
 
   // Wobble path
   const wobbleSeeds = useMemo(() => ({
