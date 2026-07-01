@@ -12,10 +12,14 @@
  * r_vdl_cake_segments, r_vdl_chains_visual, r_vdl_adjustments.
  */
 import { isEnabled } from '@/lib/featureFlags';
+import { toTypedAdjustments } from '@/lib/vdlAdjustments';
 
 // ── Minimal input types (structurally-typed to avoid tight coupling) ──
 export interface VdlParsedLike {
+  /** Preferred multi-row pattern list. */
   firingPatterns?: string[];
+  /** Parser-native singular field — auto-promoted to firingPatterns[0]. */
+  firingPattern?: string;
   fanAngleDeg?: number;
   htmOverride?: number;
   cakeSegments?: Array<{
@@ -35,10 +39,20 @@ export interface VdlParsedLike {
   chainCount?: number;
   chainEffects?: string[];
   chainDelays?: number[];
+  /** Preferred typed adjustment list. */
   typedAdjustments?: Array<{
     kind: string; // e.g. 'spread' | 'speed' | 'lifetime' | ...
     intensity: number; // -3..+3
   }>;
+  /** Parser-native raw adjective list — auto-typed via toTypedAdjustments(). */
+  adjustments?: string[];
+  /** Optional hints for tubeCount inference. */
+  shotCount?: number;
+  cakeRows?: number;
+  /** Passthrough hints (renderer may use directly). */
+  angleOffset?: number;
+  noTrail?: boolean;
+  cakeDuration?: number;
 }
 
 // ── Firing pattern → angular offsets (radians relative to +Y) ──
@@ -243,13 +257,36 @@ export function buildVdlRenderPlan(parsed: VdlParsedLike, tubeCount = 1): VdlRen
       active: false,
     };
   }
-  const primaryPattern = parsed.firingPatterns?.[0];
+  // Normalize dual-shape fields — parser emits singular `firingPattern`
+  // and raw `adjustments[]`; older callers use plural/typed variants.
+  const primaryPattern = parsed.firingPatterns?.[0] ?? parsed.firingPattern;
+  const normalized: VdlParsedLike =
+    parsed.typedAdjustments || !parsed.adjustments?.length
+      ? parsed
+      : { ...parsed, typedAdjustments: toTypedAdjustments(parsed.adjustments) };
+  const effectiveTubes = Math.max(1, tubeCount | 0);
   return {
-    tubes: resolveFiringOffsets(primaryPattern, tubeCount, parsed.fanAngleDeg),
-    cake: resolveCakeTimeline(parsed),
-    chain: resolveChainSchedule(parsed),
-    adjustments: resolveAdjustments(parsed),
+    tubes: resolveFiringOffsets(primaryPattern, effectiveTubes, parsed.fanAngleDeg),
+    cake: resolveCakeTimeline(normalized),
+    chain: resolveChainSchedule(normalized),
+    adjustments: resolveAdjustments(normalized),
     withModifiers: parsed.withModifiers ?? [],
     active: true,
   };
+}
+
+/**
+ * Convenience adapter — accepts a raw parser `VDLResult`-shaped object and
+ * infers tubeCount from `shotCount`/`cakeRows` so renderers can call it
+ * with a single argument.
+ */
+export function buildVdlRenderPlanFromParsed(parsed: VdlParsedLike): VdlRenderPlan {
+  const tubes = Math.max(
+    1,
+    parsed.shotCount ??
+      (parsed.cakeSegments && parsed.cakeSegments.length) ??
+      (parsed.exactTubes && parsed.exactTubes.length) ??
+      1,
+  );
+  return buildVdlRenderPlan(parsed, tubes);
 }

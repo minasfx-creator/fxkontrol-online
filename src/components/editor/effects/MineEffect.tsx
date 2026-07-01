@@ -42,6 +42,7 @@ export default function MineEffect({
   launchPitch = 85,
   pattern = 'fan',
   presetId,
+  vdlPlan,
 }: {
   position: [number, number, number];
   color: string;
@@ -55,7 +56,13 @@ export default function MineEffect({
   pattern?: MinePattern;
   /** Canonical Finale Mine preset id (rev5–7). Overrides body color and applies tail strobe. */
   presetId?: string;
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers (size/spread/brightness). */
+  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
+  // VDL adjustment multipliers (Very Big → size↑, Wide → spread↑, etc.).
+  // Falls back to neutral 1.0 when no plan present.
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
+  const vdlSpread = vdlPlan?.adjustments?.spread ?? 1;
   // Resolve canonical Finale Mine preset (rev5–7). Overrides body color and
   // tail strobe. Geometry/lifetime/count remain renderer-driven for now.
   const preset = useMemo(
@@ -65,7 +72,10 @@ export default function MineEffect({
   const effectiveColor = preset?.color ?? color;
   const tailStrobeHz = preset?.strobeHz ?? 0;
 
-  const count = useMemo(() => Math.min(600, Math.round(200 + caliber * caliber * 14)), [caliber]);
+  const count = useMemo(
+    () => Math.min(900, Math.round((200 + caliber * caliber * 14) * Math.min(1.5, Math.max(0.6, vdlSize)))),
+    [caliber, vdlSize],
+  );
   const pointsRef = useRef<THREE.Points>(null);
   const smokePointsRef = useRef<THREE.Points>(null);
   const trailRef = useRef<THREE.LineSegments>(null);
@@ -179,9 +189,9 @@ export default function MineEffect({
             ? Math.acos(1 - Math.random() * 0.95) // 0..~80° from vertical, dense at top
             : 0.30 + Math.random() * 0.35; // ~17–37° from vertical
           const speed = 10 + Math.random() * 18 + caliber * 4;
-          v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed;
+          v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
           v[i * 3 + 1] = Math.cos(upAngle) * speed + 2;
-          v[i * 3 + 2] = Math.sin(jetAzRad) * Math.sin(upAngle) * speed;
+          v[i * 3 + 2] = Math.sin(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
           l[i] = (0.4 + Math.random() * 1.0) * (0.6 + Math.random() * 0.8);
           ps[i] = 0.8 + Math.random() * 1.0;
         }
@@ -213,7 +223,7 @@ export default function MineEffect({
     }
 
     return { velocities: v, lifetimes: l, sparkleSeeds: s, particleSizes: ps, smokeSeeds: ss };
-  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette]);
+  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette, vdlSpread]);
 
   // Smoke initial velocities (radial expansion)
   const smokeVelocities = useMemo(() => {

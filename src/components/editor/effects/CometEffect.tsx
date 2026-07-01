@@ -35,6 +35,7 @@ export default function CometEffect({
   formulationId,
   launchHeading = 0,
   launchPitch = 85,
+  vdlPlan,
 }: {
   position: [number, number, number];
   color: string;
@@ -48,7 +49,12 @@ export default function CometEffect({
   formulationId?: string;
   launchHeading?: number;
   launchPitch?: number;
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers (lifetime/size/speed). */
+  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
+  // VDL adjustment multipliers (Long → lifetime↑, Big → size↑, Fast → speed↑).
+  const vdlLifetime = vdlPlan?.adjustments?.lifetime ?? 1;
+  const vdlSize = vdlPlan?.adjustments?.size ?? 1;
   // Resolve mode (mode wins; direction is legacy alias)
   const effectiveMode: 'rising' | 'waterfall' = mode ?? (direction === 'down' ? 'waterfall' : 'rising');
   // Pad world Y (group is placed at `position`); we clamp local Y so world Y ≥ 0.
@@ -67,8 +73,8 @@ export default function CometEffect({
   useEffect(() => {
     const ribbon = new RibbonTrail({
       maxPoints: 96,
-      lifetime: 2.2,
-      baseWidth: (0.3 + caliber * 0.15) * 1.6 * 1.4,  // wider trunk + brighter head (FWsim rising comet)
+      lifetime: 2.2 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
+      baseWidth: (0.3 + caliber * 0.15) * 1.6 * 1.4 * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
       blendMode: 'additive',
       widthCurve: [
         { t: 0, value: 1.0 },
@@ -86,7 +92,7 @@ export default function CometEffect({
       ribbon.dispose();
       ribbonRef.current = null;
     };
-  }, [scene, caliber]);
+  }, [scene, caliber, vdlLifetime, vdlSize]);
 
   // Wobble path
   const wobbleSeeds = useMemo(() => ({

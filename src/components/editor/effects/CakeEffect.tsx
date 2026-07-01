@@ -361,6 +361,7 @@ export default function CakeEffect({
   launchHeading = 0,
   launchPitch = 85,
   presetId,
+  vdlPlan,
 }: {
   position: [number, number, number];
   color: string;
@@ -375,7 +376,12 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
+  /** VDL Render Bridge plan — supplies `adjustments` multipliers (spread/speed/size). */
+  vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
+  // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
+  const vdlSpread = vdlPlan?.adjustments?.spread ?? 1;
+  const vdlSpeed = vdlPlan?.adjustments?.speed ?? 1;
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
@@ -387,6 +393,8 @@ export default function CakeEffect({
     const rows = cakeRows || (shotCount <= 12 ? 1 : Math.max(1, Math.round(Math.sqrt(shotCount))));
     const tubesPerRow = Math.ceil(shotCount / rows);
     const angleOffsetRad = (angleOffset * Math.PI) / 180;
+    const speedInv = 1 / Math.min(2.2, Math.max(0.5, vdlSpeed));
+    const spreadK = Math.min(1.8, Math.max(0.5, vdlSpread));
     const s: { delay: number; angle: number; seed: number; offset: [number, number, number] }[] = [];
 
     let shotIdx = 0;
@@ -399,11 +407,11 @@ export default function CakeEffect({
       for (let t = 0; t < tubesThisRow; t++) {
         const orderIdx = firingOrder.indexOf(t);
         const globalIdx = shotIdx + t;
-        const baseDelay = (row / rows) * 0.7; // row delay
-        const tubeDelay = allAtOnce ? 0 : (orderIdx / Math.max(1, tubesThisRow - 1)) * (0.85 / rows);
+        const baseDelay = (row / rows) * 0.7 * speedInv;
+        const tubeDelay = allAtOnce ? 0 : (orderIdx / Math.max(1, tubesThisRow - 1)) * (0.85 / rows) * speedInv;
         const totalDelay = baseDelay + tubeDelay;
 
-        const angle = patternAngles[t] + angleOffsetRad;
+        const angle = patternAngles[t] * spreadK + angleOffsetRad;
         const ox = Math.sin(angle) * 0.15;
         const oz = Math.cos(angle) * 0.05;
 
@@ -418,7 +426,7 @@ export default function CakeEffect({
     }
 
     return s;
-  }, [shotCount, pattern, cakeRows, angleOffset]);
+  }, [shotCount, pattern, cakeRows, angleOffset, vdlSpread, vdlSpeed]);
 
   const launchRotation = useMemo(() => {
     const headingRad = -(launchHeading || 0) * Math.PI / 180;

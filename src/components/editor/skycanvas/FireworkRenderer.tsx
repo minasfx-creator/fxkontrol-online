@@ -1552,6 +1552,10 @@ export function TimelineEffects() {
             firingPattern: vdlDerived.firingPattern || effect.firingPattern,
             impliesTrail: vdlDerived.impliesTrail ?? effect.impliesTrail,
             niagaraProfile: vdlDerived.niagaraProfile || effect.niagaraProfile,
+            // VDL Render Bridge fields (pass 1)
+            cakeRows: (vdlDerived as any).cakeRows ?? (effect as any).cakeRows,
+            cakeDuration: (vdlDerived as any).cakeDuration ?? (effect as any).cakeDuration,
+            vdlPlan: (vdlDerived as any).vdlPlan ?? (effect as any).vdlPlan,
           } as typeof effect;
         }
       }
@@ -1705,6 +1709,8 @@ export function TimelineEffects() {
         const vdlHasPistil = effect.hasPistil;
         const vdlPistilColor = effect.pistilColor;
         const vdlFiringPattern = effect.firingPattern;
+        const vdlPlan = (effect as any).vdlPlan;
+        const vdlCakeRows = (effect as any).cakeRows as number | undefined;
 
         const effFormulationId = effect.formulationId || autoMatchFormulation(effect.color, pt || 'shell', caliber);
 
@@ -1717,13 +1723,13 @@ export function TimelineEffects() {
         // Mines são dispositivos de chão de spray VERTICAL (90°) por design —
         // ignorar pitch herdado de posição/cue para que o leque saia simétrico
         // ao redor do eixo Y, evitando o efeito "sempre angulado".
-        if (pt === 'mine') return <MineEffect key={item.id} position={pos} color={effect.color} progress={progress} caliber={caliber} angleOffset={vdlAngle} heightMeters={effect.heightMeters} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={90} presetId={minePresetId} />;
+        if (pt === 'mine') return <MineEffect key={item.id} position={pos} color={effect.color} progress={progress} caliber={caliber} angleOffset={vdlAngle} heightMeters={effect.heightMeters} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={90} presetId={minePresetId} vdlPlan={vdlPlan} />;
         if (pt === 'candle') return <RomanCandleEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 8} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
         if (pt === 'waterfall') return <WaterfallEffect key={item.id} position={pos} color={effect.color} progress={progress} width={scaledHeight} caliber={caliber} formulationId={effFormulationId} />;
         if (pt === 'gerb') return <GerbEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight} caliber={caliber} formulationId={effFormulationId} />;
         if (pt === 'flame') return <FlameEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight} />;
         if (pt === 'girandola') return <GirandolaEffect key={item.id} position={pos} color={effect.color} progress={progress} caliber={caliber} />;
-        if (pt === 'cake') return <CakeEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 25} pattern={vdlFiringPattern} caliber={caliber} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} presetId={cakePresetId} />;
+        if (pt === 'cake') return <CakeEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 25} pattern={vdlFiringPattern} caliber={caliber} cakeRows={vdlCakeRows} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} presetId={cakePresetId} vdlPlan={vdlPlan} />;
         if (pt === 'laser') return <LaserEffect key={item.id} position={pos} color={effect.color} progress={progress} pattern={effect.laserPattern || 'fan'} beamCount={effect.beamCount || 8} />;
         if (pt === 'light') {
           // Light cues SEMPRE renderizam algo visível. Com beamType → moving-head
@@ -1743,7 +1749,7 @@ export function TimelineEffects() {
 
         if (eid.startsWith('comet-')) {
           const isWaterfall = eid === 'comet-02';
-          return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} mode={isWaterfall ? 'waterfall' : 'rising'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={isWaterfall ? 90 : launchPitch} />;
+          return <CometEffect key={item.id} position={pos} color={effect.color} progress={progress} mode={isWaterfall ? 'waterfall' : 'rising'} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={isWaterfall ? 90 : launchPitch} vdlPlan={vdlPlan} />;
         }
         if (eid.startsWith('mburst-')) return <MultiBurstEffect key={item.id} position={burstPos} color={effect.color} progress={progress} burstCount={eid === 'mburst-02' ? 5 : 3} caliber={caliber} />;
         if (eid.startsWith('fan-')) return <FanEffect key={item.id} position={pos} color={effect.color} progress={progress} spreadAngle={eid === 'fan-02' ? 180 : 90} caliber={caliber} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
