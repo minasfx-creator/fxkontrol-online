@@ -1,13 +1,17 @@
 /**
  * Wired DMX Engine — USB-C / Lightning DMX output for mobile devices
  * ENTTEC Open DMX, ENTTEC DMX USB Pro, Eurolite Pro MK2, DMXking ultraDMX Micro.
- * Uses WebSerial on desktop/Android, Capacitor serial plugin on iOS native.
+ * Uses Web Serial (desktop/Android), Capacitor USB-serial (Android native),
+ * or WebUSB FTDI bulk (fallback) — routed through serialBridge.
  */
 import {
-  isWebSerialSupported,
-  requestSerialPort,
-  type USBDeviceProfile,
-} from '@/lib/usbEngine';
+  openSerialLink,
+  listAvailableTransports,
+  type SerialLink,
+  type SerialTransportKind,
+  type SerialOpenOpts,
+} from '@/lib/transport/serialBridge';
+
 
 export interface DMXOutputAdapter {
   id: string;
