@@ -23,6 +23,8 @@ const FestivalStageDemo = lazy(() => import("./pages/FestivalStageDemo"));
 const PairingTwoWire = lazy(() => import("./pages/PairingTwoWire"));
 const FieldTest = lazy(() => import("./pages/FieldTest"));
 const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
+const DevBenchEStop = lazy(() => import("./pages/DevBenchEStop"));
+const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
 
 
 const queryClient = new QueryClient();
