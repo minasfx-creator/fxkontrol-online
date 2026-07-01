@@ -1552,6 +1552,10 @@ export function TimelineEffects() {
             firingPattern: vdlDerived.firingPattern || effect.firingPattern,
             impliesTrail: vdlDerived.impliesTrail ?? effect.impliesTrail,
             niagaraProfile: vdlDerived.niagaraProfile || effect.niagaraProfile,
+            // VDL Render Bridge fields (pass 1)
+            cakeRows: (vdlDerived as any).cakeRows ?? (effect as any).cakeRows,
+            cakeDuration: (vdlDerived as any).cakeDuration ?? (effect as any).cakeDuration,
+            vdlPlan: (vdlDerived as any).vdlPlan ?? (effect as any).vdlPlan,
           } as typeof effect;
         }
       }
