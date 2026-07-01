@@ -53,6 +53,21 @@ export interface VdlParsedLike {
   angleOffset?: number;
   noTrail?: boolean;
   cakeDuration?: number;
+  /** Structured cake description (rowSpecs, body firing pattern). */
+  cakeDescription?: {
+    declaredRowCount?: number;
+    bodyFiringPattern?: string;
+    rowSpecs?: Array<{
+      rows: number[];
+      firing: {
+        pattern?: string;
+        delayMs?: number;
+        durationMs?: number;
+        parallel?: boolean;
+        tubeLabels?: string[];
+      } | null;
+    }>;
+  } | null;
 }
 
 // ── Firing pattern → angular offsets (radians relative to +Y) ──
