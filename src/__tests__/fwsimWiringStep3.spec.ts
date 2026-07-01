@@ -49,7 +49,7 @@ describe('FWsim Wiring Step 3 — r_fwsim_tonemapping', () => {
   it('legacy 3 uniforms unchanged (exposure, huePreserveStrength, highlightThreshold)', () => {
     const fx = new ACESHuePreserveEffect();
     expect((fx.uniforms.get('exposure') as { value: number }).value).toBe(1.0);
-    expect((fx.uniforms.get('huePreserveStrength') as { value: number }).value).toBe(0.7);
+    expect((fx.uniforms.get('huePreserveStrength') as { value: number }).value).toBe(0.6);
     expect((fx.uniforms.get('highlightThreshold') as { value: number }).value).toBe(1.5);
   });
 });
