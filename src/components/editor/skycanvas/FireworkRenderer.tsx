@@ -1709,6 +1709,8 @@ export function TimelineEffects() {
         const vdlHasPistil = effect.hasPistil;
         const vdlPistilColor = effect.pistilColor;
         const vdlFiringPattern = effect.firingPattern;
+        const vdlPlan = (effect as any).vdlPlan;
+        const vdlCakeRows = (effect as any).cakeRows as number | undefined;
 
         const effFormulationId = effect.formulationId || autoMatchFormulation(effect.color, pt || 'shell', caliber);
 
