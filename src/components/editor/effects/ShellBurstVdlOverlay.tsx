@@ -48,7 +48,7 @@ export default function ShellBurstVdlOverlay({
 }: Props) {
   const active = isEnabled('r_vdl_shell_with_modifiers_v1');
   const filtered = useMemo(
-    () => (active ? modifiers.filter((m) => m.kind === 'petal' || m.kind === 'tail') : []),
+    () => (active ? modifiers.filter((m) => m.kind === 'petal' || m.kind === 'tail' || m.kind === 'pistil') : []),
     [modifiers, active],
   );
   if (filtered.length === 0) return null;
