@@ -77,6 +77,7 @@ function App() {
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
                   <Route path="/field-test" element={<FieldTest />} />
                   <Route path="/dev/dmx-usb-mobile" element={<DevDmxUsbMobile />} />
+                  <Route path="/dev/bench-e-stop" element={<DevBenchEStop />} />
 
                 </Route>
                 <Route path="*" element={<NotFound />} />
