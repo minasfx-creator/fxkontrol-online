@@ -76,11 +76,9 @@ function applyPTS(pan: number, tilt: number): Vec3 {
   // depois Pan rotaciona em torno de +Y (heading).
   const t = tilt * DEG;
   const p = pan * DEG;
-  // Após Rx(tilt) aplicado a +Y: (0, cos(t), sin(t))
-  // Após Ry(pan) aplicado: (sin(p)*cos(t), cos(t)... ERROR
-  // Correta: Ry(pan) · Rx(tilt) · (0,1,0)
-  // Rx(tilt)·(0,1,0) = (0, cos t, sin t)
-  // Ry(pan)·(0, cos t, sin t) = (sin p · sin t, cos t, cos p · sin t)
+  // Ry(pan) · Rx(tilt) · (0, 1, 0)
+  //   Rx(tilt)·(0,1,0)     = (0, cos t, sin t)
+  //   Ry(pan)·(0,cos t,sin t) = (sin p · sin t, cos t, cos p · sin t)
   const x = Math.sin(p) * Math.sin(t);
   const y = Math.cos(t);
   const z = Math.cos(p) * Math.sin(t);
