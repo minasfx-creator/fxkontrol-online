@@ -103,6 +103,7 @@ export async function openWebUsbFtdiLink(opts: SerialOpenOpts): Promise<SerialLi
   const endpoint = bulkOut?.endpointNumber ?? 2;
 
   let chain: Promise<void> = Promise.resolve();
+  let lastError: string | null = null;
   return {
     info: {
       transport: 'webusb-ftdi',
@@ -112,13 +113,29 @@ export async function openWebUsbFtdiLink(opts: SerialOpenOpts): Promise<SerialLi
     },
     write(bytes: Uint8Array) {
       chain = chain.then(async () => {
-        await device.transferOut(endpoint, bytes);
+        try {
+          await device.transferOut(endpoint, bytes);
+          lastError = null;
+        } catch (err: any) {
+          // Surface the failure to diagnostics UIs instead of swallowing it;
+          // upstream engines still see a resolved promise so the frame loop
+          // isn't wedged by a transient stall.
+          lastError = err?.message || String(err) || 'transferOut failed';
+          throw err;
+        }
       }).catch(() => {});
       return chain;
+    },
+    /**
+     * Last transferOut error message (null when the last write succeeded).
+     * Consumed by HardwareDiagnosticsBanner.
+     */
+    getLastError(): string | null {
+      return lastError;
     },
     async close() {
       try { await device.releaseInterface(0); } catch { /* ignore */ }
       try { await device.close(); } catch { /* ignore */ }
     },
-  };
+  } as SerialLink & { getLastError(): string | null };
 }
