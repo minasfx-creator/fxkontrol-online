@@ -2,12 +2,11 @@
  * DMXOutputPanel — Wired USB-C/Lightning DMX output dashboard
  * Port selection, adapter detection, universe, FPS, live channel monitor.
  */
-import { useState, useCallback, useRef } from 'react';
-import { Cable, Play, Square, RefreshCw, Activity } from 'lucide-react';
+import { useState, useCallback, useRef, useMemo } from 'react';
+import { Cable, Play, Square, Activity, Wifi } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
@@ -19,20 +18,46 @@ import {
   type DMXOutputStream,
   type DMXOutputAdapter,
 } from '@/lib/wiredDmxEngine';
-import { isWebSerialSupported } from '@/lib/usbEngine';
+import {
+  listAvailableTransports,
+  SerialBridgeError,
+  type SerialTransportKind,
+} from '@/lib/transport/serialBridge';
+import { getPlatformCapabilities } from '@/lib/platformCapabilities';
+
+const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
+  'web-serial': 'Web Serial',
+  'capacitor-usb': 'USB Nativo',
+  'webusb-ftdi': 'WebUSB FTDI',
+};
+
+const REASON_LABEL: Record<string, string> = {
+  'unavailable': 'Transporte USB serial indisponível neste dispositivo',
+  'denied': 'Permissão de acesso à porta USB negada',
+  'no-device': 'Nenhum dispositivo selecionado',
+  'plugin-missing': 'Plugin USB serial nativo ausente (Android)',
+  'io': 'Falha de I/O ao abrir a porta',
+};
 
 interface DMXOutputPanelProps {
   onClose?: () => void;
+  onSwitchToArtNet?: () => void;
 }
 
-export default function DMXOutputPanel({ onClose }: DMXOutputPanelProps) {
+export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps) {
   const [stream, setStream] = useState<DMXOutputStream | null>(null);
   const [selectedAdapter, setSelectedAdapter] = useState<DMXOutputAdapter>(DMX_ADAPTERS[0]);
   const [universe, setUniverse] = useState(1);
   const [fps, setFps] = useState(44);
   const [streaming, setStreaming] = useState(false);
   const channelsRef = useRef(new Uint8Array(512));
-  const supported = isWebSerialSupported();
+
+  const caps = useMemo(() => getPlatformCapabilities(), []);
+  const transports = useMemo(() => listAvailableTransports(), []);
+  const supported = transports.length > 0;
+  const iosNoTransport = caps.platform === 'ios' && !supported;
+  const activeTransport = stream ? stream.link.info.transport : transports[0];
+
 
   const handleOpenPort = useCallback(async () => {
     try {
@@ -40,11 +65,16 @@ export default function DMXOutputPanel({ onClose }: DMXOutputPanelProps) {
       s.universe = universe;
       s.fps = fps;
       setStream(s);
-      toast.success(`🔌 ${selectedAdapter.name} conectado`);
+      toast.success(`🔌 ${selectedAdapter.name} conectado via ${TRANSPORT_LABEL[s.link.info.transport]}`);
     } catch (err: any) {
-      toast.error(`DMX: ${err.message}`);
+      if (err instanceof SerialBridgeError) {
+        toast.error(`DMX: ${REASON_LABEL[err.reason] || err.message}`);
+      } else {
+        toast.error(`DMX: ${err?.message || 'erro desconhecido'}`);
+      }
     }
   }, [selectedAdapter, universe, fps]);
+
 
   const handleClosePort = useCallback(async () => {
     if (stream) {
@@ -78,16 +108,41 @@ export default function DMXOutputPanel({ onClose }: DMXOutputPanelProps) {
           <Cable className="w-4 h-4 text-primary" />
           <h3 className="text-xs font-black uppercase tracking-wider text-foreground">DMX Output</h3>
         </div>
-        <Badge variant={streaming ? 'default' : 'secondary'} className="text-[8px]">
-          {streaming ? 'Streaming' : stream ? 'Pronto' : 'Desconectado'}
-        </Badge>
+        <div className="flex items-center gap-1">
+          {activeTransport && (
+            <Badge variant="outline" className="text-[8px]">
+              {TRANSPORT_LABEL[activeTransport]}
+            </Badge>
+          )}
+          <Badge variant={streaming ? 'default' : 'secondary'} className="text-[8px]">
+            {streaming ? 'Streaming' : stream ? 'Pronto' : supported ? 'Desconectado' : 'Indisponível'}
+          </Badge>
+        </div>
       </div>
 
-      {!supported && (
-        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2">
-          <p className="text-[9px] text-destructive">WebSerial não disponível. Use Chrome/Edge ou o app nativo.</p>
+      {iosNoTransport && (
+        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">
+          <p className="text-[10px] text-destructive font-semibold">USB-C DMX indisponível em iOS</p>
+          <p className="text-[9px] text-muted-foreground">
+            Adaptadores FTDI genéricos não são reconhecidos pelo iOS (restrição MFi). Use Art-Net Wi-Fi.
+          </p>
+          {onSwitchToArtNet && (
+            <Button size="sm" variant="outline" className="h-7 text-[9px] w-full" onClick={onSwitchToArtNet}>
+              <Wifi className="w-3 h-3 mr-1" /> Trocar para Art-Net
+            </Button>
+          )}
         </div>
       )}
+
+      {!supported && !iosNoTransport && (
+        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2">
+          <p className="text-[9px] text-destructive">
+            Nenhum transporte USB serial disponível. Use Chrome/Edge, app Android nativo, ou Art-Net Wi-Fi.
+          </p>
+        </div>
+      )}
+
+
 
       {/* Adapter selection */}
       <div className="space-y-1">

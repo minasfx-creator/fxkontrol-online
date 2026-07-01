@@ -1,13 +1,17 @@
 /**
  * Wired DMX Engine — USB-C / Lightning DMX output for mobile devices
  * ENTTEC Open DMX, ENTTEC DMX USB Pro, Eurolite Pro MK2, DMXking ultraDMX Micro.
- * Uses WebSerial on desktop/Android, Capacitor serial plugin on iOS native.
+ * Uses Web Serial (desktop/Android), Capacitor USB-serial (Android native),
+ * or WebUSB FTDI bulk (fallback) — routed through serialBridge.
  */
 import {
-  isWebSerialSupported,
-  requestSerialPort,
-  type USBDeviceProfile,
-} from '@/lib/usbEngine';
+  openSerialLink,
+  listAvailableTransports,
+  type SerialLink,
+  type SerialTransportKind,
+  type SerialOpenOpts,
+} from '@/lib/transport/serialBridge';
+
 
 export interface DMXOutputAdapter {
   id: string;
@@ -80,8 +84,7 @@ export const DMX_ADAPTERS: DMXOutputAdapter[] = [
 ];
 
 export interface DMXOutputStream {
-  port: any;
-  writer: WritableStreamDefaultWriter<Uint8Array>;
+  link: SerialLink;
   adapter: DMXOutputAdapter;
   universe: number;
   fps: number;
@@ -93,36 +96,19 @@ export interface DMXOutputStream {
 let activeStream: DMXOutputStream | null = null;
 
 export async function openDMXOutput(
-  adapter: DMXOutputAdapter
+  adapter: DMXOutputAdapter,
+  preferred?: SerialTransportKind,
 ): Promise<DMXOutputStream> {
-  if (!isWebSerialSupported()) {
-    throw new Error('WebSerial não disponível. Use Chrome/Edge ou o app nativo.');
-  }
-
-  const profile: USBDeviceProfile = {
-    type: 'dmx',
-    label: adapter.name,
+  const link = await openSerialLink({
     baudRate: adapter.baudRate,
     dataBits: adapter.dataBits,
     stopBits: adapter.stopBits,
     parity: adapter.parity,
-    description: adapter.description,
-  };
-
-  const port = await requestSerialPort(profile);
-  await port.open({
-    baudRate: adapter.baudRate,
-    dataBits: adapter.dataBits,
-    stopBits: adapter.stopBits,
-    parity: adapter.parity,
-    bufferSize: 4096,
-  });
-
-  const writer = port.writable.getWriter();
+    preferred,
+  } satisfies SerialOpenOpts);
 
   const stream: DMXOutputStream = {
-    port,
-    writer,
+    link,
     adapter,
     universe: 1,
     fps: 44,
@@ -159,22 +145,22 @@ export function buildENTTECProFrame(channels: Uint8Array): Uint8Array {
 
 export async function sendDMXFrame(
   stream: DMXOutputStream,
-  channels: Uint8Array
+  channels: Uint8Array,
 ): Promise<void> {
-  if (!stream.writer) throw new Error('DMX output not open');
+  if (!stream.link) throw new Error('DMX output not open');
 
   const frame = stream.adapter.useWidgetProtocol
     ? buildENTTECProFrame(channels)
     : buildDMXFrame(channels);
 
-  await stream.writer.write(frame);
+  await stream.link.write(frame);
   stream.framesSent++;
 }
 
 export function startDMXStream(
   stream: DMXOutputStream,
   getChannels: () => Uint8Array,
-  fps = 44
+  fps = 44,
 ): void {
   if (stream.streaming) return;
 
@@ -201,17 +187,20 @@ export function stopDMXStream(stream: DMXOutputStream): void {
 
 export async function closeDMXOutput(stream: DMXOutputStream): Promise<void> {
   stopDMXStream(stream);
-  try {
-    await stream.writer.close().catch(() => {});
-    stream.writer.releaseLock();
-    await stream.port.close().catch(() => {});
-  } catch { /* ignore */ }
+  try { await stream.link.close(); } catch { /* ignore */ }
   if (activeStream === stream) activeStream = null;
 }
 
 export function getActiveStream(): DMXOutputStream | null {
   return activeStream;
 }
+
+/** UI helper: which transport `openDMXOutput` would try first right now. */
+export function getPreferredDmxTransport(): SerialTransportKind | null {
+  const list = listAvailableTransports();
+  return list[0] ?? null;
+}
+
 
 export function detectAdapter(deviceName: string): DMXOutputAdapter {
   const lower = (deviceName || '').toLowerCase();
