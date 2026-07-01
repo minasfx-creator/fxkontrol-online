@@ -163,6 +163,7 @@ export default function ShellBurstVdlOverlay({
         // Distinct from petal (ring): pistil is a solid inner heart that
         // pulses with the burst. Small (0.35× petal radius) and short-lived.
         if (mod.kind === 'pistil') {
+          const { size, bright } = resolveMuls('pistil');
           if (progress > 0.75) return null;
           const t = Math.min(1, progress / 0.28);
           const coreR = (0.55 + caliber * 0.18) * size * (0.4 + t * 0.9);
