@@ -9,6 +9,7 @@
 import { useCallback, useState } from 'react';
 import { openSerialLink, type SerialLink, SerialBridgeError } from '@/lib/transport/serialBridge';
 import { isEnabled } from '@/lib/featureFlags';
+import { fxk32qAdapter } from '@/core/hardware/adapters/FXK32QAdapter';
 
 type Step = 'welcome' | 'connect' | 'handshake' | 'success' | 'error';
 
