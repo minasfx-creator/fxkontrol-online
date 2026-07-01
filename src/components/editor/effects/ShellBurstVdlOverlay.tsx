@@ -131,6 +131,7 @@ export default function ShellBurstVdlOverlay({
 
         // ── TAIL: bright ember trail immediately below the burst point ──
         if (mod.kind === 'tail') {
+          const { size, bright, life } = resolveMuls('tail');
           if (progress >= 0.25) return null;
           const lp = progress / 0.25;
           const trailLen = 14;
