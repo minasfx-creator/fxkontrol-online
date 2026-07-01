@@ -138,6 +138,32 @@ export default function DevDmxUsbMobile() {
           : <div className="flex flex-wrap gap-1.5">{transports.map(t => <Badge key={t}>{t}</Badge>)}</div>}
       </Card>
 
+      <Card className="p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[10px] uppercase font-bold text-muted-foreground">Auto-detect USB-DMX</div>
+          {detected
+            ? <Badge variant="default" className="text-[10px]">detectado</Badge>
+            : <Badge variant="outline" className="text-[10px]">nenhum</Badge>}
+        </div>
+        {detected && (
+          <div className="text-[11px] font-mono text-emerald-500">
+            {detected.label} · VID:0x{detected.vendorId?.toString(16).padStart(4,'0')} · PID:0x{detected.productId?.toString(16).padStart(4,'0')}
+            <div className="text-muted-foreground">→ {detected.adapter.name} · fonte: {detected.source}</div>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" size="sm" disabled={detecting} onClick={() => runAutoDetect(false)}>
+            {detecting ? 'Escaneando…' : 'Escanear silencioso'}
+          </Button>
+          <Button variant="outline" size="sm" disabled={detecting} onClick={() => runAutoDetect(true)}>
+            {detecting ? 'Aguardando…' : 'Auto-detect + picker'}
+          </Button>
+        </div>
+        <p className="text-[10px] text-muted-foreground">
+          Silencioso: reusa portas já autorizadas. Picker: abre diálogo filtrado a VID FTDI/DMXking.
+        </p>
+      </Card>
+
       <Card className="p-3 space-y-3">
         <div className="grid grid-cols-2 gap-2 text-[11px]">
           <label className="space-y-1">
@@ -161,6 +187,7 @@ export default function DevDmxUsbMobile() {
           {running ? 'Executando…' : 'Abrir & enviar 1 frame all-zeros'}
         </Button>
       </Card>
+
 
       <Card className="p-3 space-y-1">
         <div className="text-[10px] uppercase font-bold text-muted-foreground">Eventos (50 mais recentes)</div>
