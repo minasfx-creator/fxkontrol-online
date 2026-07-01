@@ -14,7 +14,13 @@ import {
   SerialBridgeError,
   type SerialTransportKind,
 } from '@/lib/transport/serialBridge';
-import { DMX_ADAPTERS, buildDMXFrame, buildENTTECProFrame } from '@/lib/wiredDmxEngine';
+import {
+  DMX_ADAPTERS,
+  buildDMXFrame,
+  buildENTTECProFrame,
+  autoDetectDmxAdapter,
+  type DmxAutoDetectResult,
+} from '@/lib/wiredDmxEngine';
 
 interface BenchEvent {
   ts: number;
