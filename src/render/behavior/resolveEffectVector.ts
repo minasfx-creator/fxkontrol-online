@@ -25,9 +25,8 @@ function normalizePan(deg: number): number {
   if (v === -180) v = 180;
   return v;
 }
-function normalizeSpin(deg: number): number {
-  return normalizePan(deg);
-}
+// normalizeSpin removido — spin não afeta vetor (Ry(spin) é aplicado
+// downstream na orientação da estrela/asset, não no launch direction).
 function normalizeTilt(deg: number): number {
   // Clamp to [0, 180] — Finale 3D convention.
   if (!Number.isFinite(deg)) return 0;
@@ -76,11 +75,9 @@ function applyPTS(pan: number, tilt: number): Vec3 {
   // depois Pan rotaciona em torno de +Y (heading).
   const t = tilt * DEG;
   const p = pan * DEG;
-  // Após Rx(tilt) aplicado a +Y: (0, cos(t), sin(t))
-  // Após Ry(pan) aplicado: (sin(p)*cos(t), cos(t)... ERROR
-  // Correta: Ry(pan) · Rx(tilt) · (0,1,0)
-  // Rx(tilt)·(0,1,0) = (0, cos t, sin t)
-  // Ry(pan)·(0, cos t, sin t) = (sin p · sin t, cos t, cos p · sin t)
+  // Ry(pan) · Rx(tilt) · (0, 1, 0)
+  //   Rx(tilt)·(0,1,0)     = (0, cos t, sin t)
+  //   Ry(pan)·(0,cos t,sin t) = (sin p · sin t, cos t, cos p · sin t)
   const x = Math.sin(p) * Math.sin(t);
   const y = Math.cos(t);
   const z = Math.cos(p) * Math.sin(t);
@@ -140,8 +137,8 @@ export function resolveEffectVector(input: ResolveInput): ResolveOutput {
     case 'pts': {
       const pan = normalizePan(pts?.pan ?? 0);
       const tilt = normalizeTilt(pts?.tilt ?? 0);
-      // spin não afeta vetor (afeta orientação da estrela/asset)
-      normalizeSpin(pts?.spin ?? 0);
+      // spin (normalizeSpin) NÃO afeta o vetor de lançamento — é aplicado
+      // downstream pela orientação da estrela/asset, não aqui.
       unit = applyPTS(pan, tilt);
       unit = rotateY(unit, parentHeadingDeg);
       break;

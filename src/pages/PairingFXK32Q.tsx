@@ -54,12 +54,16 @@ export default function PairingFXK32Q() {
     } catch (err) {
       const reason =
         err instanceof SerialBridgeError ? `${err.reason}: ${err.message}` : (err as Error).message;
+      // P1-D: sempre fecha a porta se ela chegou a abrir, para evitar
+      // "port already open" na próxima tentativa.
+      try { if (link) await link.close(); } catch { /* ignore */ }
+      setLink(null);
       fxk32qAdapter.markError(reason);
       fxk32qAdapter.markDisconnected();
       setError(reason);
       setStep('error');
     }
-  }, []);
+  }, [link]);
 
   const disconnect = useCallback(async () => {
     if (link) await link.close();

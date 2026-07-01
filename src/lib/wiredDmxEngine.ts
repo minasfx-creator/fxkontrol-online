@@ -213,19 +213,21 @@ export function detectAdapter(deviceName: string): DMXOutputAdapter {
 
 // ── Auto-detect known USB-DMX interfaces by VID/PID ─────────────────
 // FTDI VID 0x0403 covers 90%+ of USB-DMX hardware in the field.
+// IMPORTANT: only include PIDs that are DMX-specific or unambiguous.
+// Shared FTDI PIDs (0x6015 FT-X, 0x6011 FT4232H) are widely reused by
+// generic UART bridges — auto-classifying them as Enttec Pro would send
+// widget-framed bytes to arbitrary serial hardware and corrupt any DMX line.
 export const DMX_USB_ID_MAP: ReadonlyArray<{
   vendorId: number; productId: number; adapterId: DMXOutputAdapter['id']; label: string;
 }> = [
-  // ENTTEC DMX USB Pro (FT232R + widget protocol)
+  // FT232R — the classic Enttec Open DMX / DMXking / generic FTDI-DMX chip.
   { vendorId: 0x0403, productId: 0x6001, adapterId: 'enttec-open', label: 'FTDI FT232R (Enttec Open / generic)' },
-  // ENTTEC DMX USB Pro Mk2 uses FT2232H
-  { vendorId: 0x0403, productId: 0x6015, adapterId: 'enttec-pro',  label: 'FTDI FT-X (Enttec Pro Mk2 / DMXking)' },
+  // FT2232H — Enttec DMX USB Pro Mk2 (dual-channel HS bridge).
   { vendorId: 0x0403, productId: 0x6010, adapterId: 'enttec-pro',  label: 'FTDI FT2232H (Enttec Pro Mk2)' },
+  // FT232H — DMXking ultraDMX Micro.
   { vendorId: 0x0403, productId: 0x6014, adapterId: 'dmxking-micro', label: 'FTDI FT232H (DMXking ultraDMX Micro)' },
-  // DMXking assigned VID
+  // DMXking assigned VID (Van Ooijen Technische Informatica sub-allocation).
   { vendorId: 0x16C0, productId: 0x088B, adapterId: 'dmxking-micro', label: 'DMXking ultraDMX' },
-  // Eurolite USB-DMX512 Pro MK2 (FTDI-based)
-  { vendorId: 0x0403, productId: 0x6011, adapterId: 'eurolite-mk2', label: 'Eurolite USB-DMX512 Pro MK2' },
 ];
 
 export function detectAdapterByUsbIds(vendorId?: number, productId?: number): DMXOutputAdapter | null {
