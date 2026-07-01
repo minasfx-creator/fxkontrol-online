@@ -141,6 +141,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
   reset(): void {
     this._state = initialState();
     this._lastSeen = 0;
+    this._handshakeTimeouts = 0;
   }
 
   // ── Session hooks called by the /pairing/fxk32q wizard ────────────
@@ -162,6 +163,23 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
     this._state.lastHandshakeAt = Date.now();
     this._state.lastError = null;
     this._lastSeen = Date.now();
+    this._handshakeTimeouts = 0;
+  }
+
+  /**
+   * Record a transient handshake miss. Keeps the link marked `degraded`
+   * (via `lastError`) until the retry budget is exhausted, at which point
+   * we drop to `disconnected`. Returns the surviving timeout count.
+   */
+  markHandshakeTimeout(): number {
+    this._handshakeTimeouts += 1;
+    if (this._handshakeTimeouts >= HANDSHAKE_RETRY_BUDGET) {
+      this.markDisconnected();
+      this._state.lastError = 'Handshake retries exhausted';
+      return this._handshakeTimeouts;
+    }
+    this._state.lastError = `Handshake timeout (${this._handshakeTimeouts}/${HANDSHAKE_RETRY_BUDGET})`;
+    return this._handshakeTimeouts;
   }
 
   markError(message: string): void {
@@ -178,6 +196,7 @@ export class FXK32QAdapter implements HardwareAdapter<FXK32QState> {
     this._state.linkLatencyMs = null;
     this._state.rssi = null;
     this._state.lastHandshakeAt = null;
+    this._handshakeTimeouts = 0;
   }
 }
 
