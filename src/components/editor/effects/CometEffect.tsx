@@ -7,7 +7,7 @@
  * - Ignition flare at launch
  */
 
-import { useRef, useMemo, useEffect } from 'react';
+import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMortarVelocity, GRAVITY } from '@/lib/pyroPhysics';
@@ -16,6 +16,10 @@ import { combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
 import { RibbonTrail } from '@/render_ultra/fireworks/ribbonTrailRenderer';
 import { useProjectStore } from '@/store/useProjectStore';
 import { getChemistryForRendering, autoMatchFormulation } from '@/render_ultra/fireworks/particleChemistry';
+import { isEnabled } from '@/lib/featureFlags';
+import { getBehavior } from '@/render/behavior/effectBehaviorMap';
+import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
+import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
