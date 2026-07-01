@@ -548,10 +548,11 @@ export default function CakeEffect({
   launchPitch?: number;
   /** Canonical Finale Cake-shot preset id (rev5). Overrides per-shot inner color. */
   presetId?: string;
-  /** VDL Render Bridge plan — supplies `adjustments` multipliers + `withModifiers`. */
+  /** VDL Render Bridge plan — supplies `adjustments`, `withModifiers`, `exactTubes`. */
   vdlPlan?: {
     adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number };
     withModifiers?: WithModifierLite[];
+    exactTubes?: Array<{ angleDeg: number; delayMs: number; label?: string }>;
   };
 }) {
   // VDL adjustment multipliers (Wide → spread↑, Fast → speed↑ shortens delay).
@@ -566,6 +567,10 @@ export default function CakeEffect({
     // Only render kinds that have dedicated overlays.
     return raw.filter((m) => m.kind === 'mine' || m.kind === 'bouquet' || m.kind === 'petal' || m.kind === 'tail');
   }, [vdlPlan?.withModifiers]);
+  const exactTubes = useMemo(() => {
+    if (!isEnabled('r_vdl_exact_tubes_v1')) return [];
+    return vdlPlan?.exactTubes ?? [];
+  }, [vdlPlan?.exactTubes]);
   // Resolve canonical Finale Cake-shot preset (rev5). Overrides per-shot
   // inner-burst color. shotCount/pattern remain caller-driven.
   const preset = useMemo(
