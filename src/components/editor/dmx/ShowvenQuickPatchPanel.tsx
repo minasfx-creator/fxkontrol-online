@@ -1,0 +1,133 @@
+/**
+ * ShowvenQuickPatchPanel — one-click cascade patcher for real Showven fixtures.
+ * Sits inside DMXOutputPanel. Turns "6 Waveflamers starting at 001" into
+ * SFX channels with cascaded addresses + writes safe-idle bytes to the
+ * outgoing DMX frame buffer.
+ */
+import { useState, useMemo, useCallback } from 'react';
+import { Flame, Plus, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+import {
+  SHOWVEN_DMX_PROFILES,
+  planShowvenCascade,
+  writeSafeIdle,
+  type ShowvenDmxProfile,
+} from '@/lib/showvenDmxProfiles';
+import { useSfxChannelStore } from '@/store/useSfxChannelStore';
+
+interface Props {
+  universe: number;
+  frameRef: React.MutableRefObject<Uint8Array>;
+  onPatched?: () => void;
+}
+
+export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }: Props) {
+  const [profileId, setProfileId] = useState<string>(SHOWVEN_DMX_PROFILES[0].id);
+  const [count, setCount] = useState(6);
+  const [startAddr, setStartAddr] = useState(1);
+
+  const profile = useMemo<ShowvenDmxProfile>(
+    () => SHOWVEN_DMX_PROFILES.find(p => p.id === profileId) ?? SHOWVEN_DMX_PROFILES[0],
+    [profileId],
+  );
+
+  const plan = useMemo(
+    () => planShowvenCascade({ profile, count, startAddress: startAddr, universe }),
+    [profile, count, startAddr, universe],
+  );
+
+  const handlePatch = useCallback(() => {
+    if (plan.overflow) {
+      toast.error(`Cascade excede 512 (última unidade termina em ${plan.units.at(-1)?.endAddress}).`);
+      return;
+    }
+    const store = useSfxChannelStore.getState();
+    for (const u of plan.units) store.addChannel(u.channel);
+    // Write safe idle so the fixtures see all zeros the moment streaming starts.
+    for (const u of plan.units) writeSafeIdle(frameRef.current, profile, u.startAddress);
+    toast.success(`✅ ${plan.units.length}× ${profile.displayName} patched · U${universe} · CH ${startAddr}–${plan.units.at(-1)?.endAddress}`);
+    onPatched?.();
+  }, [plan, profile, universe, startAddr, frameRef, onPatched]);
+
+  const handleSendIdle = useCallback(() => {
+    for (const u of plan.units) writeSafeIdle(frameRef.current, profile, u.startAddress);
+    toast.info('🛡 Safe-idle escrito no frame de saída');
+  }, [plan, profile, frameRef]);
+
+  return (
+    <div className="space-y-2 border border-border/60 rounded-lg p-2 bg-muted/5">
+      <div className="flex items-center gap-1.5">
+        <Flame className="w-3 h-3 text-orange-400" />
+        <p className="text-[9px] font-black uppercase tracking-wider">Showven · Cascade Patch</p>
+        <Badge variant="outline" className="text-[7px] ml-auto">Real-Ready</Badge>
+      </div>
+
+      <select
+        className="w-full h-7 bg-background border border-border rounded text-[9px] px-1"
+        value={profileId}
+        onChange={(e) => setProfileId(e.target.value)}
+      >
+        {SHOWVEN_DMX_PROFILES.map(p => (
+          <option key={p.id} value={p.id}>
+            {p.displayName} · {p.footprint}ch
+          </option>
+        ))}
+      </select>
+      <p className="text-[7px] text-muted-foreground/70 leading-tight">{profile.notes}</p>
+
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-0.5">
+          <span className="text-[7px] uppercase text-muted-foreground">Unidades</span>
+          <input
+            type="number" min={1} max={64} value={count}
+            onChange={(e) => setCount(Math.max(1, Math.min(64, Number(e.target.value) || 1)))}
+            className="w-full h-7 bg-background border border-border rounded text-[10px] px-1.5 tabular-nums"
+          />
+        </label>
+        <label className="space-y-0.5">
+          <span className="text-[7px] uppercase text-muted-foreground">Start CH</span>
+          <input
+            type="number" min={1} max={512} value={startAddr}
+            onChange={(e) => setStartAddr(Math.max(1, Math.min(512, Number(e.target.value) || 1)))}
+            className="w-full h-7 bg-background border border-border rounded text-[10px] px-1.5 tabular-nums"
+          />
+        </label>
+      </div>
+
+      {/* Address preview */}
+      <div className="text-[8px] text-muted-foreground font-mono max-h-16 overflow-y-auto bg-black/30 rounded p-1 leading-tight">
+        {plan.units.slice(0, 8).map(u => (
+          <div key={u.index}>#{u.index}: CH {u.startAddress}–{u.endAddress}</div>
+        ))}
+        {plan.units.length > 8 && <div>… +{plan.units.length - 8} unidades</div>}
+      </div>
+
+      {plan.overflow && (
+        <div className="flex items-start gap-1 bg-destructive/10 border border-destructive/30 rounded p-1.5">
+          <AlertTriangle className="w-3 h-3 text-destructive shrink-0 mt-0.5" />
+          <p className="text-[8px] text-destructive">
+            Cascade excede 512 slots. Divida em outro universo ou reduza a quantidade.
+          </p>
+        </div>
+      )}
+
+      <div className="flex gap-1.5">
+        <Button
+          size="sm" onClick={handlePatch} disabled={plan.overflow}
+          className="flex-1 h-7 text-[9px]"
+        >
+          <Plus className="w-3 h-3 mr-1" /> Patch {plan.units.length}× cascade
+        </Button>
+        <Button
+          size="sm" variant="outline" onClick={handleSendIdle}
+          className="h-7 text-[9px]"
+          title="Escreve os bytes safe-idle do perfil no frame de saída (não arma)"
+        >
+          <ShieldCheck className="w-3 h-3 mr-1" /> Idle
+        </Button>
+      </div>
+    </div>
+  );
+}
