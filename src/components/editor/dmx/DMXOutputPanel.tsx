@@ -263,6 +263,9 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
         </div>
       )}
 
+      {/* Showven cascade patch (always visible — plan even before opening the port) */}
+      <ShowvenQuickPatchPanel universe={universe} frameRef={channelsRef} />
+
       {/* Channel mini-grid */}
       {stream && (
         <div className="space-y-1">
