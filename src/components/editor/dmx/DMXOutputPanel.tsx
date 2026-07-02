@@ -25,6 +25,7 @@ import {
   type SerialTransportKind,
 } from '@/lib/transport/serialBridge';
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
+import ShowvenQuickPatchPanel from './ShowvenQuickPatchPanel';
 
 const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
   'web-serial': 'Web Serial',
@@ -261,6 +262,9 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
           <span>{selectedAdapter.useWidgetProtocol ? 'Widget' : 'Direct'}</span>
         </div>
       )}
+
+      {/* Showven cascade patch (always visible — plan even before opening the port) */}
+      <ShowvenQuickPatchPanel universe={universe} frameRef={channelsRef} />
 
       {/* Channel mini-grid */}
       {stream && (
