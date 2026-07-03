@@ -386,3 +386,128 @@ export function planShowvenCascade(opts: CascadePatchOptions): CascadePatchResul
     profile,
   };
 }
+
+// ── Fixture Test Mode ───────────────────────────────────────────────
+// Non-destructive low-power test sequence: brief pulse train + intensity
+// ramp, capped at LOW power. Never exceeds `maxIntensity` (default 25%).
+// Writes bytes into a shared 512-slot frame; caller must be streaming it.
+
+export interface FixtureTestOptions {
+  profile: ShowvenDmxProfile;
+  startAddresses: number[];        // 1-based, one per unit to test
+  frame: Uint8Array;               // shared outgoing DMX frame (512)
+  maxIntensity?: number;           // 0..255, default 64 (~25%)
+  pulseCount?: number;             // default 3
+  pulseOnMs?: number;              // default 120
+  pulseOffMs?: number;             // default 220
+  rampMs?: number;                 // default 1600
+  rampSteps?: number;              // default 24
+  onStep?: (info: { phase: 'arm' | 'pulse' | 'ramp' | 'idle' | 'done'; value: number }) => void;
+}
+
+export interface FixtureTestHandle {
+  cancel: () => void;
+  promise: Promise<void>;
+}
+
+/**
+ * Runs a low-power fixture test on the given Showven units. Safe for bench
+ * verification only — operator must confirm no combustible in nozzle path.
+ * Sequence:
+ *   1) Arm CH → armedMin (or 200)
+ *   2) N short trigger pulses (intensity clamped to maxIntensity/2)
+ *   3) Ramp intensity 0 → maxIntensity → 0 while trigger held high
+ *   4) Disarm + safe idle
+ */
+export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
+  const {
+    profile, startAddresses, frame,
+    maxIntensity = 64,
+    pulseCount = 3,
+    pulseOnMs = 120,
+    pulseOffMs = 220,
+    rampMs = 1600,
+    rampSteps = 24,
+    onStep,
+  } = opts;
+
+  const cap = Math.max(1, Math.min(96, maxIntensity)); // hard cap at ~37% for safety
+  const armCh = profile.armChannel;
+  const trigCh = profile.triggerChannel;
+  const intCh = profile.channels.find(c => c.role === 'intensity')?.index;
+  const durCh = profile.channels.find(c => c.role === 'duration')?.index;
+  const armedMin = profile.channels.find(c => c.role === 'arm')?.armedMin ?? 200;
+
+  let cancelled = false;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+
+  const writeAll = (chIndex: number | undefined, value: number) => {
+    if (chIndex == null) return;
+    for (const start of startAddresses) {
+      const slot = (start - 1) + (chIndex - 1);
+      if (slot >= 0 && slot < frame.length) frame[slot] = value;
+    }
+  };
+
+  const idleAll = () => {
+    for (const start of startAddresses) writeSafeIdle(frame, profile, start);
+  };
+
+  const wait = (ms: number) => new Promise<void>(resolve => {
+    if (cancelled) return resolve();
+    const t = setTimeout(() => resolve(), ms);
+    timers.push(t);
+  });
+
+  const promise = (async () => {
+    // 1. Arm
+    onStep?.({ phase: 'arm', value: armedMin });
+    writeAll(armCh, armedMin);
+    if (durCh != null) writeAll(durCh, 40); // short burn window
+    await wait(180);
+    if (cancelled) return void idleAll();
+
+    // 2. Pulse train at HALF cap intensity
+    const pulseIntensity = Math.round(cap / 2);
+    writeAll(intCh, pulseIntensity);
+    for (let i = 0; i < pulseCount; i++) {
+      if (cancelled) break;
+      onStep?.({ phase: 'pulse', value: i + 1 });
+      writeAll(trigCh, 200);
+      await wait(pulseOnMs);
+      writeAll(trigCh, 0);
+      await wait(pulseOffMs);
+    }
+    if (cancelled) return void idleAll();
+
+    // 3. Intensity ramp 0 → cap → 0 with trigger held
+    writeAll(trigCh, 200);
+    const stepMs = Math.max(20, Math.floor(rampMs / Math.max(2, rampSteps)));
+    const half = Math.floor(rampSteps / 2);
+    for (let s = 0; s < rampSteps; s++) {
+      if (cancelled) break;
+      const norm = s <= half ? s / half : (rampSteps - s) / (rampSteps - half);
+      const v = Math.max(0, Math.min(cap, Math.round(cap * norm)));
+      writeAll(intCh, v);
+      onStep?.({ phase: 'ramp', value: v });
+      await wait(stepMs);
+    }
+    writeAll(trigCh, 0);
+    writeAll(intCh, 0);
+
+    // 4. Disarm + idle
+    onStep?.({ phase: 'idle', value: 0 });
+    await wait(120);
+    idleAll();
+    onStep?.({ phase: 'done', value: 0 });
+  })();
+
+  return {
+    cancel: () => {
+      cancelled = true;
+      for (const t of timers) clearTimeout(t);
+      idleAll();
+    },
+    promise,
+  };
+}
