@@ -450,7 +450,21 @@ export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
     onStep,
   } = opts;
 
-  const cap = Math.max(1, Math.min(96, maxIntensity)); // hard cap at ~37% for safety
+  // Defense-in-depth: re-clamp every tunable to canonical safety limits.
+  const clampInt = (v: number, lim: { min: number; max: number }) =>
+    Math.max(lim.min, Math.min(lim.max, Math.round(Number.isFinite(v) ? v : lim.min)));
+  const cap         = clampInt(maxIntensity, FIXTURE_TEST_LIMITS.maxIntensity);
+  const pulses      = clampInt(pulseCount,   FIXTURE_TEST_LIMITS.pulseCount);
+  const onMs        = clampInt(pulseOnMs,    FIXTURE_TEST_LIMITS.pulseOnMs);
+  const offMs       = clampInt(pulseOffMs,   FIXTURE_TEST_LIMITS.pulseOffMs);
+  const rampTotalMs = clampInt(rampMs,       FIXTURE_TEST_LIMITS.rampMs);
+  const steps       = clampInt(rampSteps,    FIXTURE_TEST_LIMITS.rampSteps);
+
+  const effective = {
+    maxIntensity: cap, pulseCount: pulses, pulseOnMs: onMs,
+    pulseOffMs: offMs, rampMs: rampTotalMs, rampSteps: steps,
+  };
+
   const armCh = profile.armChannel;
   const trigCh = profile.triggerChannel;
   const intCh = profile.channels.find(c => c.role === 'intensity')?.index;
@@ -462,9 +476,10 @@ export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
 
   const writeAll = (chIndex: number | undefined, value: number) => {
     if (chIndex == null) return;
+    const v = Math.max(0, Math.min(255, value | 0));
     for (const start of startAddresses) {
       const slot = (start - 1) + (chIndex - 1);
-      if (slot >= 0 && slot < frame.length) frame[slot] = value;
+      if (slot >= 0 && slot < frame.length) frame[slot] = v;
     }
   };
 
@@ -478,6 +493,11 @@ export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
     timers.push(t);
   });
 
+  if (typeof console !== 'undefined') {
+    // Non-secret, bench-only diagnostic — helps operator verify sliders actually reached HW.
+    console.info('[Waveflamer FixtureTest] effective params →', effective, 'units:', startAddresses);
+  }
+
   const promise = (async () => {
     // 1. Arm
     onStep?.({ phase: 'arm', value: armedMin });
@@ -486,26 +506,26 @@ export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
     await wait(180);
     if (cancelled) return void idleAll();
 
-    // 2. Pulse train at HALF cap intensity
+    // 2. Pulse train at HALF cap intensity — sliders drive count + on/off timing
     const pulseIntensity = Math.round(cap / 2);
     writeAll(intCh, pulseIntensity);
-    for (let i = 0; i < pulseCount; i++) {
+    for (let i = 0; i < pulses; i++) {
       if (cancelled) break;
       onStep?.({ phase: 'pulse', value: i + 1 });
       writeAll(trigCh, 200);
-      await wait(pulseOnMs);
+      await wait(onMs);
       writeAll(trigCh, 0);
-      await wait(pulseOffMs);
+      await wait(offMs);
     }
     if (cancelled) return void idleAll();
 
-    // 3. Intensity ramp 0 → cap → 0 with trigger held
+    // 3. Intensity ramp 0 → cap → 0 over rampMs with trigger held
     writeAll(trigCh, 200);
-    const stepMs = Math.max(20, Math.floor(rampMs / Math.max(2, rampSteps)));
-    const half = Math.floor(rampSteps / 2);
-    for (let s = 0; s < rampSteps; s++) {
+    const stepMs = Math.max(20, Math.floor(rampTotalMs / Math.max(2, steps)));
+    const half = Math.floor(steps / 2);
+    for (let s = 0; s < steps; s++) {
       if (cancelled) break;
-      const norm = s <= half ? s / half : (rampSteps - s) / (rampSteps - half);
+      const norm = s <= half ? s / half : (steps - s) / (steps - half);
       const v = Math.max(0, Math.min(cap, Math.round(cap * norm)));
       writeAll(intCh, v);
       onStep?.({ phase: 'ramp', value: v });
@@ -528,5 +548,6 @@ export function runFixtureTest(opts: FixtureTestOptions): FixtureTestHandle {
       idleAll();
     },
     promise,
+    effective,
   };
 }
