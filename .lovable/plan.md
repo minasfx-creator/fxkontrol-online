@@ -1,53 +1,67 @@
 
-# Gap & Bug Sweep — Rodada 3
+# Waveflamer Plug & Play — Mobile UX + Scanner Hardware (v2, gaps corrigidos)
 
-Foco em fechar dívidas conhecidas nas memórias recentes (Behavior Map Pass B, VDL wiring residual, resiliência HW e higiene de debug). Zero mudança em safety/workMode/CommandBus.
+Revisão do plano anterior após checar o código: `autoDetectDmxAdapter` (linha 257 de `wiredDmxEngine.ts`) já cobre 80% do scanner Web Serial+WebUSB. O novo módulo scanner só precisa **agregar Art-Net e Capacitor USB** por cima do que já existe, sem duplicar lógica. Também aparece que `unifiedDiscovery`/`deviceAggregator`/`portRegistry` (memória do projeto) **não estão importados no path DMX** — o wizard fica standalone pro escopo Waveflamer e não invade essa arquitetura maior.
 
-## 1. Render / Behavior Map — Pass B (parcial)
+## Gaps identificados & mitigações
 
-`Effect Behavior Map v1` só tem wiring em Comet/Mine/Salute/FallingLeaves (Pass A). Faltam 17 famílias. Nesta rodada faço as 4 de maior impacto visual:
+| # | Gap | Mitigação |
+|---|-----|-----------|
+| 1 | `autoDetectDmxAdapter` já existe e faz getPorts()+WebUSB — redundante duplicar | Scanner novo **chama** `autoDetectDmxAdapter({ promptIfMissing: false })` como sub-passo, só adiciona Art-Net + Capacitor USB |
+| 2 | `describeTransportFailure` proposto colide com `REASON_LABEL` já existente em `DMXOutputPanel.tsx` | Mover `REASON_LABEL` para `serialBridge.ts` e exportar como `describeTransportFailure()` com ações PT anexadas; painel consome via import |
+| 3 | Auto-reopen via `navigator.serial` events pode conflitar com listeners que outras camadas já tenham | Registrar UM listener global idempotente em `wiredDmxEngine.ts` com flag `_dmxAutoReopenInstalled` |
+| 4 | localStorage key `fxk.waveflamer.lastPairing.v1` sem cleanup | Cap 1 entrada, versionada, com fallback silencioso em quota-fail (padrão já usado no projeto) |
+| 5 | Wizard como `Sheet` do shadcn pode empilhar sobre `GlobalEStopButton` (z-[9999]) | Sheet fica em `z-[9000]` (abaixo do E-STOP) — E-STOP sempre visível |
+| 6 | Scanner Art-Net dispara UDP mesmo em iOS (indisponível) | Feature-detect antes: `caps.platform === 'ios' && !caps.hasWebSerial` → só oferece Art-Net Wi-Fi, pula scan USB |
+| 7 | `runFixtureTest` cap 25% ignora estado do `SafetyStateMachine` | Bloquear botão de teste quando `workMode === 'real_operation'` (usa `useWorkMode` já existente) — teste é ferramenta de bench, não de show ao vivo |
+| 8 | Nada garante que Capacitor plugin resolveu antes do scan terminar | Scanner tem timeout duro por transporte (800ms USB, 1200ms Art-Net) e retorna resultados parciais |
+| 9 | Wizard mobile 440px pode cortar linhas de transporte com labels PT longos | Truncate + tooltip; badges usam ícones + texto curto (`✓` `—` `⚠` `⏱`) |
+| 10 | Tests atuais cobrem `serialBridge` mas não o novo agregador | Adicionar 5 tests focados: sem hardware, iOS-only-Art-Net, timeout parcial, Capacitor ausente, dedup Web Serial vs WebUSB do mesmo FTDI |
 
-- **Peony / Chrysanthemum** (`ShellBurstRenderer.tsx`): substituir cálculo de `initialSpeed`/`gravity` ad-hoc por `resolveEffectVector({kind:'peony'|'chrysanthemum', pts})` — respeita `motion.initialSpeed` e `gravity` canônicos.
-- **Willow / Kamuro** (`ShellBurstRenderer.tsx` branch willow): usar `behavior.motion.initialSpeed` + `tail.decay` para droop consistente (hoje usa constante 1.2 m/s do Shape Polish v1).
-- **Crossette** (`ShellBurstRenderer.tsx`): consumir `behavior.split` (se ausente, fallback legacy preservado).
+## Fluxo alvo (mobile 440×799, cabe sem scroll)
 
-Flag: reusa `r_behavior_map_v1` (default ON, fallback OFF bit-equivalent).
+```text
+┌─────────────────────────────┐   ┌─────────────────────────────┐   ┌─────────────────────────────┐
+│  ← Waveflamer · Conectar    │   │  ● Escaneando… (2/4)        │   │  ✓ FTDI Enttec pronto       │
+│                             │   │                             │   │                             │
+│    [ícone antena+cabo]      │   │   USB Serial   ✓ FTDI       │   │   Universe 1 · 44fps        │
+│                             │   │   USB Nativo   —            │   │   6× Waveflamer · CH 1–36   │
+│    Pluga USB-DMX ou         │   │   WebUSB-FTDI  ✓ fallback   │   │                             │
+│    conecta na rede          │   │   Art-Net Wi-Fi ⏱ scan…     │   │   [ Pulso teste (≤25%) ]   │
+│                             │   │                             │   │   [ Iniciar streaming  ]    │
+│  ┌───────────────────────┐  │   │   [Cancelar]                │   │   ⚙ Configuração manual ▾  │
+│  │   ESCANEAR HARDWARE   │  │   │                             │   │                             │
+│  └───────────────────────┘  │   │                             │   │                             │
+│  ⚙ Configuração manual ▾    │   │                             │   │                             │
+└─────────────────────────────┘   └─────────────────────────────┘   └─────────────────────────────┘
+      Passo 1 · CTA único              Passo 2 · Scanner live            Passo 3 · Pronto + verify
+```
 
-## 2. VDL wiring residual
+CTAs `min-h-[56px]` iOS-friendly, grid 1-col, `ShowvenQuickPatchPanel` colapsado em "Configuração manual".
 
-Dois docs canônicos ainda sem consumo em runtime:
+## Arquivos
 
-- **`vdlAdjustments.toTypedAdjustments`** — hoje só existe como helper puro. Wiring em `vdlToEffect` para propagar `TypedAdjustment[]` no `vdlPlan.adjustments`, e em `CakeEffect`/`ShellBurstRenderer` para aplicar `size/brightness/lifetime/speed` **por-parte** (hoje só por-effect). Ganho: `Very Bright Red Peony to Slightly Dim Blue Willow` respeita escopo `To`.
-- **`finalePrefireRules.resolvePrefireWithOverrides`** — wiring em `CakeEffect` para reconciliar `PFT`/`LFT`/`DLY` por segmento (hoje `cakeSegments.lftOverride/dlyOverride` são lidos mas prefire ainda usa fallback global). Elimina drift de ~50–150ms em cakes multi-shell.
+**Criar**
+- `src/lib/fxkDmxHardwareScanner.ts` — agregador honesto (~140 linhas; delega Web Serial+WebUSB pra `autoDetectDmxAdapter`, adiciona Art-Net UDP + Capacitor USB, timeouts por transporte)
+- `src/lib/waveflamerPairingMemory.ts` — persist/restore last pairing
+- `src/components/editor/dmx/WaveflamerPairingWizard.tsx` — Sheet mobile-first, 3 steps (~320 linhas)
+- `src/components/editor/dmx/HardwareScanRow.tsx` — linha por transporte com badge honesto
+- `src/__tests__/fxkDmxHardwareScanner.spec.ts` — 5 casos (ver gap 10)
 
-Flag nova: `r_vdl_typed_adjustments_v1` (default ON).
+**Editar**
+- `src/lib/transport/serialBridge.ts` — `openSerialLink({ preferAuthorized })` + export `describeTransportFailure(reason): { label, action }`
+- `src/lib/wiredDmxEngine.ts` — `installDmxAutoReopen()` idempotente + `reopenLastKnown()`
+- `src/components/editor/dmx/DMXOutputPanel.tsx` — botão primário "Conectar Waveflamers", collapse do painel avançado, consome `describeTransportFailure`
 
-## 3. Hardware — resiliência
+## Fora de escopo (reforçado)
 
-- **`FXK32QAdapter`**: adicionar timeout de handshake (2s) + retry único antes de `markDisconnected`. Hoje um pacote perdido derruba o adapter.
-- **`webusbFtdiAdapter`**: expor `getLastError()` para o `HardwareDiagnosticsBanner` (hoje erros de `controlTransferOut` somem em `catch{}`).
-- **`multiTransportLink`**: quando `quarantineTransport` promove fallback, emitir evento `sync.transportSwitched` para o `FXK16StatusBar` mostrar chip amber (hoje só aparece após próximo TX).
+- Zero mudança em `CommandBus` / `SafetyStateMachine` / `workMode` / `uiCommandGateway` / `GlobalEStopButton`.
+- Não toca `unifiedDiscovery` / `deviceAggregator` / `portRegistry` (arquitetura hardware maior fica pra outra rodada).
+- Não adiciona novo perfil DMX nem novo transporte físico.
+- `runFixtureTest` continua exatamente como está (cap 25%, safe-idle no final).
 
-## 4. Higiene de debug / dev-only
+## Verificação
 
-- **`effectVectorDebug`**: adicionar `maxAgeMs` configurável (hoje TTL 1500ms fixo) — útil para inspeção pausada.
-- **`/dev/effects-e2e`**: baseline hoje não distingue effects com `r_behavior_map_v1` ON vs OFF; adicionar coluna `flagsHash` no snapshot para evitar falso-positivo de regressão quando um flag muda.
-
-## 5. Testes
-
-Novos specs (todos `.spec.ts`, sem impacto em suíte de safety):
-- `shellBurstBehaviorWiring.spec.ts` (4 famílias × ON/OFF = 8 casos)
-- `vdlTypedAdjustmentsWiring.spec.ts` (escopo `To`/`With`)
-- `finalePrefireRulesWiring.spec.ts` (LFT override por segmento)
-- `fxk32qHandshakeRetry.spec.ts`
-- `effectVectorDebugTtl.spec.ts`
-
-## Fora de escopo (rodadas futuras)
-- Pass B completo (17 famílias restantes)
-- Cesium install no Unreal
-- Skybrush FAA Part 107 validação server-side
-- FXK32Q OTA
-- iOS MFi / Art-Net gateway
-
-## Entregáveis
-~12 arquivos tocados, ~5 flags novos (todos com fallback), suíte alvo +25 tests. Typecheck limpo esperado.
+- 5 unit tests novos no scanner (mocks de `navigator.serial`/`usb` + Capacitor ausente + UDP timeout).
+- Playwright shell: viewport 440×799, montar `DMXOutputPanel`, screenshot dos 3 passos do wizard, validar `min-h-[56px]` nos CTAs e que scanner retorna 0 resultados sintéticos no sandbox sem hardware.
+- Build + typecheck limpos (harness roda automático).
