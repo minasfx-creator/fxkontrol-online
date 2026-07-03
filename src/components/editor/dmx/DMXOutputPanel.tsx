@@ -16,6 +16,7 @@ import {
   startDMXStream,
   stopDMXStream,
   autoDetectDmxAdapter,
+  panicDmxBlackout,
   type DMXOutputStream,
   type DMXOutputAdapter,
 } from '@/lib/wiredDmxEngine';
