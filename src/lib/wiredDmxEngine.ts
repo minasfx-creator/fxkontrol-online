@@ -20,6 +20,7 @@ import {
   reportDmxFailure,
   reportDmxUniverse,
 } from '@/lib/dmxConnectionStatus';
+import { haptics } from '@/lib/haptics';
 
 
 export interface DMXOutputAdapter {
