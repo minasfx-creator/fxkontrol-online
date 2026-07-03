@@ -146,6 +146,11 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
       },
     });
     testHandleRef.current = handle;
+    const eff = handle.effective;
+    toast.info(
+      `DMX: ${eff.pulseCount}× ${eff.pulseOnMs}/${eff.pulseOffMs}ms · rampa ${(eff.rampMs/1000).toFixed(1)}s · cap ${Math.round(eff.maxIntensity/255*100)}%`,
+      { duration: 3500 },
+    );
     handle.promise.finally(() => {
       testHandleRef.current = null;
       setTimeout(() => setTestPhase(null), 400);
