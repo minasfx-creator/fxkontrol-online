@@ -169,6 +169,42 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
           <ShieldCheck className="w-3 h-3 mr-1" /> Idle
         </Button>
       </div>
+
+      {/* Fixture Test Mode — low power pulse + ramp */}
+      {profile.family === 'flamer' && (
+        <div className="border-t border-border/40 pt-2 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Activity className="w-3 h-3 text-amber-400" />
+            <p className="text-[8px] font-bold uppercase tracking-wider text-amber-400">
+              Testar Fixture · Baixa Potência
+            </p>
+            <Badge variant="outline" className="text-[7px] ml-auto">≤ 25%</Badge>
+          </div>
+          <p className="text-[7px] text-muted-foreground/70 leading-tight">
+            3 pulsos curtos (120ms) + rampa 0→64→0 (1.6s). Intensidade capada a 64/255.
+            Requer bocais livres de material combustível.
+          </p>
+          <Button
+            size="sm"
+            variant={testHandleRef.current ? 'destructive' : 'outline'}
+            onClick={handleTestFixture}
+            disabled={!canTestFixture && !testHandleRef.current}
+            className="w-full h-7 text-[9px]"
+          >
+            {testHandleRef.current ? (
+              <><Square className="w-3 h-3 mr-1" /> Cancelar teste</>
+            ) : (
+              <><Activity className="w-3 h-3 mr-1" /> Testar {plan.units.length} unidade{plan.units.length > 1 ? 's' : ''}</>
+            )}
+          </Button>
+          {testPhase && (
+            <div className="text-[8px] font-mono bg-amber-500/10 border border-amber-500/30 rounded px-1.5 py-1 flex justify-between">
+              <span className="uppercase text-amber-300">{testPhase}</span>
+              <span className="tabular-nums text-amber-200">{testValue}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
