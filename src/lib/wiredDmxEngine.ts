@@ -149,6 +149,8 @@ export async function openDMXOutput(
     universe: stream.universe,
     fps: stream.fps,
   });
+  // Haptic ACK — the operator's phone confirms the physical link is up.
+  haptics.toggle().catch(() => {});
   // Auto-close + report when the OS reports the physical port went away.
   link.onDisconnect?.(() => {
     reportDmxFailure({
@@ -156,6 +158,8 @@ export async function openDMXOutput(
       message: 'Cabo/porta desconectada',
       action: 'Reconecte o USB-DMX e reabra a conexão no assistente.',
     });
+    // Distinct pattern the operator can feel through a loud show.
+    haptics.arm().catch(() => {});
     stopDMXStream(stream);
     if (activeStream === stream) activeStream = null;
     reportDmxDisconnected();
