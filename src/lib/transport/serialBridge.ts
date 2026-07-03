@@ -38,17 +38,25 @@ export function describeTransportFailure(reason: SerialBridgeReason | string): {
   label: string;
   action: string;
 } {
+  const caps = (() => { try { return getPlatformCapabilities(); } catch { return null; } })();
+  const isIOS = caps?.platform === 'ios';
   switch (reason) {
     case 'unavailable':
-      return { label: 'Transporte USB indisponível', action: 'Use Chrome/Edge no desktop ou o app Android nativo.' };
+      return isIOS
+        ? { label: 'iOS não suporta USB-DMX no navegador', action: 'Use Art-Net por Wi-Fi ou conecte via Chrome/Edge no desktop.' }
+        : { label: 'Transporte USB indisponível', action: 'Use Chrome/Edge no desktop ou o app Android nativo.' };
     case 'denied':
       return { label: 'Permissão de porta negada', action: 'Aceite o prompt do navegador e tente novamente.' };
     case 'no-device':
       return { label: 'Nenhum dispositivo selecionado', action: 'Plugue o USB-DMX e escolha a porta no picker.' };
     case 'plugin-missing':
-      return { label: 'Plugin USB nativo ausente', action: 'Reinstale o app ou execute npx cap sync.' };
+      return isIOS
+        ? { label: 'iOS não expõe USB nativo', action: 'Use Art-Net (Wi-Fi) — Web Serial/USB não existem no iOS.' }
+        : { label: 'Plugin USB nativo ausente', action: 'No app Android: reinstale ou execute npx cap sync.' };
     case 'io':
       return { label: 'Falha de I/O na porta', action: 'Desconecte e reconecte o cabo, depois tente de novo.' };
+    case 'disconnected':
+      return { label: 'Cabo desconectado', action: 'Reconecte o USB-DMX e reabra a conexão no assistente.' };
     default:
       return { label: 'Erro de transporte', action: 'Verifique cabo, porta e permissões.' };
   }
