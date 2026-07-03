@@ -127,9 +127,21 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
   }
   const writer = port.writable.getWriter();
   const info = (typeof port.getInfo === 'function' ? port.getInfo() : {}) || {};
-  // Simple sequential write queue to avoid InvalidStateError at 44fps.
+  // Sequential write queue: `chain` absorbs errors so the queue keeps
+  // running, but each `write()` returns its own attempt promise so callers
+  // observe I/O failures instead of silently succeeding.
   let chain: Promise<void> = Promise.resolve();
-  // Shared reader — created lazily on first read() call.
+  let disconnected = false;
+  let onDisconnect: (() => void) | null = null;
+  const nav2: any = navigator;
+  const disconnectHandler = (evt: any) => {
+    if (evt?.port && evt.port === port) {
+      disconnected = true;
+      onDisconnect?.();
+    }
+  };
+  try { nav2.serial?.addEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
+
   let reader: any = null;
   function ensureReader() {
     if (!reader && port.readable) reader = port.readable.getReader();
@@ -143,9 +155,14 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
       productId: info.usbProductId,
     },
     write(bytes: Uint8Array) {
-      chain = chain.then(() => writer.write(bytes)).catch(() => {});
-      return chain;
+      if (disconnected) {
+        return Promise.reject(new SerialBridgeError('disconnected', 'Porta desconectada'));
+      }
+      const attempt = chain.then(() => writer.write(bytes));
+      chain = attempt.catch(() => {}); // keep queue alive for next frame
+      return attempt;
     },
+    onDisconnect(cb: () => void) { onDisconnect = cb; },
     async read(timeoutMs: number) {
       const r = ensureReader();
       if (!r) return null;
@@ -166,12 +183,13 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
       }
     },
     async close() {
+      try { nav2.serial?.removeEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
       try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch { /* ignore */ }
       try { await writer.close(); } catch { /* ignore */ }
       try { writer.releaseLock(); } catch { /* ignore */ }
       try { await port.close(); } catch { /* ignore */ }
     },
-  };
+  } as SerialLink;
 }
 
 
