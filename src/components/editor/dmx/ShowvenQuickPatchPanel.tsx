@@ -58,6 +58,45 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
     toast.info('🛡 Safe-idle escrito no frame de saída');
   }, [plan, profile, frameRef]);
 
+  // ── Fixture Test Mode (low-power pulse + ramp) ─────────────────────
+  const testHandleRef = useRef<FixtureTestHandle | null>(null);
+  const [testPhase, setTestPhase] = useState<string | null>(null);
+  const [testValue, setTestValue] = useState<number>(0);
+
+  useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
+
+  const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
+
+  const handleTestFixture = useCallback(() => {
+    if (testHandleRef.current) {
+      testHandleRef.current.cancel();
+      testHandleRef.current = null;
+      setTestPhase(null);
+      toast.info('Teste cancelado — safe-idle enviado');
+      return;
+    }
+    if (!canTestFixture) return;
+    const starts = plan.units.map(u => u.startAddress);
+    toast.warning('🔥 Testar Fixture · baixa potência (≤25%) — confirme via visual que não há material combustível no bocal', { duration: 4500 });
+    const handle = runFixtureTest({
+      profile,
+      startAddresses: starts,
+      frame: frameRef.current,
+      maxIntensity: 64, // ~25% cap
+      pulseCount: 3,
+      onStep: (info) => {
+        setTestPhase(info.phase);
+        setTestValue(info.value);
+      },
+    });
+    testHandleRef.current = handle;
+    handle.promise.finally(() => {
+      testHandleRef.current = null;
+      setTimeout(() => setTestPhase(null), 400);
+    });
+  }, [canTestFixture, plan, profile, frameRef]);
+
+
   return (
     <div className="space-y-2 border border-border/60 rounded-lg p-2 bg-muted/5">
       <div className="flex items-center gap-1.5">
