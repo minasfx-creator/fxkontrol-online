@@ -5,9 +5,10 @@
  * outgoing DMX frame buffer.
  */
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square } from 'lucide-react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Slider } from '@/components/ui/slider';
 import { toast } from 'sonner';
 import {
   SHOWVEN_DMX_PROFILES,
@@ -59,13 +60,64 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
   }, [plan, profile, frameRef]);
 
   // ── Fixture Test Mode (low-power pulse + ramp) ─────────────────────
+  // Hard safety limits — UI clamps to these, `runFixtureTest` re-clamps.
+  const LIMITS = {
+    intensity: { min: 16, max: 96, default: 64 },   // ≤ ~37% cap; default 25%
+    pulseCount: { min: 1, max: 6, default: 3 },
+    pulseOnMs: { min: 40, max: 400, default: 120 },
+    pulseOffMs: { min: 80, max: 800, default: 220 },
+    rampMs: { min: 400, max: 4000, default: 1600 },
+  } as const;
+  const TUNING_KEY = 'fxk.waveflamer.testTuning.v1';
+
   const testHandleRef = useRef<FixtureTestHandle | null>(null);
   const [testPhase, setTestPhase] = useState<string | null>(null);
   const [testValue, setTestValue] = useState<number>(0);
+  const [showTuning, setShowTuning] = useState(false);
+  const [maxIntensity, setMaxIntensity] = useState<number>(LIMITS.intensity.default);
+  const [pulseCount, setPulseCount] = useState<number>(LIMITS.pulseCount.default);
+  const [pulseOnMs, setPulseOnMs] = useState<number>(LIMITS.pulseOnMs.default);
+  const [pulseOffMs, setPulseOffMs] = useState<number>(LIMITS.pulseOffMs.default);
+  const [rampMs, setRampMs] = useState<number>(LIMITS.rampMs.default);
+
+  // Restore tuning from localStorage (clamped to safe limits)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(TUNING_KEY);
+      if (!raw) return;
+      const t = JSON.parse(raw);
+      const clamp = (v: number, l: { min: number; max: number; default: number }) =>
+        Number.isFinite(v) ? Math.max(l.min, Math.min(l.max, v)) : l.default;
+      setMaxIntensity(clamp(t.maxIntensity, LIMITS.intensity));
+      setPulseCount(clamp(t.pulseCount, LIMITS.pulseCount));
+      setPulseOnMs(clamp(t.pulseOnMs, LIMITS.pulseOnMs));
+      setPulseOffMs(clamp(t.pulseOffMs, LIMITS.pulseOffMs));
+      setRampMs(clamp(t.rampMs, LIMITS.rampMs));
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TUNING_KEY, JSON.stringify({
+        maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs,
+      }));
+    } catch { /* ignore */ }
+  }, [maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
 
   useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
 
   const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
+
+  const resetTuning = useCallback(() => {
+    setMaxIntensity(LIMITS.intensity.default);
+    setPulseCount(LIMITS.pulseCount.default);
+    setPulseOnMs(LIMITS.pulseOnMs.default);
+    setPulseOffMs(LIMITS.pulseOffMs.default);
+    setRampMs(LIMITS.rampMs.default);
+    toast.info('Parâmetros de teste resetados');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleTestFixture = useCallback(() => {
     if (testHandleRef.current) {
@@ -77,13 +129,17 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
     }
     if (!canTestFixture) return;
     const starts = plan.units.map(u => u.startAddress);
-    toast.warning('🔥 Testar Fixture · baixa potência (≤25%) — confirme via visual que não há material combustível no bocal', { duration: 4500 });
+    const pctCap = Math.round((maxIntensity / 255) * 100);
+    toast.warning(`🔥 Testar Fixture · ${pctCap}% cap · ${pulseCount} pulsos · confirme bocais livres`, { duration: 4500 });
     const handle = runFixtureTest({
       profile,
       startAddresses: starts,
       frame: frameRef.current,
-      maxIntensity: 64, // ~25% cap
-      pulseCount: 3,
+      maxIntensity,   // hard-clamped again inside runFixtureTest (≤96)
+      pulseCount,
+      pulseOnMs,
+      pulseOffMs,
+      rampMs,
       onStep: (info) => {
         setTestPhase(info.phase);
         setTestValue(info.value);
@@ -94,7 +150,8 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
       testHandleRef.current = null;
       setTimeout(() => setTestPhase(null), 400);
     });
-  }, [canTestFixture, plan, profile, frameRef]);
+  }, [canTestFixture, plan, profile, frameRef, maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
+
 
 
   return (
@@ -170,7 +227,7 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
         </Button>
       </div>
 
-      {/* Fixture Test Mode — low power pulse + ramp */}
+      {/* Fixture Test Mode — low power pulse + ramp (tunable) */}
       {profile.family === 'flamer' && (
         <div className="border-t border-border/40 pt-2 space-y-1.5">
           <div className="flex items-center gap-1.5">
@@ -178,12 +235,120 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
             <p className="text-[8px] font-bold uppercase tracking-wider text-amber-400">
               Testar Fixture · Baixa Potência
             </p>
-            <Badge variant="outline" className="text-[7px] ml-auto">≤ 25%</Badge>
+            <Badge variant="outline" className="text-[7px] ml-auto tabular-nums">
+              ≤ {Math.round((maxIntensity / 255) * 100)}%
+            </Badge>
+            <button
+              onClick={() => setShowTuning(v => !v)}
+              className="text-muted-foreground/70 hover:text-amber-400 transition-colors"
+              title="Ajustar duração / rampa"
+              aria-label="Ajustar parâmetros de teste"
+            >
+              <Settings2 className="w-3 h-3" />
+            </button>
           </div>
-          <p className="text-[7px] text-muted-foreground/70 leading-tight">
-            3 pulsos curtos (120ms) + rampa 0→64→0 (1.6s). Intensidade capada a 64/255.
-            Requer bocais livres de material combustível.
+          <p className="text-[7px] text-muted-foreground/70 leading-tight tabular-nums">
+            {pulseCount} pulso{pulseCount > 1 ? 's' : ''} ({pulseOnMs}ms on / {pulseOffMs}ms off) + rampa 0→{maxIntensity}→0 ({(rampMs / 1000).toFixed(1)}s).
+            Intensidade capada a {maxIntensity}/255 (limite duro 96/255).
           </p>
+
+          {showTuning && (
+            <div className="space-y-2 rounded border border-amber-500/20 bg-amber-500/5 p-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[7px] uppercase text-amber-300 font-bold">Parâmetros de teste</span>
+                <button
+                  onClick={resetTuning}
+                  className="text-[7px] text-muted-foreground/70 hover:text-amber-300 flex items-center gap-0.5"
+                  title="Reset para padrões seguros"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" /> Reset
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Intensidade máx.</span>
+                  <span className="tabular-nums text-amber-200">
+                    {maxIntensity}/255 · {Math.round((maxIntensity / 255) * 100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[maxIntensity]}
+                  min={LIMITS.intensity.min}
+                  max={LIMITS.intensity.max}
+                  step={4}
+                  onValueChange={([v]) => setMaxIntensity(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Nº de pulsos</span>
+                  <span className="tabular-nums text-amber-200">{pulseCount}</span>
+                </div>
+                <Slider
+                  value={[pulseCount]}
+                  min={LIMITS.pulseCount.min}
+                  max={LIMITS.pulseCount.max}
+                  step={1}
+                  onValueChange={([v]) => setPulseCount(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Duração do pulso (on)</span>
+                  <span className="tabular-nums text-amber-200">{pulseOnMs}ms</span>
+                </div>
+                <Slider
+                  value={[pulseOnMs]}
+                  min={LIMITS.pulseOnMs.min}
+                  max={LIMITS.pulseOnMs.max}
+                  step={20}
+                  onValueChange={([v]) => setPulseOnMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Intervalo entre pulsos (off)</span>
+                  <span className="tabular-nums text-amber-200">{pulseOffMs}ms</span>
+                </div>
+                <Slider
+                  value={[pulseOffMs]}
+                  min={LIMITS.pulseOffMs.min}
+                  max={LIMITS.pulseOffMs.max}
+                  step={20}
+                  onValueChange={([v]) => setPulseOffMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Tempo da rampa</span>
+                  <span className="tabular-nums text-amber-200">{(rampMs / 1000).toFixed(1)}s</span>
+                </div>
+                <Slider
+                  value={[rampMs]}
+                  min={LIMITS.rampMs.min}
+                  max={LIMITS.rampMs.max}
+                  step={100}
+                  onValueChange={([v]) => setRampMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <p className="text-[7px] text-muted-foreground/60 leading-tight">
+                Limites duros: intensidade {LIMITS.intensity.min}–{LIMITS.intensity.max}/255, pulso {LIMITS.pulseOnMs.min}–{LIMITS.pulseOnMs.max}ms, rampa {LIMITS.rampMs.min}–{LIMITS.rampMs.max}ms.
+                Não podem ser ultrapassados.
+              </p>
+            </div>
+          )}
+
           <Button
             size="sm"
             variant={testHandleRef.current ? 'destructive' : 'outline'}
