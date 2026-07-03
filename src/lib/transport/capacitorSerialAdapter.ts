@@ -57,6 +57,7 @@ export async function openCapacitorSerialLink(opts: SerialOpenOpts): Promise<Ser
   }
 
   let chain: Promise<void> = Promise.resolve();
+  let closed = false;
   return {
     info: {
       transport: 'capacitor-usb',
@@ -65,12 +66,17 @@ export async function openCapacitorSerialLink(opts: SerialOpenOpts): Promise<Ser
       productId: handle.productId,
     },
     write(bytes: Uint8Array) {
-      chain = chain.then(() =>
+      if (closed) {
+        return Promise.reject(new SerialBridgeError('disconnected', 'Conexão nativa encerrada'));
+      }
+      const attempt = chain.then(() =>
         plugin.write({ connectionId: handle.connectionId, data: toBase64(bytes) }),
-      ).catch(() => {});
-      return chain;
+      );
+      chain = attempt.catch(() => {}); // keep queue alive
+      return attempt;
     },
     async close() {
+      closed = true;
       try { await plugin.close({ connectionId: handle.connectionId }); } catch { /* ignore */ }
     },
   };
