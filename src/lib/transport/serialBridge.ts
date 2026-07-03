@@ -30,6 +30,30 @@ export class SerialBridgeError extends Error {
   }
 }
 
+/**
+ * Human-readable PT labels + suggested next action for each bridge reason.
+ * Consumers (wizard, panel) render these instead of raw error messages.
+ */
+export function describeTransportFailure(reason: SerialBridgeReason | string): {
+  label: string;
+  action: string;
+} {
+  switch (reason) {
+    case 'unavailable':
+      return { label: 'Transporte USB indisponível', action: 'Use Chrome/Edge no desktop ou o app Android nativo.' };
+    case 'denied':
+      return { label: 'Permissão de porta negada', action: 'Aceite o prompt do navegador e tente novamente.' };
+    case 'no-device':
+      return { label: 'Nenhum dispositivo selecionado', action: 'Plugue o USB-DMX e escolha a porta no picker.' };
+    case 'plugin-missing':
+      return { label: 'Plugin USB nativo ausente', action: 'Reinstale o app ou execute npx cap sync.' };
+    case 'io':
+      return { label: 'Falha de I/O na porta', action: 'Desconecte e reconecte o cabo, depois tente de novo.' };
+    default:
+      return { label: 'Erro de transporte', action: 'Verifique cabo, porta e permissões.' };
+  }
+}
+
 export interface SerialOpenOpts {
   baudRate: number;
   dataBits?: number;

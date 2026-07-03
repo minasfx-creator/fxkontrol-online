@@ -3,7 +3,7 @@
  * Port selection, adapter detection, universe, FPS, live channel monitor.
  */
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { Cable, Play, Square, Activity, Wifi, Radar } from 'lucide-react';
+import { Cable, Play, Square, Activity, Wifi, Radar, Flame } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
@@ -22,23 +22,17 @@ import {
 import {
   listAvailableTransports,
   SerialBridgeError,
+  describeTransportFailure,
   type SerialTransportKind,
 } from '@/lib/transport/serialBridge';
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
 import ShowvenQuickPatchPanel from './ShowvenQuickPatchPanel';
+import WaveflamerPairingWizard from './WaveflamerPairingWizard';
 
 const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
   'web-serial': 'Web Serial',
   'capacitor-usb': 'USB Nativo',
   'webusb-ftdi': 'WebUSB FTDI',
-};
-
-const REASON_LABEL: Record<string, string> = {
-  'unavailable': 'Transporte USB serial indisponível neste dispositivo',
-  'denied': 'Permissão de acesso à porta USB negada',
-  'no-device': 'Nenhum dispositivo selecionado',
-  'plugin-missing': 'Plugin USB serial nativo ausente (Android)',
-  'io': 'Falha de I/O ao abrir a porta',
 };
 
 interface DMXOutputPanelProps {
@@ -47,6 +41,7 @@ interface DMXOutputPanelProps {
 }
 
 export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps) {
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [stream, setStream] = useState<DMXOutputStream | null>(null);
   const [selectedAdapter, setSelectedAdapter] = useState<DMXOutputAdapter>(DMX_ADAPTERS[0]);
   const [universe, setUniverse] = useState(1);
@@ -101,7 +96,8 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
       toast.success(`🔌 ${selectedAdapter.name} conectado via ${TRANSPORT_LABEL[s.link.info.transport]}`);
     } catch (err: any) {
       if (err instanceof SerialBridgeError) {
-        toast.error(`DMX: ${REASON_LABEL[err.reason] || err.message}`);
+        const d = describeTransportFailure(err.reason);
+        toast.error(`DMX · ${d.label}`, { description: d.action });
       } else {
         toast.error(`DMX: ${err?.message || 'erro desconhecido'}`);
       }
@@ -152,6 +148,16 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
           </Badge>
         </div>
       </div>
+
+      {/* Plug & Play primary CTA — mobile-first Waveflamer wizard */}
+      <Button
+        onClick={() => setWizardOpen(true)}
+        className="w-full min-h-[48px] text-[11px] font-bold bg-orange-500 hover:bg-orange-600 text-white"
+      >
+        <Flame className="w-4 h-4 mr-2" />
+        Conectar Waveflamers (assistente)
+      </Button>
+      <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
 
       {iosNoTransport && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">
