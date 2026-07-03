@@ -28,6 +28,7 @@ import {
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
 import ShowvenQuickPatchPanel from './ShowvenQuickPatchPanel';
 import WaveflamerPairingWizard from './WaveflamerPairingWizard';
+import DMXLinkStatusIndicator from './DMXLinkStatusIndicator';
 
 const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
   'web-serial': 'Web Serial',
