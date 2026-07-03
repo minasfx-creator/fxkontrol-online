@@ -359,11 +359,11 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
                   2 pulsos curtos + rampa capada a 25%. Confirme visualmente que não há material combustível no bocal.
                 </p>
                 <Button
-                  variant={testHandleRef.current ? 'destructive' : 'outline'}
+                  variant={testActive ? 'destructive' : 'outline'}
                   onClick={handleVerify}
                   className="w-full min-h-[52px] text-sm"
                 >
-                  {testHandleRef.current
+                  {testActive
                     ? <><Square className="w-4 h-4 mr-2" /> Cancelar verificação</>
                     : <><Play className="w-4 h-4 mr-2" /> Pulso de verificação (≤25%)</>}
                 </Button>
