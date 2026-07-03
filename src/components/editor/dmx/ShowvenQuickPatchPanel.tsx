@@ -351,6 +351,64 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
                 </button>
               </div>
 
+              {/* Presets persistentes por perfil */}
+              <div className="space-y-1 border-b border-amber-500/10 pb-2">
+                <div className="flex items-center gap-1 text-[7px] uppercase text-amber-300/80">
+                  <BookMarked className="w-2.5 h-2.5" />
+                  <span className="font-bold">Presets · {profile.displayName}</span>
+                </div>
+                <select
+                  className="w-full h-7 bg-background border border-amber-500/30 rounded text-[9px] px-1.5"
+                  value={selectedPresetId}
+                  onChange={(e) => handleLoadPreset(e.target.value)}
+                  disabled={!!testHandleRef.current}
+                >
+                  <option value="">— selecione um preset —</option>
+                  <optgroup label="Built-in">
+                    {presets.filter(p => p.builtin).map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </optgroup>
+                  {presets.some(p => !p.builtin) && (
+                    <optgroup label="Meus presets">
+                      {presets.filter(p => !p.builtin).map(p => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleSaveAsPreset}
+                    disabled={!!testHandleRef.current}
+                    className="flex-1 h-6 text-[8px] px-1.5"
+                    title="Salvar valores atuais como novo preset"
+                  >
+                    <Save className="w-2.5 h-2.5 mr-1" /> Salvar…
+                  </Button>
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleDuplicatePreset}
+                    disabled={!selectedPresetId || !!testHandleRef.current}
+                    className="flex-1 h-6 text-[8px] px-1.5"
+                    title="Duplicar preset selecionado"
+                  >
+                    <Copy className="w-2.5 h-2.5 mr-1" /> Duplicar
+                  </Button>
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleDeletePreset}
+                    disabled={!selectedPresetId || selectedPresetId.startsWith('builtin:') || !!testHandleRef.current}
+                    className="h-6 px-1.5"
+                    title="Remover preset (apenas user presets)"
+                  >
+                    <Trash2 className="w-2.5 h-2.5" />
+                  </Button>
+                </div>
+              </div>
+
+
               <div className="space-y-1">
                 <div className="flex justify-between text-[8px]">
                   <span className="text-muted-foreground">Intensidade máx.</span>
