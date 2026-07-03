@@ -5,7 +5,7 @@
  * outgoing DMX frame buffer.
  */
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw } from 'lucide-react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw, Save, Copy, Trash2, BookMarked } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
@@ -18,6 +18,14 @@ import {
   type ShowvenDmxProfile,
   type FixtureTestHandle,
 } from '@/lib/showvenDmxProfiles';
+import {
+  listPresets,
+  savePreset,
+  duplicatePreset,
+  deletePreset,
+  DEFAULT_TEST_PARAMS,
+  type WaveflamerTestPreset,
+} from '@/lib/waveflamerTestPresets';
 import { useSfxChannelStore } from '@/store/useSfxChannelStore';
 
 interface Props {
