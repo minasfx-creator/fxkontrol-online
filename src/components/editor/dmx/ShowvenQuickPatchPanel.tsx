@@ -5,7 +5,7 @@
  * outgoing DMX frame buffer.
  */
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw } from 'lucide-react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw, Save, Copy, Trash2, BookMarked } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
@@ -18,6 +18,14 @@ import {
   type ShowvenDmxProfile,
   type FixtureTestHandle,
 } from '@/lib/showvenDmxProfiles';
+import {
+  listPresets,
+  savePreset,
+  duplicatePreset,
+  deletePreset,
+  DEFAULT_TEST_PARAMS,
+  type WaveflamerTestPreset,
+} from '@/lib/waveflamerTestPresets';
 import { useSfxChannelStore } from '@/store/useSfxChannelStore';
 
 interface Props {
@@ -68,7 +76,7 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
     pulseOffMs: { min: 80, max: 800, default: 220 },
     rampMs: { min: 400, max: 4000, default: 1600 },
   } as const;
-  const TUNING_KEY = 'fxk.waveflamer.testTuning.v1';
+  const tuningKeyFor = (id: string) => `fxk.waveflamer.testTuning.v2.${id}`;
 
   const testHandleRef = useRef<FixtureTestHandle | null>(null);
   const [testPhase, setTestPhase] = useState<string | null>(null);
@@ -79,45 +87,118 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
   const [pulseOnMs, setPulseOnMs] = useState<number>(LIMITS.pulseOnMs.default);
   const [pulseOffMs, setPulseOffMs] = useState<number>(LIMITS.pulseOffMs.default);
   const [rampMs, setRampMs] = useState<number>(LIMITS.rampMs.default);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+  const [presetsRev, setPresetsRev] = useState(0);
+  const presets = useMemo<WaveflamerTestPreset[]>(
+    () => listPresets(profile.id),
+    [profile.id, presetsRev],
+  );
 
-  // Restore tuning from localStorage (clamped to safe limits)
+  // Restore tuning per-profile from localStorage (clamped to safe limits).
+  // Re-runs when profile changes → each Waveflamer variant remembers its own values.
   useEffect(() => {
+    const clamp = (v: number, l: { min: number; max: number; default: number }) =>
+      Number.isFinite(v) ? Math.max(l.min, Math.min(l.max, v)) : l.default;
     try {
-      const raw = localStorage.getItem(TUNING_KEY);
-      if (!raw) return;
-      const t = JSON.parse(raw);
-      const clamp = (v: number, l: { min: number; max: number; default: number }) =>
-        Number.isFinite(v) ? Math.max(l.min, Math.min(l.max, v)) : l.default;
-      setMaxIntensity(clamp(t.maxIntensity, LIMITS.intensity));
-      setPulseCount(clamp(t.pulseCount, LIMITS.pulseCount));
-      setPulseOnMs(clamp(t.pulseOnMs, LIMITS.pulseOnMs));
-      setPulseOffMs(clamp(t.pulseOffMs, LIMITS.pulseOffMs));
-      setRampMs(clamp(t.rampMs, LIMITS.rampMs));
+      const raw = localStorage.getItem(tuningKeyFor(profile.id));
+      if (raw) {
+        const t = JSON.parse(raw);
+        setMaxIntensity(clamp(t.maxIntensity, LIMITS.intensity));
+        setPulseCount(clamp(t.pulseCount, LIMITS.pulseCount));
+        setPulseOnMs(clamp(t.pulseOnMs, LIMITS.pulseOnMs));
+        setPulseOffMs(clamp(t.pulseOffMs, LIMITS.pulseOffMs));
+        setRampMs(clamp(t.rampMs, LIMITS.rampMs));
+        setSelectedPresetId(typeof t.presetId === 'string' ? t.presetId : '');
+        return;
+      }
     } catch { /* ignore */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(TUNING_KEY, JSON.stringify({
-        maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs,
-      }));
-    } catch { /* ignore */ }
-  }, [maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
-
-  useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
-
-  const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
-
-  const resetTuning = useCallback(() => {
+    // sem entrada — cai nos defaults (já são valores clamped)
     setMaxIntensity(LIMITS.intensity.default);
     setPulseCount(LIMITS.pulseCount.default);
     setPulseOnMs(LIMITS.pulseOnMs.default);
     setPulseOffMs(LIMITS.pulseOffMs.default);
     setRampMs(LIMITS.rampMs.default);
-    toast.info('Parâmetros de teste resetados');
+    setSelectedPresetId('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(tuningKeyFor(profile.id), JSON.stringify({
+        maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs,
+        presetId: selectedPresetId || undefined,
+      }));
+    } catch { /* ignore */ }
+  }, [profile.id, maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs, selectedPresetId]);
+
+  useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
+
+  const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
+
+  const applyPresetParams = useCallback((p: WaveflamerTestPreset) => {
+    setMaxIntensity(p.params.maxIntensity);
+    setPulseCount(p.params.pulseCount);
+    setPulseOnMs(p.params.pulseOnMs);
+    setPulseOffMs(p.params.pulseOffMs);
+    setRampMs(p.params.rampMs);
+    setSelectedPresetId(p.id);
   }, []);
+
+  const handleLoadPreset = useCallback((id: string) => {
+    const p = presets.find(x => x.id === id);
+    if (!p) return;
+    applyPresetParams(p);
+    toast.success(`Preset "${p.name}" carregado`);
+  }, [presets, applyPresetParams]);
+
+  const handleSaveAsPreset = useCallback(() => {
+    const name = typeof window !== 'undefined'
+      ? window.prompt('Nome do preset para este perfil:', `${profile.displayName} custom`)
+      : null;
+    if (!name) return;
+    const p = savePreset({
+      name,
+      profileId: profile.id,
+      params: { maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs },
+    });
+    setSelectedPresetId(p.id);
+    setPresetsRev(v => v + 1);
+    toast.success(`Preset "${p.name}" salvo`);
+  }, [profile.id, profile.displayName, maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
+
+  const handleDuplicatePreset = useCallback(() => {
+    if (!selectedPresetId) {
+      toast.info('Selecione um preset para duplicar');
+      return;
+    }
+    const dup = duplicatePreset(selectedPresetId);
+    if (!dup) return;
+    setPresetsRev(v => v + 1);
+    setSelectedPresetId(dup.id);
+    toast.success(`Duplicado como "${dup.name}"`);
+  }, [selectedPresetId]);
+
+  const handleDeletePreset = useCallback(() => {
+    if (!selectedPresetId || selectedPresetId.startsWith('builtin:')) {
+      toast.info('Presets built-in não podem ser removidos');
+      return;
+    }
+    if (!deletePreset(selectedPresetId)) return;
+    setPresetsRev(v => v + 1);
+    setSelectedPresetId('');
+    toast.success('Preset removido');
+  }, [selectedPresetId]);
+
+  const resetTuning = useCallback(() => {
+    setMaxIntensity(DEFAULT_TEST_PARAMS.maxIntensity);
+    setPulseCount(DEFAULT_TEST_PARAMS.pulseCount);
+    setPulseOnMs(DEFAULT_TEST_PARAMS.pulseOnMs);
+    setPulseOffMs(DEFAULT_TEST_PARAMS.pulseOffMs);
+    setRampMs(DEFAULT_TEST_PARAMS.rampMs);
+    setSelectedPresetId('');
+    toast.info('Parâmetros de teste resetados');
+  }, []);
+
 
   const handleTestFixture = useCallback(() => {
     if (testHandleRef.current) {
@@ -269,6 +350,64 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
                   <RotateCcw className="w-2.5 h-2.5" /> Reset
                 </button>
               </div>
+
+              {/* Presets persistentes por perfil */}
+              <div className="space-y-1 border-b border-amber-500/10 pb-2">
+                <div className="flex items-center gap-1 text-[7px] uppercase text-amber-300/80">
+                  <BookMarked className="w-2.5 h-2.5" />
+                  <span className="font-bold">Presets · {profile.displayName}</span>
+                </div>
+                <select
+                  className="w-full h-7 bg-background border border-amber-500/30 rounded text-[9px] px-1.5"
+                  value={selectedPresetId}
+                  onChange={(e) => handleLoadPreset(e.target.value)}
+                  disabled={!!testHandleRef.current}
+                >
+                  <option value="">— selecione um preset —</option>
+                  <optgroup label="Built-in">
+                    {presets.filter(p => p.builtin).map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </optgroup>
+                  {presets.some(p => !p.builtin) && (
+                    <optgroup label="Meus presets">
+                      {presets.filter(p => !p.builtin).map(p => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleSaveAsPreset}
+                    disabled={!!testHandleRef.current}
+                    className="flex-1 h-6 text-[8px] px-1.5"
+                    title="Salvar valores atuais como novo preset"
+                  >
+                    <Save className="w-2.5 h-2.5 mr-1" /> Salvar…
+                  </Button>
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleDuplicatePreset}
+                    disabled={!selectedPresetId || !!testHandleRef.current}
+                    className="flex-1 h-6 text-[8px] px-1.5"
+                    title="Duplicar preset selecionado"
+                  >
+                    <Copy className="w-2.5 h-2.5 mr-1" /> Duplicar
+                  </Button>
+                  <Button
+                    size="sm" variant="outline"
+                    onClick={handleDeletePreset}
+                    disabled={!selectedPresetId || selectedPresetId.startsWith('builtin:') || !!testHandleRef.current}
+                    className="h-6 px-1.5"
+                    title="Remover preset (apenas user presets)"
+                  >
+                    <Trash2 className="w-2.5 h-2.5" />
+                  </Button>
+                </div>
+              </div>
+
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[8px]">

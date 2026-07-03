@@ -28,6 +28,7 @@ import {
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
 import ShowvenQuickPatchPanel from './ShowvenQuickPatchPanel';
 import WaveflamerPairingWizard from './WaveflamerPairingWizard';
+import DMXLinkStatusIndicator from './DMXLinkStatusIndicator';
 
 const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
   'web-serial': 'Web Serial',
@@ -158,6 +159,9 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
         Conectar Waveflamers (assistente)
       </Button>
       <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
+
+      {/* Persistent live link status — transport / universo / latência / último frame + log */}
+      <DMXLinkStatusIndicator />
 
       {iosNoTransport && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">

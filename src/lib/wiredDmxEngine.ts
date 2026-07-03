@@ -7,10 +7,19 @@
 import {
   openSerialLink,
   listAvailableTransports,
+  SerialBridgeError,
+  describeTransportFailure,
   type SerialLink,
   type SerialTransportKind,
   type SerialOpenOpts,
 } from '@/lib/transport/serialBridge';
+import {
+  reportDmxConnected,
+  reportDmxDisconnected,
+  reportDmxFrameSent,
+  reportDmxFailure,
+  reportDmxUniverse,
+} from '@/lib/dmxConnectionStatus';
 
 
 export interface DMXOutputAdapter {
@@ -99,13 +108,27 @@ export async function openDMXOutput(
   adapter: DMXOutputAdapter,
   preferred?: SerialTransportKind,
 ): Promise<DMXOutputStream> {
-  const link = await openSerialLink({
-    baudRate: adapter.baudRate,
-    dataBits: adapter.dataBits,
-    stopBits: adapter.stopBits,
-    parity: adapter.parity,
-    preferred,
-  } satisfies SerialOpenOpts);
+  let link: SerialLink;
+  try {
+    link = await openSerialLink({
+      baudRate: adapter.baudRate,
+      dataBits: adapter.dataBits,
+      stopBits: adapter.stopBits,
+      parity: adapter.parity,
+      preferred,
+    } satisfies SerialOpenOpts);
+  } catch (err: any) {
+    if (err instanceof SerialBridgeError) {
+      const d = describeTransportFailure(err.reason);
+      reportDmxFailure({ reason: err.reason, message: d.label, action: d.action });
+    } else {
+      reportDmxFailure({
+        reason: 'open-error',
+        message: err?.message ?? 'Falha ao abrir porta',
+      });
+    }
+    throw err;
+  }
 
   const stream: DMXOutputStream = {
     link,
@@ -118,6 +141,13 @@ export async function openDMXOutput(
   };
 
   activeStream = stream;
+  reportDmxConnected({
+    transport: link.info.transport,
+    adapterId: adapter.id,
+    adapterName: adapter.name,
+    universe: stream.universe,
+    fps: stream.fps,
+  });
   return stream;
 }
 
@@ -153,8 +183,19 @@ export async function sendDMXFrame(
     ? buildENTTECProFrame(channels)
     : buildDMXFrame(channels);
 
-  await stream.link.write(frame);
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    await stream.link.write(frame);
+  } catch (err: any) {
+    reportDmxFailure({
+      reason: 'send-error',
+      message: err?.message ?? 'Falha ao enviar frame DMX',
+    });
+    throw err;
+  }
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   stream.framesSent++;
+  reportDmxFrameSent(t1 - t0);
 }
 
 export function startDMXStream(
@@ -166,6 +207,7 @@ export function startDMXStream(
 
   stream.fps = Math.max(1, Math.min(44, fps));
   stream.streaming = true;
+  reportDmxUniverse(stream.universe);
 
   const intervalMs = Math.round(1000 / stream.fps);
   stream.intervalId = setInterval(async () => {
@@ -189,6 +231,7 @@ export async function closeDMXOutput(stream: DMXOutputStream): Promise<void> {
   stopDMXStream(stream);
   try { await stream.link.close(); } catch { /* ignore */ }
   if (activeStream === stream) activeStream = null;
+  reportDmxDisconnected();
 }
 
 export function getActiveStream(): DMXOutputStream | null {
