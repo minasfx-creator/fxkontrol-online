@@ -4,8 +4,8 @@
  * SFX channels with cascaded addresses + writes safe-idle bytes to the
  * outgoing DMX frame buffer.
  */
-import { useState, useMemo, useCallback } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
@@ -13,7 +13,9 @@ import {
   SHOWVEN_DMX_PROFILES,
   planShowvenCascade,
   writeSafeIdle,
+  runFixtureTest,
   type ShowvenDmxProfile,
+  type FixtureTestHandle,
 } from '@/lib/showvenDmxProfiles';
 import { useSfxChannelStore } from '@/store/useSfxChannelStore';
 
