@@ -227,7 +227,7 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
         </Button>
       </div>
 
-      {/* Fixture Test Mode — low power pulse + ramp */}
+      {/* Fixture Test Mode — low power pulse + ramp (tunable) */}
       {profile.family === 'flamer' && (
         <div className="border-t border-border/40 pt-2 space-y-1.5">
           <div className="flex items-center gap-1.5">
@@ -235,12 +235,120 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
             <p className="text-[8px] font-bold uppercase tracking-wider text-amber-400">
               Testar Fixture · Baixa Potência
             </p>
-            <Badge variant="outline" className="text-[7px] ml-auto">≤ 25%</Badge>
+            <Badge variant="outline" className="text-[7px] ml-auto tabular-nums">
+              ≤ {Math.round((maxIntensity / 255) * 100)}%
+            </Badge>
+            <button
+              onClick={() => setShowTuning(v => !v)}
+              className="text-muted-foreground/70 hover:text-amber-400 transition-colors"
+              title="Ajustar duração / rampa"
+              aria-label="Ajustar parâmetros de teste"
+            >
+              <Settings2 className="w-3 h-3" />
+            </button>
           </div>
-          <p className="text-[7px] text-muted-foreground/70 leading-tight">
-            3 pulsos curtos (120ms) + rampa 0→64→0 (1.6s). Intensidade capada a 64/255.
-            Requer bocais livres de material combustível.
+          <p className="text-[7px] text-muted-foreground/70 leading-tight tabular-nums">
+            {pulseCount} pulso{pulseCount > 1 ? 's' : ''} ({pulseOnMs}ms on / {pulseOffMs}ms off) + rampa 0→{maxIntensity}→0 ({(rampMs / 1000).toFixed(1)}s).
+            Intensidade capada a {maxIntensity}/255 (limite duro 96/255).
           </p>
+
+          {showTuning && (
+            <div className="space-y-2 rounded border border-amber-500/20 bg-amber-500/5 p-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[7px] uppercase text-amber-300 font-bold">Parâmetros de teste</span>
+                <button
+                  onClick={resetTuning}
+                  className="text-[7px] text-muted-foreground/70 hover:text-amber-300 flex items-center gap-0.5"
+                  title="Reset para padrões seguros"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" /> Reset
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Intensidade máx.</span>
+                  <span className="tabular-nums text-amber-200">
+                    {maxIntensity}/255 · {Math.round((maxIntensity / 255) * 100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[maxIntensity]}
+                  min={LIMITS.intensity.min}
+                  max={LIMITS.intensity.max}
+                  step={4}
+                  onValueChange={([v]) => setMaxIntensity(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Nº de pulsos</span>
+                  <span className="tabular-nums text-amber-200">{pulseCount}</span>
+                </div>
+                <Slider
+                  value={[pulseCount]}
+                  min={LIMITS.pulseCount.min}
+                  max={LIMITS.pulseCount.max}
+                  step={1}
+                  onValueChange={([v]) => setPulseCount(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Duração do pulso (on)</span>
+                  <span className="tabular-nums text-amber-200">{pulseOnMs}ms</span>
+                </div>
+                <Slider
+                  value={[pulseOnMs]}
+                  min={LIMITS.pulseOnMs.min}
+                  max={LIMITS.pulseOnMs.max}
+                  step={20}
+                  onValueChange={([v]) => setPulseOnMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Intervalo entre pulsos (off)</span>
+                  <span className="tabular-nums text-amber-200">{pulseOffMs}ms</span>
+                </div>
+                <Slider
+                  value={[pulseOffMs]}
+                  min={LIMITS.pulseOffMs.min}
+                  max={LIMITS.pulseOffMs.max}
+                  step={20}
+                  onValueChange={([v]) => setPulseOffMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[8px]">
+                  <span className="text-muted-foreground">Tempo da rampa</span>
+                  <span className="tabular-nums text-amber-200">{(rampMs / 1000).toFixed(1)}s</span>
+                </div>
+                <Slider
+                  value={[rampMs]}
+                  min={LIMITS.rampMs.min}
+                  max={LIMITS.rampMs.max}
+                  step={100}
+                  onValueChange={([v]) => setRampMs(v)}
+                  disabled={!!testHandleRef.current}
+                />
+              </div>
+
+              <p className="text-[7px] text-muted-foreground/60 leading-tight">
+                Limites duros: intensidade {LIMITS.intensity.min}–{LIMITS.intensity.max}/255, pulso {LIMITS.pulseOnMs.min}–{LIMITS.pulseOnMs.max}ms, rampa {LIMITS.rampMs.min}–{LIMITS.rampMs.max}ms.
+                Não podem ser ultrapassados.
+              </p>
+            </div>
+          )}
+
           <Button
             size="sm"
             variant={testHandleRef.current ? 'destructive' : 'outline'}
