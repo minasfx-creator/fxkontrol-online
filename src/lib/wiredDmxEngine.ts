@@ -7,10 +7,19 @@
 import {
   openSerialLink,
   listAvailableTransports,
+  SerialBridgeError,
+  describeTransportFailure,
   type SerialLink,
   type SerialTransportKind,
   type SerialOpenOpts,
 } from '@/lib/transport/serialBridge';
+import {
+  reportDmxConnected,
+  reportDmxDisconnected,
+  reportDmxFrameSent,
+  reportDmxFailure,
+  reportDmxUniverse,
+} from '@/lib/dmxConnectionStatus';
 
 
 export interface DMXOutputAdapter {
