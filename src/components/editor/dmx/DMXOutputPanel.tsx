@@ -41,6 +41,7 @@ interface DMXOutputPanelProps {
 }
 
 export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps) {
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [stream, setStream] = useState<DMXOutputStream | null>(null);
   const [selectedAdapter, setSelectedAdapter] = useState<DMXOutputAdapter>(DMX_ADAPTERS[0]);
   const [universe, setUniverse] = useState(1);
@@ -95,7 +96,8 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
       toast.success(`🔌 ${selectedAdapter.name} conectado via ${TRANSPORT_LABEL[s.link.info.transport]}`);
     } catch (err: any) {
       if (err instanceof SerialBridgeError) {
-        toast.error(`DMX: ${REASON_LABEL[err.reason] || err.message}`);
+        const d = describeTransportFailure(err.reason);
+        toast.error(`DMX · ${d.label}`, { description: d.action });
       } else {
         toast.error(`DMX: ${err?.message || 'erro desconhecido'}`);
       }
