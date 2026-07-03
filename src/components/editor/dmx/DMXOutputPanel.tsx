@@ -3,7 +3,7 @@
  * Port selection, adapter detection, universe, FPS, live channel monitor.
  */
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { Cable, Play, Square, Activity, Wifi, Radar } from 'lucide-react';
+import { Cable, Play, Square, Activity, Wifi, Radar, Flame } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
