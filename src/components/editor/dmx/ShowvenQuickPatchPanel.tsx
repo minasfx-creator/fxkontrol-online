@@ -74,11 +74,11 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
   const [testPhase, setTestPhase] = useState<string | null>(null);
   const [testValue, setTestValue] = useState<number>(0);
   const [showTuning, setShowTuning] = useState(false);
-  const [maxIntensity, setMaxIntensity] = useState(LIMITS.intensity.default);
-  const [pulseCount, setPulseCount] = useState(LIMITS.pulseCount.default);
-  const [pulseOnMs, setPulseOnMs] = useState(LIMITS.pulseOnMs.default);
-  const [pulseOffMs, setPulseOffMs] = useState(LIMITS.pulseOffMs.default);
-  const [rampMs, setRampMs] = useState(LIMITS.rampMs.default);
+  const [maxIntensity, setMaxIntensity] = useState<number>(LIMITS.intensity.default);
+  const [pulseCount, setPulseCount] = useState<number>(LIMITS.pulseCount.default);
+  const [pulseOnMs, setPulseOnMs] = useState<number>(LIMITS.pulseOnMs.default);
+  const [pulseOffMs, setPulseOffMs] = useState<number>(LIMITS.pulseOffMs.default);
+  const [rampMs, setRampMs] = useState<number>(LIMITS.rampMs.default);
 
   // Restore tuning from localStorage (clamped to safe limits)
   useEffect(() => {
