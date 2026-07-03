@@ -13,7 +13,7 @@
  */
 
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
-import { autoDetectDmxAdapter, type DmxAutoDetectResult } from '@/lib/wiredDmxEngine';
+import { autoDetectDmxAdapter, detectAdapterByUsbIds, DMX_USB_ID_MAP, type DmxAutoDetectResult } from '@/lib/wiredDmxEngine';
 
 export type ScanTransport =
   | 'web-serial'
