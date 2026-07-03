@@ -78,14 +78,26 @@ async function probeWebSerial(): Promise<ScanResult> {
     return { transport: 'web-serial', status: 'unavailable', label: TRANSPORT_LABEL_PT['web-serial'], ms: 0 };
   }
   try {
-    const r = await autoDetectDmxAdapter({ promptIfMissing: false });
-    // autoDetect walks Web Serial FIRST → if source is granted-port we own it here.
-    if (r && r.source === 'granted-port') {
-      return {
-        transport: 'web-serial', status: 'found',
-        label: TRANSPORT_LABEL_PT['web-serial'], device: toDevice(r),
-        ms: performance.now() - t0,
-      };
+    const nav: any = navigator;
+    const ports: any[] = (await nav.serial?.getPorts?.()) ?? [];
+    for (const p of ports) {
+      const info = typeof p.getInfo === 'function' ? p.getInfo() : {};
+      const a = detectAdapterByUsbIds(info.usbVendorId, info.usbProductId);
+      if (a) {
+        const label = DMX_USB_ID_MAP.find(
+          m => m.vendorId === info.usbVendorId && m.productId === info.usbProductId,
+        )?.label ?? a.name;
+        return {
+          transport: 'web-serial', status: 'found',
+          label: TRANSPORT_LABEL_PT['web-serial'],
+          device: {
+            adapterId: a.id, adapterName: a.name,
+            vendorId: info.usbVendorId, productId: info.usbProductId,
+            displayLabel: label,
+          },
+          ms: performance.now() - t0,
+        };
+      }
     }
     return { transport: 'web-serial', status: 'none', label: TRANSPORT_LABEL_PT['web-serial'], ms: performance.now() - t0 };
   } catch (e: any) {
@@ -100,13 +112,25 @@ async function probeWebUsbFtdi(): Promise<ScanResult> {
     return { transport: 'webusb-ftdi', status: 'unavailable', label: TRANSPORT_LABEL_PT['webusb-ftdi'], ms: 0 };
   }
   try {
-    const r = await autoDetectDmxAdapter({ promptIfMissing: false });
-    if (r && r.source === 'webusb-device') {
-      return {
-        transport: 'webusb-ftdi', status: 'found',
-        label: TRANSPORT_LABEL_PT['webusb-ftdi'], device: toDevice(r),
-        ms: performance.now() - t0,
-      };
+    const nav: any = navigator;
+    const devices: any[] = (await nav.usb?.getDevices?.()) ?? [];
+    for (const d of devices) {
+      const a = detectAdapterByUsbIds(d.vendorId, d.productId);
+      if (a) {
+        const label = DMX_USB_ID_MAP.find(
+          m => m.vendorId === d.vendorId && m.productId === d.productId,
+        )?.label ?? d.productName ?? a.name;
+        return {
+          transport: 'webusb-ftdi', status: 'found',
+          label: TRANSPORT_LABEL_PT['webusb-ftdi'],
+          device: {
+            adapterId: a.id, adapterName: a.name,
+            vendorId: d.vendorId, productId: d.productId,
+            displayLabel: label,
+          },
+          ms: performance.now() - t0,
+        };
+      }
     }
     return { transport: 'webusb-ftdi', status: 'none', label: TRANSPORT_LABEL_PT['webusb-ftdi'], ms: performance.now() - t0 };
   } catch (e: any) {
