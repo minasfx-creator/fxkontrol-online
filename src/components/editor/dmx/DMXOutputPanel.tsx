@@ -149,6 +149,16 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
         </div>
       </div>
 
+      {/* Plug & Play primary CTA — mobile-first Waveflamer wizard */}
+      <Button
+        onClick={() => setWizardOpen(true)}
+        className="w-full min-h-[48px] text-[11px] font-bold bg-orange-500 hover:bg-orange-600 text-white"
+      >
+        <Flame className="w-4 h-4 mr-2" />
+        Conectar Waveflamers (assistente)
+      </Button>
+      <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
+
       {iosNoTransport && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">
           <p className="text-[10px] text-destructive font-semibold">USB-C DMX indisponível em iOS</p>
