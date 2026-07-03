@@ -16,11 +16,13 @@ export type SerialTransportKind =
   | 'capacitor-usb'
   | 'webusb-ftdi';
 
+
 export type SerialBridgeReason =
   | 'unavailable'
   | 'denied'
   | 'no-device'
   | 'plugin-missing'
+  | 'disconnected'
   | 'io';
 
 export class SerialBridgeError extends Error {
@@ -38,17 +40,25 @@ export function describeTransportFailure(reason: SerialBridgeReason | string): {
   label: string;
   action: string;
 } {
+  const caps = (() => { try { return getPlatformCapabilities(); } catch { return null; } })();
+  const isIOS = caps?.platform === 'ios';
   switch (reason) {
     case 'unavailable':
-      return { label: 'Transporte USB indisponível', action: 'Use Chrome/Edge no desktop ou o app Android nativo.' };
+      return isIOS
+        ? { label: 'iOS não suporta USB-DMX no navegador', action: 'Use Art-Net por Wi-Fi ou conecte via Chrome/Edge no desktop.' }
+        : { label: 'Transporte USB indisponível', action: 'Use Chrome/Edge no desktop ou o app Android nativo.' };
     case 'denied':
       return { label: 'Permissão de porta negada', action: 'Aceite o prompt do navegador e tente novamente.' };
     case 'no-device':
       return { label: 'Nenhum dispositivo selecionado', action: 'Plugue o USB-DMX e escolha a porta no picker.' };
     case 'plugin-missing':
-      return { label: 'Plugin USB nativo ausente', action: 'Reinstale o app ou execute npx cap sync.' };
+      return isIOS
+        ? { label: 'iOS não expõe USB nativo', action: 'Use Art-Net (Wi-Fi) — Web Serial/USB não existem no iOS.' }
+        : { label: 'Plugin USB nativo ausente', action: 'No app Android: reinstale ou execute npx cap sync.' };
     case 'io':
       return { label: 'Falha de I/O na porta', action: 'Desconecte e reconecte o cabo, depois tente de novo.' };
+    case 'disconnected':
+      return { label: 'Cabo desconectado', action: 'Reconecte o USB-DMX e reabra a conexão no assistente.' };
     default:
       return { label: 'Erro de transporte', action: 'Verifique cabo, porta e permissões.' };
   }
@@ -71,6 +81,8 @@ export interface SerialLink {
    * implements this yet — callers must feature-detect (`typeof read === 'function'`).
    */
   read?(timeoutMs: number): Promise<Uint8Array | null>;
+  /** Register a callback fired when the underlying port is physically removed. */
+  onDisconnect?(cb: () => void): void;
   close(): Promise<void>;
   readonly info: {
     transport: SerialTransportKind;
@@ -117,9 +129,21 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
   }
   const writer = port.writable.getWriter();
   const info = (typeof port.getInfo === 'function' ? port.getInfo() : {}) || {};
-  // Simple sequential write queue to avoid InvalidStateError at 44fps.
+  // Sequential write queue: `chain` absorbs errors so the queue keeps
+  // running, but each `write()` returns its own attempt promise so callers
+  // observe I/O failures instead of silently succeeding.
   let chain: Promise<void> = Promise.resolve();
-  // Shared reader — created lazily on first read() call.
+  let disconnected = false;
+  let onDisconnect: (() => void) | null = null;
+  const nav2: any = navigator;
+  const disconnectHandler = (evt: any) => {
+    if (evt?.port && evt.port === port) {
+      disconnected = true;
+      onDisconnect?.();
+    }
+  };
+  try { nav2.serial?.addEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
+
   let reader: any = null;
   function ensureReader() {
     if (!reader && port.readable) reader = port.readable.getReader();
@@ -133,9 +157,14 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
       productId: info.usbProductId,
     },
     write(bytes: Uint8Array) {
-      chain = chain.then(() => writer.write(bytes)).catch(() => {});
-      return chain;
+      if (disconnected) {
+        return Promise.reject(new SerialBridgeError('disconnected', 'Porta desconectada'));
+      }
+      const attempt = chain.then(() => writer.write(bytes));
+      chain = attempt.catch(() => {}); // keep queue alive for next frame
+      return attempt;
     },
+    onDisconnect(cb: () => void) { onDisconnect = cb; },
     async read(timeoutMs: number) {
       const r = ensureReader();
       if (!r) return null;
@@ -156,12 +185,13 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
       }
     },
     async close() {
+      try { nav2.serial?.removeEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
       try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch { /* ignore */ }
       try { await writer.close(); } catch { /* ignore */ }
       try { writer.releaseLock(); } catch { /* ignore */ }
       try { await port.close(); } catch { /* ignore */ }
     },
-  };
+  } as SerialLink;
 }
 
 

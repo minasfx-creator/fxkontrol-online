@@ -104,6 +104,18 @@ export async function openWebUsbFtdiLink(opts: SerialOpenOpts): Promise<SerialLi
 
   let chain: Promise<void> = Promise.resolve();
   let lastError: string | null = null;
+  let disconnected = false;
+  let onDisconnectCb: (() => void) | null = null;
+  const nav2: any = navigator;
+  const disconnectHandler = (evt: any) => {
+    if (evt?.device && evt.device === device) {
+      disconnected = true;
+      lastError = 'Device disconnected';
+      onDisconnectCb?.();
+    }
+  };
+  try { nav2.usb?.addEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
+
   return {
     info: {
       transport: 'webusb-ftdi',
@@ -112,20 +124,22 @@ export async function openWebUsbFtdiLink(opts: SerialOpenOpts): Promise<SerialLi
       productId: device.productId,
     },
     write(bytes: Uint8Array) {
-      chain = chain.then(async () => {
+      if (disconnected) {
+        return Promise.reject(new SerialBridgeError('disconnected', 'Dispositivo USB desconectado'));
+      }
+      const attempt = chain.then(async () => {
         try {
           await device.transferOut(endpoint, bytes);
           lastError = null;
         } catch (err: any) {
-          // Surface the failure to diagnostics UIs instead of swallowing it;
-          // upstream engines still see a resolved promise so the frame loop
-          // isn't wedged by a transient stall.
           lastError = err?.message || String(err) || 'transferOut failed';
           throw err;
         }
-      }).catch(() => {});
-      return chain;
+      });
+      chain = attempt.catch(() => {}); // keep queue alive
+      return attempt;
     },
+    onDisconnect(cb: () => void) { onDisconnectCb = cb; },
     /**
      * Last transferOut error message (null when the last write succeeded).
      * Consumed by HardwareDiagnosticsBanner.
@@ -134,6 +148,7 @@ export async function openWebUsbFtdiLink(opts: SerialOpenOpts): Promise<SerialLi
       return lastError;
     },
     async close() {
+      try { nav2.usb?.removeEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
       try { await device.releaseInterface(0); } catch { /* ignore */ }
       try { await device.close(); } catch { /* ignore */ }
     },

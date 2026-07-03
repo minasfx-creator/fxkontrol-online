@@ -148,6 +148,17 @@ export async function openDMXOutput(
     universe: stream.universe,
     fps: stream.fps,
   });
+  // Auto-close + report when the OS reports the physical port went away.
+  link.onDisconnect?.(() => {
+    reportDmxFailure({
+      reason: 'disconnected',
+      message: 'Cabo/porta desconectada',
+      action: 'Reconecte o USB-DMX e reabra a conexão no assistente.',
+    });
+    stopDMXStream(stream);
+    if (activeStream === stream) activeStream = null;
+    reportDmxDisconnected();
+  });
   return stream;
 }
 

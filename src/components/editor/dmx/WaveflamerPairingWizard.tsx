@@ -157,13 +157,23 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
 
   // Fixture verify (per full cascade, capped 25%)
   const testHandleRef = useRef<FixtureTestHandle | null>(null);
+  const [testActive, setTestActive] = useState(false);
   const [testPhase, setTestPhase] = useState<string | null>(null);
   useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
+
+  // Force refresh of framesSent counter in step 3 (stream mutates in place)
+  const [, forceRender] = useState(0);
+  useEffect(() => {
+    if (step !== 3 || !stream) return;
+    const id = setInterval(() => forceRender(n => n + 1), 500);
+    return () => clearInterval(id);
+  }, [step, stream]);
 
   const handleVerify = useCallback(() => {
     if (testHandleRef.current) {
       testHandleRef.current.cancel();
       testHandleRef.current = null;
+      setTestActive(false);
       setTestPhase(null);
       return;
     }
@@ -177,8 +187,10 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
       onStep: (info) => setTestPhase(`${info.phase} · ${info.value}`),
     });
     testHandleRef.current = h;
+    setTestActive(true);
     h.promise.finally(() => {
       testHandleRef.current = null;
+      setTestActive(false);
       setTimeout(() => setTestPhase(null), 400);
     });
   }, [plan]);
@@ -347,11 +359,11 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
                   2 pulsos curtos + rampa capada a 25%. Confirme visualmente que não há material combustível no bocal.
                 </p>
                 <Button
-                  variant={testHandleRef.current ? 'destructive' : 'outline'}
+                  variant={testActive ? 'destructive' : 'outline'}
                   onClick={handleVerify}
                   className="w-full min-h-[52px] text-sm"
                 >
-                  {testHandleRef.current
+                  {testActive
                     ? <><Square className="w-4 h-4 mr-2" /> Cancelar verificação</>
                     : <><Play className="w-4 h-4 mr-2" /> Pulso de verificação (≤25%)</>}
                 </Button>
