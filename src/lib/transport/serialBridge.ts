@@ -23,6 +23,14 @@ export type SerialBridgeReason =
   | 'plugin-missing'
   | 'io';
 
+export type SerialBridgeReason =
+  | 'unavailable'
+  | 'denied'
+  | 'no-device'
+  | 'plugin-missing'
+  | 'disconnected'
+  | 'io';
+
 export class SerialBridgeError extends Error {
   constructor(public readonly reason: SerialBridgeReason, message: string) {
     super(message);
