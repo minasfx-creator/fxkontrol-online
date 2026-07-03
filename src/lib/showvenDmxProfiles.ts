@@ -405,9 +405,28 @@ export interface FixtureTestOptions {
   onStep?: (info: { phase: 'arm' | 'pulse' | 'ramp' | 'idle' | 'done'; value: number }) => void;
 }
 
+/** Hard safety limits — mirrored in UI. Values re-clamped inside runFixtureTest. */
+export const FIXTURE_TEST_LIMITS = {
+  maxIntensity: { min: 16, max: 96 },
+  pulseCount:   { min: 1,  max: 6  },
+  pulseOnMs:    { min: 40, max: 400 },
+  pulseOffMs:   { min: 80, max: 800 },
+  rampMs:       { min: 400, max: 4000 },
+  rampSteps:    { min: 6,  max: 48 },
+} as const;
+
 export interface FixtureTestHandle {
   cancel: () => void;
   promise: Promise<void>;
+  /** Effective (clamped) parameters actually sent to hardware. */
+  effective: {
+    maxIntensity: number;
+    pulseCount: number;
+    pulseOnMs: number;
+    pulseOffMs: number;
+    rampMs: number;
+    rampSteps: number;
+  };
 }
 
 /**
