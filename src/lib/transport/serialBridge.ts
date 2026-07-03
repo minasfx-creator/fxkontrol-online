@@ -81,6 +81,8 @@ export interface SerialLink {
    * implements this yet — callers must feature-detect (`typeof read === 'function'`).
    */
   read?(timeoutMs: number): Promise<Uint8Array | null>;
+  /** Register a callback fired when the underlying port is physically removed. */
+  onDisconnect?(cb: () => void): void;
   close(): Promise<void>;
   readonly info: {
     transport: SerialTransportKind;
