@@ -16,12 +16,6 @@ export type SerialTransportKind =
   | 'capacitor-usb'
   | 'webusb-ftdi';
 
-export type SerialBridgeReason =
-  | 'unavailable'
-  | 'denied'
-  | 'no-device'
-  | 'plugin-missing'
-  | 'io';
 
 export type SerialBridgeReason =
   | 'unavailable'
