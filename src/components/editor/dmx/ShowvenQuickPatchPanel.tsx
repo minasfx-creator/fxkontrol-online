@@ -4,8 +4,8 @@
  * SFX channels with cascaded addresses + writes safe-idle bytes to the
  * outgoing DMX frame buffer.
  */
-import { useState, useMemo, useCallback } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
@@ -13,7 +13,9 @@ import {
   SHOWVEN_DMX_PROFILES,
   planShowvenCascade,
   writeSafeIdle,
+  runFixtureTest,
   type ShowvenDmxProfile,
+  type FixtureTestHandle,
 } from '@/lib/showvenDmxProfiles';
 import { useSfxChannelStore } from '@/store/useSfxChannelStore';
 
@@ -55,6 +57,45 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
     for (const u of plan.units) writeSafeIdle(frameRef.current, profile, u.startAddress);
     toast.info('🛡 Safe-idle escrito no frame de saída');
   }, [plan, profile, frameRef]);
+
+  // ── Fixture Test Mode (low-power pulse + ramp) ─────────────────────
+  const testHandleRef = useRef<FixtureTestHandle | null>(null);
+  const [testPhase, setTestPhase] = useState<string | null>(null);
+  const [testValue, setTestValue] = useState<number>(0);
+
+  useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
+
+  const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
+
+  const handleTestFixture = useCallback(() => {
+    if (testHandleRef.current) {
+      testHandleRef.current.cancel();
+      testHandleRef.current = null;
+      setTestPhase(null);
+      toast.info('Teste cancelado — safe-idle enviado');
+      return;
+    }
+    if (!canTestFixture) return;
+    const starts = plan.units.map(u => u.startAddress);
+    toast.warning('🔥 Testar Fixture · baixa potência (≤25%) — confirme via visual que não há material combustível no bocal', { duration: 4500 });
+    const handle = runFixtureTest({
+      profile,
+      startAddresses: starts,
+      frame: frameRef.current,
+      maxIntensity: 64, // ~25% cap
+      pulseCount: 3,
+      onStep: (info) => {
+        setTestPhase(info.phase);
+        setTestValue(info.value);
+      },
+    });
+    testHandleRef.current = handle;
+    handle.promise.finally(() => {
+      testHandleRef.current = null;
+      setTimeout(() => setTestPhase(null), 400);
+    });
+  }, [canTestFixture, plan, profile, frameRef]);
+
 
   return (
     <div className="space-y-2 border border-border/60 rounded-lg p-2 bg-muted/5">
@@ -128,6 +169,42 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
           <ShieldCheck className="w-3 h-3 mr-1" /> Idle
         </Button>
       </div>
+
+      {/* Fixture Test Mode — low power pulse + ramp */}
+      {profile.family === 'flamer' && (
+        <div className="border-t border-border/40 pt-2 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Activity className="w-3 h-3 text-amber-400" />
+            <p className="text-[8px] font-bold uppercase tracking-wider text-amber-400">
+              Testar Fixture · Baixa Potência
+            </p>
+            <Badge variant="outline" className="text-[7px] ml-auto">≤ 25%</Badge>
+          </div>
+          <p className="text-[7px] text-muted-foreground/70 leading-tight">
+            3 pulsos curtos (120ms) + rampa 0→64→0 (1.6s). Intensidade capada a 64/255.
+            Requer bocais livres de material combustível.
+          </p>
+          <Button
+            size="sm"
+            variant={testHandleRef.current ? 'destructive' : 'outline'}
+            onClick={handleTestFixture}
+            disabled={!canTestFixture && !testHandleRef.current}
+            className="w-full h-7 text-[9px]"
+          >
+            {testHandleRef.current ? (
+              <><Square className="w-3 h-3 mr-1" /> Cancelar teste</>
+            ) : (
+              <><Activity className="w-3 h-3 mr-1" /> Testar {plan.units.length} unidade{plan.units.length > 1 ? 's' : ''}</>
+            )}
+          </Button>
+          {testPhase && (
+            <div className="text-[8px] font-mono bg-amber-500/10 border border-amber-500/30 rounded px-1.5 py-1 flex justify-between">
+              <span className="uppercase text-amber-300">{testPhase}</span>
+              <span className="tabular-nums text-amber-200">{testValue}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
