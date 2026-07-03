@@ -160,6 +160,9 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
       </Button>
       <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
 
+      {/* Persistent live link status — transport / universo / latência / último frame + log */}
+      <DMXLinkStatusIndicator />
+
       {iosNoTransport && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">
           <p className="text-[10px] text-destructive font-semibold">USB-C DMX indisponível em iOS</p>
