@@ -5,9 +5,10 @@
  * outgoing DMX frame buffer.
  */
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square } from 'lucide-react';
+import { Flame, Plus, ShieldCheck, AlertTriangle, Activity, Square, Settings2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Slider } from '@/components/ui/slider';
 import { toast } from 'sonner';
 import {
   SHOWVEN_DMX_PROFILES,
@@ -59,13 +60,64 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
   }, [plan, profile, frameRef]);
 
   // ── Fixture Test Mode (low-power pulse + ramp) ─────────────────────
+  // Hard safety limits — UI clamps to these, `runFixtureTest` re-clamps.
+  const LIMITS = {
+    intensity: { min: 16, max: 96, default: 64 },   // ≤ ~37% cap; default 25%
+    pulseCount: { min: 1, max: 6, default: 3 },
+    pulseOnMs: { min: 40, max: 400, default: 120 },
+    pulseOffMs: { min: 80, max: 800, default: 220 },
+    rampMs: { min: 400, max: 4000, default: 1600 },
+  } as const;
+  const TUNING_KEY = 'fxk.waveflamer.testTuning.v1';
+
   const testHandleRef = useRef<FixtureTestHandle | null>(null);
   const [testPhase, setTestPhase] = useState<string | null>(null);
   const [testValue, setTestValue] = useState<number>(0);
+  const [showTuning, setShowTuning] = useState(false);
+  const [maxIntensity, setMaxIntensity] = useState(LIMITS.intensity.default);
+  const [pulseCount, setPulseCount] = useState(LIMITS.pulseCount.default);
+  const [pulseOnMs, setPulseOnMs] = useState(LIMITS.pulseOnMs.default);
+  const [pulseOffMs, setPulseOffMs] = useState(LIMITS.pulseOffMs.default);
+  const [rampMs, setRampMs] = useState(LIMITS.rampMs.default);
+
+  // Restore tuning from localStorage (clamped to safe limits)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(TUNING_KEY);
+      if (!raw) return;
+      const t = JSON.parse(raw);
+      const clamp = (v: number, l: { min: number; max: number; default: number }) =>
+        Number.isFinite(v) ? Math.max(l.min, Math.min(l.max, v)) : l.default;
+      setMaxIntensity(clamp(t.maxIntensity, LIMITS.intensity));
+      setPulseCount(clamp(t.pulseCount, LIMITS.pulseCount));
+      setPulseOnMs(clamp(t.pulseOnMs, LIMITS.pulseOnMs));
+      setPulseOffMs(clamp(t.pulseOffMs, LIMITS.pulseOffMs));
+      setRampMs(clamp(t.rampMs, LIMITS.rampMs));
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TUNING_KEY, JSON.stringify({
+        maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs,
+      }));
+    } catch { /* ignore */ }
+  }, [maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
 
   useEffect(() => () => { testHandleRef.current?.cancel(); }, []);
 
   const canTestFixture = profile.family === 'flamer' && plan.units.length > 0 && !plan.overflow;
+
+  const resetTuning = useCallback(() => {
+    setMaxIntensity(LIMITS.intensity.default);
+    setPulseCount(LIMITS.pulseCount.default);
+    setPulseOnMs(LIMITS.pulseOnMs.default);
+    setPulseOffMs(LIMITS.pulseOffMs.default);
+    setRampMs(LIMITS.rampMs.default);
+    toast.info('Parâmetros de teste resetados');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleTestFixture = useCallback(() => {
     if (testHandleRef.current) {
@@ -77,13 +129,17 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
     }
     if (!canTestFixture) return;
     const starts = plan.units.map(u => u.startAddress);
-    toast.warning('🔥 Testar Fixture · baixa potência (≤25%) — confirme via visual que não há material combustível no bocal', { duration: 4500 });
+    const pctCap = Math.round((maxIntensity / 255) * 100);
+    toast.warning(`🔥 Testar Fixture · ${pctCap}% cap · ${pulseCount} pulsos · confirme bocais livres`, { duration: 4500 });
     const handle = runFixtureTest({
       profile,
       startAddresses: starts,
       frame: frameRef.current,
-      maxIntensity: 64, // ~25% cap
-      pulseCount: 3,
+      maxIntensity,   // hard-clamped again inside runFixtureTest (≤96)
+      pulseCount,
+      pulseOnMs,
+      pulseOffMs,
+      rampMs,
       onStep: (info) => {
         setTestPhase(info.phase);
         setTestValue(info.value);
@@ -94,7 +150,8 @@ export default function ShowvenQuickPatchPanel({ universe, frameRef, onPatched }
       testHandleRef.current = null;
       setTimeout(() => setTestPhase(null), 400);
     });
-  }, [canTestFixture, plan, profile, frameRef]);
+  }, [canTestFixture, plan, profile, frameRef, maxIntensity, pulseCount, pulseOnMs, pulseOffMs, rampMs]);
+
 
 
   return (
