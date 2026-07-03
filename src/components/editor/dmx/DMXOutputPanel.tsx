@@ -22,23 +22,17 @@ import {
 import {
   listAvailableTransports,
   SerialBridgeError,
+  describeTransportFailure,
   type SerialTransportKind,
 } from '@/lib/transport/serialBridge';
 import { getPlatformCapabilities } from '@/lib/platformCapabilities';
 import ShowvenQuickPatchPanel from './ShowvenQuickPatchPanel';
+import WaveflamerPairingWizard from './WaveflamerPairingWizard';
 
 const TRANSPORT_LABEL: Record<SerialTransportKind, string> = {
   'web-serial': 'Web Serial',
   'capacitor-usb': 'USB Nativo',
   'webusb-ftdi': 'WebUSB FTDI',
-};
-
-const REASON_LABEL: Record<string, string> = {
-  'unavailable': 'Transporte USB serial indisponível neste dispositivo',
-  'denied': 'Permissão de acesso à porta USB negada',
-  'no-device': 'Nenhum dispositivo selecionado',
-  'plugin-missing': 'Plugin USB serial nativo ausente (Android)',
-  'io': 'Falha de I/O ao abrir a porta',
 };
 
 interface DMXOutputPanelProps {
