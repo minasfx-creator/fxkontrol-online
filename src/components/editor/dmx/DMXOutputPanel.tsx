@@ -16,6 +16,7 @@ import {
   startDMXStream,
   stopDMXStream,
   autoDetectDmxAdapter,
+  panicDmxBlackout,
   type DMXOutputStream,
   type DMXOutputAdapter,
 } from '@/lib/wiredDmxEngine';
@@ -160,8 +161,12 @@ export default function DMXOutputPanel({ onSwitchToArtNet }: DMXOutputPanelProps
       </Button>
       <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
 
-      {/* Persistent live link status — transport / universo / latência / último frame + log */}
-      <DMXLinkStatusIndicator />
+      {/* Persistent live link status — transport / universo / latência / último frame + log +
+          ações rápidas de operador ao vivo: Reconectar (abre wizard) e Blackout (zera canais). */}
+      <DMXLinkStatusIndicator
+        onReconnect={() => setWizardOpen(true)}
+        onBlackout={() => panicDmxBlackout(channelsRef.current)}
+      />
 
       {iosNoTransport && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 space-y-1.5">

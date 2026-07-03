@@ -20,6 +20,7 @@ import {
   reportDmxFailure,
   reportDmxUniverse,
 } from '@/lib/dmxConnectionStatus';
+import { haptics } from '@/lib/haptics';
 
 
 export interface DMXOutputAdapter {
@@ -148,6 +149,8 @@ export async function openDMXOutput(
     universe: stream.universe,
     fps: stream.fps,
   });
+  // Haptic ACK — the operator's phone confirms the physical link is up.
+  haptics.toggle().catch(() => {});
   // Auto-close + report when the OS reports the physical port went away.
   link.onDisconnect?.(() => {
     reportDmxFailure({
@@ -155,6 +158,8 @@ export async function openDMXOutput(
       message: 'Cabo/porta desconectada',
       action: 'Reconecte o USB-DMX e reabra a conexão no assistente.',
     });
+    // Distinct pattern the operator can feel through a loud show.
+    haptics.arm().catch(() => {});
     stopDMXStream(stream);
     if (activeStream === stream) activeStream = null;
     reportDmxDisconnected();
@@ -247,6 +252,26 @@ export async function closeDMXOutput(stream: DMXOutputStream): Promise<void> {
 
 export function getActiveStream(): DMXOutputStream | null {
   return activeStream;
+}
+
+/**
+ * Panic blackout — zeroes the caller-owned frame buffer and pushes ONE
+ * immediate frame to the wire. Non-safety-critical convenience: it does
+ * NOT touch the SafetyStateMachine, workMode, or CommandBus. Use for the
+ * live "kill the look" operator button; real E-STOP still owns real firing.
+ * Returns true if a frame was flushed to hardware, false if there is no
+ * open DMX output.
+ */
+export async function panicDmxBlackout(frame: Uint8Array): Promise<boolean> {
+  const s = activeStream;
+  frame.fill(0);
+  if (!s) return false;
+  try {
+    await sendDMXFrame(s, frame);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** UI helper: which transport `openDMXOutput` would try first right now. */
