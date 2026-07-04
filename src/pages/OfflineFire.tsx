@@ -24,9 +24,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import {
-  Play, Pause, Square, WifiOff, Wifi, ShieldAlert, Flame,
+  Play, Pause, Square, ShieldAlert, Flame,
   RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
 } from 'lucide-react';
+
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
