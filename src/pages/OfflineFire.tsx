@@ -714,12 +714,10 @@ export default function OfflineFire() {
           >
             <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP · ZERAR DMX
           </Button>
-          <p className="text-[10px] text-muted-foreground text-center mt-2 leading-relaxed">
-            Página offline-first · precacheada · funciona sem internet após 1ª visita ao app publicado.
-            <br />
-            Todos os comandos são auditados no Command Bus e no Black Box.
-            Frames DMX viajam pelo bridge WS local (LAN/USB relay) — nenhum tráfego para internet.
+          <p className="text-[10px] text-muted-foreground text-center mt-2">
+            E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
           </p>
+
         </section>
       </div>
     </div>
