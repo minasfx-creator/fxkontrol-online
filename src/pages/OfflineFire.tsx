@@ -430,18 +430,10 @@ export default function OfflineFire() {
               <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
             )}
           </Badge>
-          {online ? (
-            <Badge variant="outline" className="text-[10px] gap-1 border-emerald-500/40 text-emerald-300">
-              <Wifi className="w-3 h-3" /> ONLINE
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-[10px] gap-1 border-amber-500/40 text-amber-300">
-              <WifiOff className="w-3 h-3" /> OFFLINE
-            </Badge>
-          )}
           <span className="text-[10px] font-mono text-muted-foreground ml-auto">
-            {now.toLocaleTimeString([], { hour12: false })} · {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
+            {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
           </span>
+
         </div>
       </div>
 
