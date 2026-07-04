@@ -314,7 +314,7 @@ export async function scanFxkDmxHardware(opts: ScanOptions = {}): Promise<ScanRe
   tasks.push(wrap('web-serial', probeWebSerial(), usbTimeoutMs));
   tasks.push(wrap('capacitor-usb', probeCapacitorUsb(), usbTimeoutMs));
   tasks.push(wrap('webusb-ftdi', probeWebUsbFtdi(), usbTimeoutMs));
-  tasks.push(wrap('artnet', probeArtNet(), artnetTimeoutMs));
+  tasks.push(wrap('artnet', probeArtNet(artnetTimeoutMs), artnetTimeoutMs));
 
   const results = await Promise.all(tasks);
 
