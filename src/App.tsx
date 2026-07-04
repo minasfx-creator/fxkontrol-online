@@ -25,6 +25,7 @@ const FieldTest = lazy(() => import("./pages/FieldTest"));
 const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
 const DevBenchEStop = lazy(() => import("./pages/DevBenchEStop"));
 const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
+const OfflineFire = lazy(() => import("./pages/OfflineFire"));
 
 
 const queryClient = new QueryClient();
@@ -68,6 +69,7 @@ function App() {
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
+                <Route path="/field/offline-fire" element={<ProtectedRoute><OfflineFire /></ProtectedRoute>} />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                   <Route path="/" element={<Index />} />
                   <Route path="/editor" element={<Index />} />
