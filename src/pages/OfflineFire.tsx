@@ -30,6 +30,38 @@ import {
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
+import { useSfxChannelStore } from '@/store/useSfxChannelStore';
+import type { SFXChannel, SFXType } from '@/components/editor/live-firing/types';
+import { SFX_TYPES } from '@/components/editor/live-firing/constants';
+
+/**
+ * Showven device semantics (from SHOWVEN_LIBRARY / manuais).
+ * safetyOffset é 1-based dentro do bloco DMX do device (ex.: SPARKULAR CH2 = safety).
+ * fireValue default respeita a faixa "enable" real do equipamento.
+ */
+interface ShowvenProfile {
+  label: string;
+  safetyOffset?: number;  // 1-based within device block
+  safetyValue?: number;
+  primaryOffset: number;  // 1-based
+  primaryValue: number;   // default intensity (0..255)
+  pulseMs: number;        // firing duration in ms
+  note: string;
+}
+const SHOWVEN_PROFILES: Record<SFXType, ShowvenProfile> = {
+  spark:    { label: 'SPARKULAR',  safetyOffset: 2, safetyValue: 255, primaryOffset: 1, primaryValue: 255, pulseMs: 2500, note: 'CH1 height · CH2 safety=255' },
+  flame:    { label: 'cFLAMER',    safetyOffset: 2, safetyValue: 245, primaryOffset: 1, primaryValue: 200, pulseMs: 800,  note: 'CH1 flame(111-255) · CH2 compression=245' },
+  co2:      { label: 'CO₂ JET',                                       primaryOffset: 1, primaryValue: 255, pulseMs: 500,  note: 'Blast curto · alta pressão' },
+  cryo:     { label: 'CRYO JET',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 500,  note: 'Blast curto · N₂ líquido' },
+  confetti: { label: 'CONFETTI',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 2000, note: 'Pulso 2s' },
+  streamer: { label: 'STREAMER',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 2000, note: 'Pulso 2s' },
+  haze:     { label: 'HAZE',                                          primaryOffset: 1, primaryValue: 180, pulseMs: 5000, note: 'Contínuo curto' },
+  fog:      { label: 'FOG',                                           primaryOffset: 1, primaryValue: 200, pulseMs: 3000, note: 'Fog burst' },
+  snow:     { label: 'SNOW',                                          primaryOffset: 1, primaryValue: 200, pulseMs: 5000, note: 'Snow burst' },
+  bubble:   { label: 'BUBBLE',                                        primaryOffset: 1, primaryValue: 200, pulseMs: 5000, note: 'Bubble burst' },
+  laser:    { label: 'LASER',                                         primaryOffset: 1, primaryValue: 255, pulseMs: 5000, note: 'ILDA proxy' },
+  custom:   { label: 'DMX GENÉRICO',                                  primaryOffset: 1, primaryValue: 255, pulseMs: 1000, note: 'DMX direto' },
+};
 
 // ── Config persistence ────────────────────────────────────────────────
 const CFG_KEY = 'fxk.offlineFire.dmx.v1';
