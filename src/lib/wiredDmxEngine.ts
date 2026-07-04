@@ -101,92 +101,120 @@ export interface DMXOutputStream {
   streaming: boolean;
   framesSent: number;
   intervalId: ReturnType<typeof setInterval> | null;
+  /** Preallocated frame buffer — zero-GC on the 44Hz hot path. */
+  _frameBuf: Uint8Array;
+  /** Guard so setTimeout tick never enqueues while a write is in flight. */
+  _inFlight: boolean;
+  /** Consecutive send failures — watchdog stops stream at threshold. */
+  _consecutiveErrors: number;
+  /** Recursive setTimeout handle (replaces setInterval to avoid pileup). */
+  _timeoutId: ReturnType<typeof setTimeout> | null;
 }
 
 let activeStream: DMXOutputStream | null = null;
+/** Serialises concurrent openDMXOutput calls so we never leak a link. */
+let openInFlight: Promise<DMXOutputStream> | null = null;
+
+/** Max consecutive send failures before the stream self-stops. */
+const SEND_ERROR_THRESHOLD = 3;
 
 export async function openDMXOutput(
   adapter: DMXOutputAdapter,
   preferred?: SerialTransportKind,
 ): Promise<DMXOutputStream> {
-  let link: SerialLink;
-  try {
-    link = await openSerialLink({
-      baudRate: adapter.baudRate,
-      dataBits: adapter.dataBits,
-      stopBits: adapter.stopBits,
-      parity: adapter.parity,
-      preferred,
-    } satisfies SerialOpenOpts);
-  } catch (err: any) {
-    if (err instanceof SerialBridgeError) {
-      const d = describeTransportFailure(err.reason);
-      reportDmxFailure({ reason: err.reason, message: d.label, action: d.action });
-    } else {
-      reportDmxFailure({
-        reason: 'open-error',
-        message: err?.message ?? 'Falha ao abrir porta',
-      });
-    }
-    throw err;
+  if (openInFlight) {
+    try { await openInFlight; } catch { /* previous open failed, proceed */ }
   }
+  const attempt = (async (): Promise<DMXOutputStream> => {
+    // Close any previous stream cleanly before opening a new link.
+    if (activeStream) {
+      try { await closeDMXOutput(activeStream); } catch { /* ignore */ }
+    }
+    let link: SerialLink;
+    try {
+      link = await openSerialLink({
+        baudRate: adapter.baudRate,
+        dataBits: adapter.dataBits,
+        stopBits: adapter.stopBits,
+        parity: adapter.parity,
+        preferred,
+      } satisfies SerialOpenOpts);
+    } catch (err: any) {
+      if (err instanceof SerialBridgeError) {
+        const d = describeTransportFailure(err.reason);
+        reportDmxFailure({ reason: err.reason, message: d.label, action: d.action });
+      } else {
+        reportDmxFailure({
+          reason: 'open-error',
+          message: err?.message ?? 'Falha ao abrir porta',
+        });
+      }
+      throw err;
+    }
 
-  const stream: DMXOutputStream = {
-    link,
-    adapter,
-    universe: 1,
-    fps: 44,
-    streaming: false,
-    framesSent: 0,
-    intervalId: null,
-  };
+    const stream: DMXOutputStream = {
+      link,
+      adapter,
+      universe: 1,
+      fps: 44,
+      streaming: false,
+      framesSent: 0,
+      intervalId: null,
+      _frameBuf: new Uint8Array(adapter.useWidgetProtocol ? 518 : 513),
+      _inFlight: false,
+      _consecutiveErrors: 0,
+      _timeoutId: null,
+    };
 
-  activeStream = stream;
-  reportDmxConnected({
-    transport: link.info.transport,
-    adapterId: adapter.id,
-    adapterName: adapter.name,
-    universe: stream.universe,
-    fps: stream.fps,
-  });
-  // Haptic ACK — the operator's phone confirms the physical link is up.
-  haptics.toggle().catch(() => {});
-  // Auto-close + report when the OS reports the physical port went away.
-  link.onDisconnect?.(() => {
-    reportDmxFailure({
-      reason: 'disconnected',
-      message: 'Cabo/porta desconectada',
-      action: 'Reconecte o USB-DMX e reabra a conexão no assistente.',
+    activeStream = stream;
+    reportDmxConnected({
+      transport: link.info.transport,
+      adapterId: adapter.id,
+      adapterName: adapter.name,
+      universe: stream.universe,
+      fps: stream.fps,
     });
-    // Distinct pattern the operator can feel through a loud show.
-    haptics.arm().catch(() => {});
-    stopDMXStream(stream);
-    if (activeStream === stream) activeStream = null;
-    reportDmxDisconnected();
-  });
-  return stream;
+    haptics.toggle().catch(() => {});
+    link.onDisconnect?.(() => {
+      reportDmxFailure({
+        reason: 'disconnected',
+        message: 'Cabo/porta desconectada',
+        action: 'Reconecte o USB-DMX e reabra a conexão no assistente.',
+      });
+      haptics.arm().catch(() => {});
+      stopDMXStream(stream);
+      if (activeStream === stream) activeStream = null;
+      reportDmxDisconnected();
+    });
+    return stream;
+  })();
+  openInFlight = attempt;
+  try { return await attempt; } finally { if (openInFlight === attempt) openInFlight = null; }
 }
 
-export function buildDMXFrame(channels: Uint8Array): Uint8Array {
-  const frame = new Uint8Array(513);
+export function buildDMXFrame(channels: Uint8Array, out?: Uint8Array): Uint8Array {
+  const frame = out && out.length >= 513 ? out : new Uint8Array(513);
   frame[0] = 0x00; // Start code
-  frame.set(channels.subarray(0, 512), 1);
-  return frame;
+  // Defensive: clamp source to first 512 bytes and zero-fill remainder if short.
+  const n = Math.min(512, channels.length);
+  for (let i = 0; i < n; i++) frame[i + 1] = channels[i];
+  if (n < 512) frame.fill(0, n + 1, 513);
+  return out ? frame.subarray(0, 513) : frame;
 }
 
-export function buildENTTECProFrame(channels: Uint8Array): Uint8Array {
-  const dmxData = new Uint8Array(513);
-  dmxData[0] = 0x00;
-  dmxData.set(channels.subarray(0, 512), 1);
-
-  const packet = new Uint8Array(dmxData.length + 5);
+export function buildENTTECProFrame(channels: Uint8Array, out?: Uint8Array): Uint8Array {
+  const total = 513 + 5; // 518
+  const packet = out && out.length >= total ? out : new Uint8Array(total);
   packet[0] = 0x7E; // Start
   packet[1] = 6;    // Label: Output DMX
-  packet[2] = dmxData.length & 0xFF;
-  packet[3] = (dmxData.length >> 8) & 0xFF;
-  packet.set(dmxData, 4);
-  packet[packet.length - 1] = 0xE7; // End
-  return packet;
+  packet[2] = 513 & 0xFF;
+  packet[3] = (513 >> 8) & 0xFF;
+  packet[4] = 0x00; // DMX start code
+  const n = Math.min(512, channels.length);
+  for (let i = 0; i < n; i++) packet[i + 5] = channels[i];
+  if (n < 512) packet.fill(0, 5 + n, 5 + 512);
+  packet[total - 1] = 0xE7; // End
+  return out ? packet.subarray(0, total) : packet;
 }
 
 export async function sendDMXFrame(
@@ -194,23 +222,31 @@ export async function sendDMXFrame(
   channels: Uint8Array,
 ): Promise<void> {
   if (!stream.link) throw new Error('DMX output not open');
+  if (!(channels instanceof Uint8Array)) {
+    throw new TypeError('sendDMXFrame: channels must be Uint8Array');
+  }
 
   const frame = stream.adapter.useWidgetProtocol
-    ? buildENTTECProFrame(channels)
-    : buildDMXFrame(channels);
+    ? buildENTTECProFrame(channels, stream._frameBuf)
+    : buildDMXFrame(channels, stream._frameBuf);
 
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   try {
     await stream.link.write(frame);
   } catch (err: any) {
+    stream._consecutiveErrors++;
     reportDmxFailure({
       reason: 'send-error',
       message: err?.message ?? 'Falha ao enviar frame DMX',
+      action: stream._consecutiveErrors >= SEND_ERROR_THRESHOLD
+        ? 'Link instável: verifique cabo/porta e reconecte no assistente.'
+        : undefined,
     });
     throw err;
   }
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   stream.framesSent++;
+  stream._consecutiveErrors = 0;
   reportDmxFrameSent(t1 - t0);
 }
 
@@ -223,16 +259,41 @@ export function startDMXStream(
 
   stream.fps = Math.max(1, Math.min(44, fps));
   stream.streaming = true;
+  stream._inFlight = false;
+  stream._consecutiveErrors = 0;
   reportDmxUniverse(stream.universe);
 
-  const intervalMs = Math.round(1000 / stream.fps);
-  stream.intervalId = setInterval(async () => {
+  const intervalMs = Math.max(1, Math.round(1000 / stream.fps));
+
+  // Recursive setTimeout — never enqueues a new write while one is in flight,
+  // so a slow write can never cause frames to pile up in the microtask queue.
+  const tick = async () => {
+    if (!stream.streaming) return;
+    if (stream._inFlight) {
+      // Wire is behind — skip this slot, keep pacing.
+      stream._timeoutId = setTimeout(tick, intervalMs);
+      return;
+    }
+    stream._inFlight = true;
+    const started = Date.now();
     try {
       await sendDMXFrame(stream, getChannels());
     } catch {
-      stopDMXStream(stream);
+      if (stream._consecutiveErrors >= SEND_ERROR_THRESHOLD) {
+        stopDMXStream(stream);
+        if (activeStream === stream) activeStream = null;
+        return;
+      }
+    } finally {
+      stream._inFlight = false;
     }
-  }, intervalMs);
+    if (!stream.streaming) return;
+    // Compensate drift so we still average target fps.
+    const elapsed = Date.now() - started;
+    const wait = Math.max(1, intervalMs - elapsed);
+    stream._timeoutId = setTimeout(tick, wait);
+  };
+  stream._timeoutId = setTimeout(tick, intervalMs);
 }
 
 export function stopDMXStream(stream: DMXOutputStream): void {
@@ -240,8 +301,13 @@ export function stopDMXStream(stream: DMXOutputStream): void {
     clearInterval(stream.intervalId);
     stream.intervalId = null;
   }
+  if (stream._timeoutId) {
+    clearTimeout(stream._timeoutId);
+    stream._timeoutId = null;
+  }
   stream.streaming = false;
 }
+
 
 export async function closeDMXOutput(stream: DMXOutputStream): Promise<void> {
   stopDMXStream(stream);
