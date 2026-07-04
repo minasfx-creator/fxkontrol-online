@@ -30,6 +30,38 @@ import {
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
+import { useSfxChannelStore } from '@/store/useSfxChannelStore';
+import type { SFXChannel, SFXType } from '@/components/editor/live-firing/types';
+import { SFX_TYPES } from '@/components/editor/live-firing/constants';
+
+/**
+ * Showven device semantics (from SHOWVEN_LIBRARY / manuais).
+ * safetyOffset é 1-based dentro do bloco DMX do device (ex.: SPARKULAR CH2 = safety).
+ * fireValue default respeita a faixa "enable" real do equipamento.
+ */
+interface ShowvenProfile {
+  label: string;
+  safetyOffset?: number;  // 1-based within device block
+  safetyValue?: number;
+  primaryOffset: number;  // 1-based
+  primaryValue: number;   // default intensity (0..255)
+  pulseMs: number;        // firing duration in ms
+  note: string;
+}
+const SHOWVEN_PROFILES: Record<SFXType, ShowvenProfile> = {
+  spark:    { label: 'SPARKULAR',  safetyOffset: 2, safetyValue: 255, primaryOffset: 1, primaryValue: 255, pulseMs: 2500, note: 'CH1 height · CH2 safety=255' },
+  flame:    { label: 'cFLAMER',    safetyOffset: 2, safetyValue: 245, primaryOffset: 1, primaryValue: 200, pulseMs: 800,  note: 'CH1 flame(111-255) · CH2 compression=245' },
+  co2:      { label: 'CO₂ JET',                                       primaryOffset: 1, primaryValue: 255, pulseMs: 500,  note: 'Blast curto · alta pressão' },
+  cryo:     { label: 'CRYO JET',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 500,  note: 'Blast curto · N₂ líquido' },
+  confetti: { label: 'CONFETTI',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 2000, note: 'Pulso 2s' },
+  streamer: { label: 'STREAMER',                                      primaryOffset: 1, primaryValue: 255, pulseMs: 2000, note: 'Pulso 2s' },
+  haze:     { label: 'HAZE',                                          primaryOffset: 1, primaryValue: 180, pulseMs: 5000, note: 'Contínuo curto' },
+  fog:      { label: 'FOG',                                           primaryOffset: 1, primaryValue: 200, pulseMs: 3000, note: 'Fog burst' },
+  snow:     { label: 'SNOW',                                          primaryOffset: 1, primaryValue: 200, pulseMs: 5000, note: 'Snow burst' },
+  bubble:   { label: 'BUBBLE',                                        primaryOffset: 1, primaryValue: 200, pulseMs: 5000, note: 'Bubble burst' },
+  laser:    { label: 'LASER',                                         primaryOffset: 1, primaryValue: 255, pulseMs: 5000, note: 'ILDA proxy' },
+  custom:   { label: 'DMX GENÉRICO',                                  primaryOffset: 1, primaryValue: 255, pulseMs: 1000, note: 'DMX direto' },
+};
 
 // ── Config persistence ────────────────────────────────────────────────
 const CFG_KEY = 'fxk.offlineFire.dmx.v1';
@@ -254,6 +286,77 @@ export default function OfflineFire() {
     });
     toast.success(`FIRE · cue ${label} · ${dispatched.length} pinos`, { duration: 1500 });
   }, [cfg, pulseDmxChannel, link.state]);
+
+  // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
+  const showvenChannels = useSfxChannelStore(s => s.channels);
+  const fireShowvenDevice = useCallback((device: SFXChannel) => {
+    const profile = SHOWVEN_PROFILES[device.type];
+    if (!profile) return;
+    const base = device.dmxAddress;
+    const primaryCh = base + profile.primaryOffset - 1;
+    const primaryVal = Math.min(255, Math.max(0, device.intensity ?? profile.primaryValue));
+    const durMs = device.duration ?? profile.pulseMs;
+    const frame = frameRef.current;
+
+    // 1) Safety channel first (SPARKULAR CH2=255, cFLAMER CH2=245 compression)
+    if (profile.safetyOffset && profile.safetyValue !== undefined) {
+      const safetyCh = base + profile.safetyOffset - 1;
+      const sIdx = safetyCh - 1;
+      if (sIdx >= 0 && sIdx < 512) frame[sIdx] = profile.safetyValue;
+    }
+    // 2) Primary channel to fire value
+    const pIdx = primaryCh - 1;
+    let dispatched = false;
+    if (pIdx >= 0 && pIdx < 512) {
+      frame[pIdx] = primaryVal;
+      artNetBridge.sendDmx(cfg.universe, frame);
+      dispatched = true;
+
+      // Cancel prior timer for primary
+      const prev = activeTimersRef.current.get(pIdx);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        frame[pIdx] = 0;
+        // For flamer/spark, drop safety back to 0 too (fail-safe)
+        if (profile.safetyOffset && profile.safetyValue !== undefined) {
+          const sIdx = base + profile.safetyOffset - 2;
+          if (sIdx >= 0 && sIdx < 512) frame[sIdx] = 0;
+        }
+        artNetBridge.sendDmx(cfg.universe, frame);
+        activeTimersRef.current.delete(pIdx);
+      }, durMs);
+      activeTimersRef.current.set(pIdx, timer);
+    }
+
+    commandBus.dispatch({
+      type: 'FIRE',
+      payload: {
+        source: 'offline-fire',
+        mode: 'showven-device',
+        deviceId: device.id,
+        deviceName: device.name,
+        sfxType: device.type,
+        manufacturer: device.manufacturer ?? 'SHOWVEN',
+        universe: cfg.universe,
+        dmxBase: base,
+        primaryDmxChannel: primaryCh,
+        primaryValue: primaryVal,
+        safetyDmxChannel: profile.safetyOffset ? base + profile.safetyOffset - 1 : undefined,
+        safetyValue: profile.safetyValue,
+        durationMs: durMs,
+        transport: 'artnet-ws',
+        linkState: link.state,
+        dispatched: dispatched && link.state === 'connected',
+        ts: Date.now(),
+      },
+    });
+
+    if (link.state === 'connected' && dispatched) {
+      toast.success(`FIRE · ${device.name} · U${cfg.universe}/CH${primaryCh}@${primaryVal} · ${durMs}ms`, { duration: 1400 });
+    } else {
+      toast.warning(`Auditado sem link · ${device.name} (bridge ${link.state})`, { duration: 1600 });
+    }
+  }, [cfg.universe, link.state]);
 
   // ── E-STOP: zero out frame + broadcast ──────────────────────────────
   const eStop = useCallback(() => {
@@ -557,6 +660,52 @@ export default function OfflineFire() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Showven Devices — device-aware (safety CH + real duration) */}
+        <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-2">
+          <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
+            <Flame className="w-3 h-3" /> Showven Devices · safety CH + duration real ({showvenChannels.length})
+          </h2>
+          {showvenChannels.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground py-4 text-center">
+              Nenhum device Showven configurado. Adicione no Equipment Panel.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {SFX_TYPES.filter(t => showvenChannels.some(c => c.type === t.key)).map(t => {
+                const devices = showvenChannels.filter(c => c.type === t.key);
+                const profile = SHOWVEN_PROFILES[t.key];
+                const Icon = t.icon;
+                return (
+                  <div key={t.key} className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-[10px] font-mono">
+                      <Icon className="w-3 h-3" style={{ color: t.color }} />
+                      <span className="font-bold" style={{ color: t.color }}>{profile.label}</span>
+                      <span className="text-muted-foreground">· {profile.note}</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                      {devices.map(dev => (
+                        <HoldFireButton
+                          key={dev.id}
+                          variant="cue"
+                          duration={cfg.holdMs}
+                          label={dev.name}
+                          sub={`U${dev.dmxUniverse} · CH${dev.dmxAddress} · ${dev.duration ?? profile.pulseMs}ms`}
+                          disabled={!canFire || !dev.enabled || dev.locked}
+                          onFire={() => fireShowvenDevice(dev)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="text-[10px] text-muted-foreground pt-1">
+            SPARKULAR: CH2 safety=255 antes de CH1 height. cFLAMER: CH2 compression=245 (2CH-N). CO₂/CRYO: blast 500ms.
+            Safety é zerada com o primary no fail-safe. Universe respeitado do device.
+          </p>
         </section>
 
         {/* Manual DMX Channels */}
