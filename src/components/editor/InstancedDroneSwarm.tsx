@@ -1,7 +1,7 @@
 /**
  * InstancedDroneSwarm — Instanced mesh rendering for drone swarm visualization
  */
-import React, { useRef, useMemo } from 'react';
+import { useRef, useLayoutEffect } from 'react';
 import * as THREE from 'three';
 
 interface Props {
@@ -10,21 +10,29 @@ interface Props {
 }
 
 const _dummy = new THREE.Object3D();
-const _color = new THREE.Color();
 
 export default function InstancedDroneSwarm({ positions, scale = 1 }: Props) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
-  useMemo(() => {
-    if (!meshRef.current) return;
+  // Side effect must run AFTER the mesh mounts (ref set). useMemo is
+  // synchronous during render and fires before the ref is attached, so
+  // matrices never made it to the GPU on first render — swarm rendered
+  // stacked at origin. useLayoutEffect ensures ref exists and re-syncs
+  // whenever positions/scale change.
+  useLayoutEffect(() => {
     const mesh = meshRef.current;
-    for (let i = 0; i < positions.length; i++) {
+    if (!mesh) return;
+    const n = Math.min(positions.length, mesh.count);
+    for (let i = 0; i < n; i++) {
       _dummy.position.set(positions[i].x, positions[i].y, positions[i].z);
       _dummy.scale.setScalar(scale);
       _dummy.updateMatrix();
       mesh.setMatrixAt(i, _dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    // Bound the visible instance count so leftover matrices from a shrunk
+    // swarm don't render as ghosts at the origin.
+    mesh.count = n;
   }, [positions, scale]);
 
   if (positions.length === 0) return null;
