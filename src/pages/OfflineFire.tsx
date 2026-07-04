@@ -24,9 +24,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import {
-  Play, Pause, Square, WifiOff, Wifi, ShieldAlert, Flame,
+  Play, Pause, Square, ShieldAlert, Flame,
   RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
 } from 'lucide-react';
+
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
@@ -73,6 +74,7 @@ interface DmxCfg {
   fireValue: number;
   pulseMs: number;
 }
+
 const DEFAULT_CFG: DmxCfg = {
   wsUrl: 'ws://localhost:7893/artnet',
   universe: 0,
@@ -93,23 +95,8 @@ function saveCfg(c: DmxCfg) {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch { /* quota */ }
 }
 
-// ── Online status ─────────────────────────────────────────────────────
-function useOnlineStatus(): boolean {
-  const [online, setOnline] = useState<boolean>(
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  );
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
-}
+
+
 
 // ── Art-Net link status hook ──────────────────────────────────────────
 function useArtNetLink() {
@@ -176,13 +163,11 @@ function HoldFireButton({
 
 // ── Main ──────────────────────────────────────────────────────────────
 export default function OfflineFire() {
-  const online = useOnlineStatus();
   const mode = useWorkMode();
   const cues = useProjectStore(s => s.cueMarkers);
   const isPlaying = useProjectStore(s => s.isPlaying);
   const setPlaying = useProjectStore(s => s.setPlaying);
   const setCurrentTime = useProjectStore(s => s.setCurrentTime);
-  const [now, setNow] = useState(() => new Date());
   const [cfg, setCfg] = useState<DmxCfg>(() => loadCfg());
   const [showCfg, setShowCfg] = useState(false);
   const link = useArtNetLink();
@@ -191,12 +176,8 @@ export default function OfflineFire() {
   const frameRef = useRef<Uint8Array>(new Uint8Array(512));
   const activeTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
   useEffect(() => { saveCfg(cfg); }, [cfg]);
+
 
   // Clean up any pending timers on unmount
   useEffect(() => {
@@ -449,18 +430,10 @@ export default function OfflineFire() {
               <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
             )}
           </Badge>
-          {online ? (
-            <Badge variant="outline" className="text-[10px] gap-1 border-emerald-500/40 text-emerald-300">
-              <Wifi className="w-3 h-3" /> ONLINE
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-[10px] gap-1 border-amber-500/40 text-amber-300">
-              <WifiOff className="w-3 h-3" /> OFFLINE
-            </Badge>
-          )}
           <span className="text-[10px] font-mono text-muted-foreground ml-auto">
-            {now.toLocaleTimeString([], { hour12: false })} · {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
+            {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
           </span>
+
         </div>
       </div>
 
@@ -741,12 +714,10 @@ export default function OfflineFire() {
           >
             <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP · ZERAR DMX
           </Button>
-          <p className="text-[10px] text-muted-foreground text-center mt-2 leading-relaxed">
-            Página offline-first · precacheada · funciona sem internet após 1ª visita ao app publicado.
-            <br />
-            Todos os comandos são auditados no Command Bus e no Black Box.
-            Frames DMX viajam pelo bridge WS local (LAN/USB relay) — nenhum tráfego para internet.
+          <p className="text-[10px] text-muted-foreground text-center mt-2">
+            E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
           </p>
+
         </section>
       </div>
     </div>
