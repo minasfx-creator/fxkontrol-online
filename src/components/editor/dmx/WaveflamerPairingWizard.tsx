@@ -10,7 +10,7 @@
  * z-[9000] — E-STOP stays on top.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Cable, Radar, ChevronRight, Check, Play, Square, Flame, Shield } from 'lucide-react';
+import { Cable, Radar, ChevronRight, Check, Play, Square, Flame, Shield, Wifi, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
