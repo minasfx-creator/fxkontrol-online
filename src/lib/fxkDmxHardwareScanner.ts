@@ -23,6 +23,15 @@ export type ScanTransport =
 
 export type ScanStatus = 'found' | 'none' | 'unavailable' | 'timeout' | 'error';
 
+export interface ArtNetDiscoveredNode {
+  ip: string;
+  shortName: string;
+  longName?: string;
+  universes: number[];
+  source: 'ws-bridge' | 'edge-fn' | 'native';
+  lastSeen: number;
+}
+
 export interface ScanResult {
   transport: ScanTransport;
   status: ScanStatus;
@@ -34,6 +43,10 @@ export interface ScanResult {
     productId?: number;
     displayLabel: string;
   };
+  /** Art-Net only — all nodes found on the LAN (deduped by IP). */
+  nodes?: ArtNetDiscoveredNode[];
+  /** Present when status !== 'found' — actionable PT hint for the UI. */
+  hint?: string;
   error?: string;
   ms: number;
 }
