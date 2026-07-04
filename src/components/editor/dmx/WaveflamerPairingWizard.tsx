@@ -114,6 +114,39 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
     }
   }, []);
 
+  const [wifiScanning, setWifiScanning] = useState(false);
+  const runWifiScan = useCallback(async () => {
+    setWifiScanning(true);
+    try {
+      const res = await scanFxkDmxHardware({
+        artnetTimeoutMs: 2500,
+        skip: { 'web-serial': true, 'capacitor-usb': true, 'webusb-ftdi': true },
+        onProgress: (partial) => {
+          if (partial.transport !== 'artnet') return;
+          setResults(prev => {
+            const next = prev.filter(r => r.transport !== 'artnet');
+            next.push(partial);
+            return next;
+          });
+        },
+      });
+      const artnet = res.find(r => r.transport === 'artnet');
+      if (artnet?.status === 'found') {
+        const n = artnet.nodes?.length ?? 1;
+        toast.success(`Wi-Fi · ${n} nó${n > 1 ? 's' : ''} Art-Net encontrado${n > 1 ? 's' : ''}`);
+        setBest(prev => prev ?? artnet);
+      } else if (artnet?.status === 'unavailable') {
+        toast.info(artnet.hint ?? 'Wi-Fi Art-Net indisponível neste dispositivo.');
+      } else if (artnet?.status === 'none') {
+        toast.info(artnet.hint ?? 'Nenhum nó Art-Net respondeu no Wi-Fi.');
+      } else {
+        toast.error(artnet?.error ?? 'Falha no scan Wi-Fi.');
+      }
+    } finally {
+      setWifiScanning(false);
+    }
+  }, []);
+
   const handlePatchAndStream = useCallback(async () => {
     if (plan.overflow) {
       toast.error(`Cascade excede 512 (termina em ${plan.units.at(-1)?.endAddress}).`);
