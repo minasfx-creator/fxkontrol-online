@@ -287,6 +287,77 @@ export default function OfflineFire() {
     toast.success(`FIRE · cue ${label} · ${dispatched.length} pinos`, { duration: 1500 });
   }, [cfg, pulseDmxChannel, link.state]);
 
+  // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
+  const showvenChannels = useSfxChannelStore(s => s.channels);
+  const fireShowvenDevice = useCallback((device: SFXChannel) => {
+    const profile = SHOWVEN_PROFILES[device.type];
+    if (!profile) return;
+    const base = device.dmxAddress;
+    const primaryCh = base + profile.primaryOffset - 1;
+    const primaryVal = Math.min(255, Math.max(0, device.intensity ?? profile.primaryValue));
+    const durMs = device.duration ?? profile.pulseMs;
+    const frame = frameRef.current;
+
+    // 1) Safety channel first (SPARKULAR CH2=255, cFLAMER CH2=245 compression)
+    if (profile.safetyOffset && profile.safetyValue !== undefined) {
+      const safetyCh = base + profile.safetyOffset - 1;
+      const sIdx = safetyCh - 1;
+      if (sIdx >= 0 && sIdx < 512) frame[sIdx] = profile.safetyValue;
+    }
+    // 2) Primary channel to fire value
+    const pIdx = primaryCh - 1;
+    let dispatched = false;
+    if (pIdx >= 0 && pIdx < 512) {
+      frame[pIdx] = primaryVal;
+      artNetBridge.sendDmx(cfg.universe, frame);
+      dispatched = true;
+
+      // Cancel prior timer for primary
+      const prev = activeTimersRef.current.get(pIdx);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        frame[pIdx] = 0;
+        // For flamer/spark, drop safety back to 0 too (fail-safe)
+        if (profile.safetyOffset && profile.safetyValue !== undefined) {
+          const sIdx = base + profile.safetyOffset - 2;
+          if (sIdx >= 0 && sIdx < 512) frame[sIdx] = 0;
+        }
+        artNetBridge.sendDmx(cfg.universe, frame);
+        activeTimersRef.current.delete(pIdx);
+      }, durMs);
+      activeTimersRef.current.set(pIdx, timer);
+    }
+
+    commandBus.dispatch({
+      type: 'FIRE',
+      payload: {
+        source: 'offline-fire',
+        mode: 'showven-device',
+        deviceId: device.id,
+        deviceName: device.name,
+        sfxType: device.type,
+        manufacturer: device.manufacturer ?? 'SHOWVEN',
+        universe: cfg.universe,
+        dmxBase: base,
+        primaryDmxChannel: primaryCh,
+        primaryValue: primaryVal,
+        safetyDmxChannel: profile.safetyOffset ? base + profile.safetyOffset - 1 : undefined,
+        safetyValue: profile.safetyValue,
+        durationMs: durMs,
+        transport: 'artnet-ws',
+        linkState: link.state,
+        dispatched: dispatched && link.state === 'connected',
+        ts: Date.now(),
+      },
+    });
+
+    if (link.state === 'connected' && dispatched) {
+      toast.success(`FIRE · ${device.name} · U${cfg.universe}/CH${primaryCh}@${primaryVal} · ${durMs}ms`, { duration: 1400 });
+    } else {
+      toast.warning(`Auditado sem link · ${device.name} (bridge ${link.state})`, { duration: 1600 });
+    }
+  }, [cfg.universe, link.state]);
+
   // ── E-STOP: zero out frame + broadcast ──────────────────────────────
   const eStop = useCallback(() => {
     activeTimersRef.current.forEach(clearTimeout);
