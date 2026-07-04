@@ -25,6 +25,7 @@ const FieldTest = lazy(() => import("./pages/FieldTest"));
 const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
 const DevBenchEStop = lazy(() => import("./pages/DevBenchEStop"));
 const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
+const OfflineFire = lazy(() => import("./pages/OfflineFire"));
 
 
 const queryClient = new QueryClient();
