@@ -185,33 +185,100 @@ async function probeCapacitorUsb(): Promise<ScanResult> {
   }
 }
 
-async function probeArtNet(): Promise<ScanResult> {
+async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
   const t0 = performance.now();
-  // ArtPoll needs UDP — browsers can't send UDP directly. If a bridge is not
-  // installed, report unavailable (honest, no synthetic hits).
   const g: any = globalThis;
-  const bridge = g.fxkArtNetBridge;
-  if (!bridge?.artPoll) {
-    return { transport: 'artnet', status: 'unavailable', label: TRANSPORT_LABEL_PT['artnet'], ms: 0 };
-  }
-  try {
-    const nodes: any[] = (await bridge.artPoll({ timeoutMs: 1000 })) ?? [];
-    if (nodes.length === 0) {
-      return { transport: 'artnet', status: 'none', label: TRANSPORT_LABEL_PT['artnet'], ms: performance.now() - t0 };
+  const nodesMap = new Map<string, ArtNetDiscoveredNode>();
+  const pushNodes = (list: any[], source: ArtNetDiscoveredNode['source']) => {
+    for (const n of list ?? []) {
+      const ip = String(n?.ip ?? '').trim();
+      if (!ip) continue;
+      const prev = nodesMap.get(ip);
+      const node: ArtNetDiscoveredNode = {
+        ip,
+        shortName: n.shortName ?? n.name ?? '',
+        longName: n.longName,
+        universes: Array.isArray(n.universes) ? n.universes : [],
+        source,
+        lastSeen: n.lastSeen ?? Date.now(),
+      };
+      if (!prev || node.lastSeen >= prev.lastSeen) nodesMap.set(ip, node);
     }
-    const first = nodes[0];
+  };
+
+  const sources: Array<Promise<void>> = [];
+  let anySourceAvailable = false;
+
+  // Source A — Capacitor / Electron native bridge (best on mobile/desktop app).
+  const nativeBridge = g.fxkArtNetBridge;
+  if (nativeBridge?.artPoll) {
+    anySourceAvailable = true;
+    sources.push(
+      Promise.resolve(nativeBridge.artPoll({ timeoutMs: Math.min(1000, timeoutMs) }))
+        .then((res: any[]) => pushNodes(res ?? [], 'native'))
+        .catch(() => { /* honest fallthrough */ }),
+    );
+  }
+
+  // Source B — Local WebSocket ArtPoll bridge (browser).
+  try {
+    const { artNetBridge } = await import('@/core/protocols/ArtNetBridge');
+    if (artNetBridge.getState() === 'connected') {
+      anySourceAvailable = true;
+      artNetBridge.sendPoll();
+      sources.push(new Promise<void>((r) => setTimeout(r, Math.min(900, timeoutMs)))
+        .then(() => pushNodes(artNetBridge.getNodes() as any[], 'ws-bridge')));
+    }
+  } catch { /* module missing */ }
+
+  // Source C — Supabase edge function relay (Wi-Fi to same VLAN).
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    anySourceAvailable = true;
+    sources.push(
+      supabase.functions.invoke('artnet-bridge', {
+        body: { action: 'poll', timeoutMs: Math.min(1200, timeoutMs) },
+      }).then(({ data }: any) => {
+        if (Array.isArray(data?.nodes)) pushNodes(data.nodes, 'edge-fn');
+      }).catch(() => { /* offline */ }),
+    );
+  } catch { /* edge fn unavailable */ }
+
+  if (!anySourceAvailable) {
     return {
-      transport: 'artnet', status: 'found', label: TRANSPORT_LABEL_PT['artnet'],
-      device: {
-        adapterId: 'artnet',
-        adapterName: first.shortName || 'Art-Net Node',
-        displayLabel: `${first.shortName || 'Art-Net'} @ ${first.ip}`,
-      },
+      transport: 'artnet',
+      status: 'unavailable',
+      label: TRANSPORT_LABEL_PT['artnet'],
+      hint: 'Instale o app nativo, conecte um bridge Art-Net WebSocket ou publique o projeto para usar o relay Wi-Fi.',
+      ms: 0,
+    };
+  }
+
+  await Promise.all(sources);
+  const nodes = Array.from(nodesMap.values());
+  if (nodes.length === 0) {
+    return {
+      transport: 'artnet',
+      status: 'none',
+      label: TRANSPORT_LABEL_PT['artnet'],
+      hint: 'Nenhum nó Art-Net respondeu. Verifique se o celular e o nó estão no mesmo Wi-Fi (SSID/VLAN) e se o firewall permite UDP/6454.',
+      nodes: [],
       ms: performance.now() - t0,
     };
-  } catch (e: any) {
-    return { transport: 'artnet', status: 'error', label: TRANSPORT_LABEL_PT['artnet'], error: e?.message, ms: performance.now() - t0 };
   }
+  const first = nodes[0];
+  return {
+    transport: 'artnet',
+    status: 'found',
+    label: TRANSPORT_LABEL_PT['artnet'],
+    device: {
+      adapterId: 'artnet',
+      adapterName: first.shortName || 'Art-Net Node',
+      displayLabel: `${first.shortName || 'Art-Net'} @ ${first.ip}${nodes.length > 1 ? ` (+${nodes.length - 1})` : ''}`,
+    },
+    nodes,
+    ms: performance.now() - t0,
+  };
 }
 
 /**
