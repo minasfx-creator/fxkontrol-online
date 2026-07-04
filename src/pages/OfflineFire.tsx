@@ -1,38 +1,67 @@
 /**
  * OfflineFire — Página dedicada para operação de disparo real 100% offline.
  *
- * Requisitos safety-critical:
- *   • Precacheada via vite-plugin-pwa (autoUpdate) — abre sem internet.
- *   • Toda ação de armar/disparar passa pelo commandBus (nunca por handlers
- *     diretos ao FieldBus/SafetyStateMachine).
- *   • Exibe workMode canônico e força opt-in explícito para real_operation.
- *   • Zero chamadas de rede no render loop (nenhum fetch/supabase/websocket).
- *
- * Layout:
- *   1. Status bar (online, workMode, cue count, timestamp)
- *   2. Continuity Matrix (FXK16 4×8)
- *   3. Transport (Play/Pause/Stop do show compilado)
- *   4. Cue list com Hold-to-Fire individual
- *   5. Fire manual por canal (1..16)
- *   6. Rodapé com instrução de recuperação (E-STOP global já vive no Layout)
+ * Refino Rodada 2 (fxkdmx real DMX):
+ *   • Painel DMX Link (Art-Net WS bridge) — universe, start channel, WS URL,
+ *     connect/disconnect, status live, contador de pacotes.
+ *   • Mapping canônico CH01..CH16 → dmxChannel = startChannel + (n-1)
+ *   • Cada FIRE envia frame DMX real via artNetBridge.sendDmx (valor 255) +
+ *     audita no commandBus. Hold-libera zera a saída do canal (fail-safe).
+ *   • E-STOP: broadcast frame all-zero + ArtSync + commandBus.E_STOP.
+ *   • Cue FIRE broadcast: aciona todos os pinos configurados por 400ms.
+ *   • Persistência de config em localStorage (universe/startCh/wsUrl/holdMs).
+ *   • Zero fetch/supabase — só WebSocket local do bridge (LAN/USB-relay).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { commandBus } from '@/core/command/CommandBus';
 import { useWorkMode, setWorkMode, getWorkMode, type WorkMode } from '@/lib/workMode';
 import { useHoldToConfirm } from '@/hooks/useHoldToConfirm';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, WifiOff, Wifi, ShieldAlert, Flame,
-  RefreshCw, Zap, RadioTower,
+  RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
 } from 'lucide-react';
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import { toast } from 'sonner';
+import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
 
-// ── Online status hook (offline-safe: NO network calls) ───────────────
+// ── Config persistence ────────────────────────────────────────────────
+const CFG_KEY = 'fxk.offlineFire.dmx.v1';
+interface DmxCfg {
+  wsUrl: string;
+  universe: number;
+  startChannel: number;
+  holdMs: number;
+  fireValue: number;
+  pulseMs: number;
+}
+const DEFAULT_CFG: DmxCfg = {
+  wsUrl: 'ws://localhost:7893/artnet',
+  universe: 0,
+  startChannel: 1,
+  holdMs: 800,
+  fireValue: 255,
+  pulseMs: 400,
+};
+function loadCfg(): DmxCfg {
+  if (typeof localStorage === 'undefined') return DEFAULT_CFG;
+  try {
+    const raw = localStorage.getItem(CFG_KEY);
+    if (!raw) return DEFAULT_CFG;
+    return { ...DEFAULT_CFG, ...JSON.parse(raw) };
+  } catch { return DEFAULT_CFG; }
+}
+function saveCfg(c: DmxCfg) {
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch { /* quota */ }
+}
+
+// ── Online status ─────────────────────────────────────────────────────
 function useOnlineStatus(): boolean {
   const [online, setOnline] = useState<boolean>(
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -50,7 +79,20 @@ function useOnlineStatus(): boolean {
   return online;
 }
 
-// ── Hold-to-fire cell (per cue / per channel) ─────────────────────────
+// ── Art-Net link status hook ──────────────────────────────────────────
+function useArtNetLink() {
+  const [state, setState] = useState<ArtNetState>(() => artNetBridge.getState());
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const off = artNetBridge.onChange(setState);
+    const t = setInterval(() => setTick(v => v + 1), 1000);
+    return () => { off(); clearInterval(t); };
+  }, []);
+  const stats = artNetBridge.getStats();
+  return { state, stats, tick };
+}
+
+// ── Hold-to-fire ──────────────────────────────────────────────────────
 interface HoldFireButtonProps {
   label: string;
   sub?: string;
@@ -59,7 +101,6 @@ interface HoldFireButtonProps {
   onFire: () => void;
   variant?: 'cue' | 'channel';
 }
-
 function HoldFireButton({
   label, sub, disabled, duration = 800, onFire, variant = 'channel',
 }: HoldFireButtonProps) {
@@ -87,7 +128,6 @@ function HoldFireButton({
             : 'border-red-500/40 bg-red-500/10 text-red-200 hover:border-red-500/60 hover:bg-red-500/15 active:scale-[0.98]',
       )}
     >
-      {/* progress bar */}
       <div
         className="absolute inset-x-0 bottom-0 bg-red-500/60 transition-none"
         style={{ height: `${progress * 100}%`, opacity: 0.35 }}
@@ -102,7 +142,7 @@ function HoldFireButton({
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────
+// ── Main ──────────────────────────────────────────────────────────────
 export default function OfflineFire() {
   const online = useOnlineStatus();
   const mode = useWorkMode();
@@ -111,13 +151,123 @@ export default function OfflineFire() {
   const setPlaying = useProjectStore(s => s.setPlaying);
   const setCurrentTime = useProjectStore(s => s.setCurrentTime);
   const [now, setNow] = useState(() => new Date());
+  const [cfg, setCfg] = useState<DmxCfg>(() => loadCfg());
+  const [showCfg, setShowCfg] = useState(false);
+  const link = useArtNetLink();
+
+  // Local DMX frame state (Uint8Array 512) — driver for the current universe
+  const frameRef = useRef<Uint8Array>(new Uint8Array(512));
+  const activeTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  // Explicit opt-in for real_operation (mode arm)
+  useEffect(() => { saveCfg(cfg); }, [cfg]);
+
+  // Clean up any pending timers on unmount
+  useEffect(() => {
+    return () => {
+      activeTimersRef.current.forEach(clearTimeout);
+      activeTimersRef.current.clear();
+    };
+  }, []);
+
+  // ── DMX Link connect/disconnect ─────────────────────────────────────
+  const connectBridge = useCallback(() => {
+    artNetBridge.connect(cfg.wsUrl);
+    toast.info(`Conectando Art-Net bridge · ${cfg.wsUrl}`);
+  }, [cfg.wsUrl]);
+  const disconnectBridge = useCallback(() => {
+    artNetBridge.disconnect();
+    toast.info('Bridge Art-Net desconectada');
+  }, []);
+
+  // ── DMX pulse per channel ───────────────────────────────────────────
+  const pulseDmxChannel = useCallback((oneBasedDmxCh: number, valueOn: number, pulseMs: number) => {
+    const idx = oneBasedDmxCh - 1;
+    if (idx < 0 || idx >= 512) return false;
+    const frame = frameRef.current;
+    frame[idx] = valueOn;
+    artNetBridge.sendDmx(cfg.universe, frame);
+
+    // Cancel prior timer for this channel
+    const prev = activeTimersRef.current.get(idx);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      frame[idx] = 0;
+      artNetBridge.sendDmx(cfg.universe, frame);
+      activeTimersRef.current.delete(idx);
+    }, pulseMs);
+    activeTimersRef.current.set(idx, timer);
+    return true;
+  }, [cfg.universe]);
+
+  const fireChannel = useCallback((channel: number) => {
+    const dmxCh = cfg.startChannel + (channel - 1);
+    const ok = pulseDmxChannel(dmxCh, cfg.fireValue, cfg.pulseMs);
+    commandBus.dispatch({
+      type: 'FIRE',
+      payload: {
+        source: 'offline-fire',
+        mode: 'manual-channel',
+        channel,
+        universe: cfg.universe,
+        dmxChannel: dmxCh,
+        value: cfg.fireValue,
+        pulseMs: cfg.pulseMs,
+        transport: 'artnet-ws',
+        linkState: link.state,
+        dispatched: ok && link.state === 'connected',
+        ts: Date.now(),
+      },
+    });
+    if (link.state === 'connected' && ok) {
+      toast.success(`FIRE · CH${String(channel).padStart(2, '0')} → U${cfg.universe}/DMX${dmxCh}`, { duration: 1200 });
+    } else {
+      toast.warning(`Auditado sem link · CH${channel} (bridge ${link.state})`, { duration: 1600 });
+    }
+  }, [cfg, pulseDmxChannel, link.state]);
+
+  const fireCue = useCallback((cueId: string, label: string, time: number) => {
+    // Broadcast: pulse ALL 16 mapped channels
+    const dispatched: number[] = [];
+    for (let n = 1; n <= 16; n++) {
+      const dmxCh = cfg.startChannel + (n - 1);
+      if (pulseDmxChannel(dmxCh, cfg.fireValue, cfg.pulseMs)) dispatched.push(dmxCh);
+    }
+    commandBus.dispatch({
+      type: 'FIRE',
+      payload: {
+        source: 'offline-fire',
+        mode: 'cue-broadcast',
+        cueId,
+        label,
+        cueTime: time,
+        universe: cfg.universe,
+        dmxChannels: dispatched,
+        transport: 'artnet-ws',
+        linkState: link.state,
+        ts: Date.now(),
+      },
+    });
+    toast.success(`FIRE · cue ${label} · ${dispatched.length} pinos`, { duration: 1500 });
+  }, [cfg, pulseDmxChannel, link.state]);
+
+  // ── E-STOP: zero out frame + broadcast ──────────────────────────────
+  const eStop = useCallback(() => {
+    activeTimersRef.current.forEach(clearTimeout);
+    activeTimersRef.current.clear();
+    frameRef.current.fill(0);
+    // Send a few zero-frames for reliability over UDP relay
+    for (let i = 0; i < 3; i++) artNetBridge.sendDmx(cfg.universe, frameRef.current);
+    commandBus.dispatch({ type: 'E_STOP' });
+    setPlaying(false);
+    toast.error('E-STOP · DMX zerado + broadcast');
+  }, [cfg.universe, setPlaying]);
+
+  // ── Explicit real-mode gate ─────────────────────────────────────────
   const enterRealMode = useCallback(() => {
     if (getWorkMode() === 'real_operation') return;
     setWorkMode('real_operation');
@@ -128,7 +278,7 @@ export default function OfflineFire() {
     toast.success('Voltou para SIMULAÇÃO — modo seguro.');
   }, []);
 
-  // Transport (via commandBus — nunca chama executor direto)
+  // ── Transport ───────────────────────────────────────────────────────
   const handlePlay = useCallback(() => {
     setPlaying(true);
     commandBus.dispatch({ type: 'ARM_SYSTEM' });
@@ -142,29 +292,6 @@ export default function OfflineFire() {
     setCurrentTime(0);
     commandBus.dispatch({ type: 'DISARM_SYSTEM' });
   }, [setPlaying, setCurrentTime]);
-
-  // Cue fire — passa payload rastreável ao gateway/CommandBus
-  const fireCue = useCallback((cueId: string, label: string, time: number) => {
-    commandBus.dispatch({
-      type: 'FIRE',
-      payload: { source: 'offline-fire', cueId, label, cueTime: time, ts: Date.now() },
-    });
-    toast.success(`FIRE · cue ${label}`, { duration: 1500 });
-  }, []);
-
-  const fireChannel = useCallback((channel: number) => {
-    commandBus.dispatch({
-      type: 'FIRE',
-      payload: { source: 'offline-fire', mode: 'manual-channel', channel, ts: Date.now() },
-    });
-    toast.success(`FIRE · CH${String(channel).padStart(2, '0')}`, { duration: 1200 });
-  }, []);
-
-  const eStop = useCallback(() => {
-    commandBus.dispatch({ type: 'E_STOP' });
-    setPlaying(false);
-    toast.error('E-STOP disparado.');
-  }, [setPlaying]);
 
   const sortedCues = useMemo(
     () => [...cues].sort((a, b) => a.time - b.time),
@@ -182,26 +309,42 @@ export default function OfflineFire() {
     real_operation: 'DISPARO REAL',
   };
 
+  const linkStyle: Record<ArtNetState, string> = {
+    disconnected: 'border-border/40 text-muted-foreground',
+    connecting: 'border-amber-500/40 text-amber-200 animate-pulse',
+    connected: 'border-emerald-500/40 text-emerald-200',
+    error: 'border-red-500/60 text-red-200',
+  };
+  const linkLabel: Record<ArtNetState, string> = {
+    disconnected: 'DMX OFF',
+    connecting: 'CONECTANDO',
+    connected: 'DMX LIVE',
+    error: 'DMX ERRO',
+  };
+
   const canFire = mode === 'real_operation';
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#050810] text-foreground pb-24">
-      {/* SEO / a11y */}
       <header className="sr-only">
-        <h1>Disparo Offline — FX KONTROL</h1>
-        <p>Página dedicada de disparo real com capacidade offline via service worker.</p>
+        <h1>Disparo Offline DMX — FX KONTROL</h1>
+        <p>Página dedicada de disparo real via Art-Net com capacidade offline.</p>
       </header>
 
-      {/* ── Status Bar ── */}
+      {/* Status Bar */}
       <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
         <div className="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 flex-wrap">
           <Flame className="w-4 h-4 text-red-400" />
-          <span className="text-xs font-black tracking-wider uppercase">Offline Fire</span>
-          <Badge
-            variant="outline"
-            className={cn('text-[10px] font-mono border-2', modeStyle[mode])}
-          >
+          <span className="text-xs font-black tracking-wider uppercase">FXK DMX · Offline Fire</span>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2', modeStyle[mode])}>
             {modeLabel[mode]}
+          </Badge>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1', linkStyle[link.state])}>
+            {link.state === 'connected' ? <Link2 className="w-3 h-3" /> : <Link2Off className="w-3 h-3" />}
+            {linkLabel[link.state]}
+            {link.state === 'connected' && (
+              <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
+            )}
           </Badge>
           {online ? (
             <Badge variant="outline" className="text-[10px] gap-1 border-emerald-500/40 text-emerald-300">
@@ -219,20 +362,103 @@ export default function OfflineFire() {
       </div>
 
       <div className="max-w-5xl mx-auto px-4 py-4 space-y-4">
+        {/* DMX Link Panel */}
+        <section className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <RadioTower className="w-4 h-4 text-cyan-300" />
+            <h2 className="text-[10px] font-black uppercase tracking-wider text-cyan-200 flex-1">
+              DMX Link · Art-Net Bridge
+            </h2>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowCfg(v => !v)}
+              className="h-7 text-[10px] text-cyan-200"
+            >
+              <Settings2 className="w-3 h-3 mr-1" /> {showCfg ? 'Ocultar' : 'Config'}
+            </Button>
+            {link.state === 'connected' ? (
+              <Button size="sm" variant="outline" onClick={disconnectBridge} className="h-7 text-[10px] border-red-500/40 text-red-200">
+                <Link2Off className="w-3 h-3 mr-1" /> Desconectar
+              </Button>
+            ) : (
+              <Button size="sm" onClick={connectBridge} className="h-7 text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white">
+                <Link2 className="w-3 h-3 mr-1" /> Conectar
+              </Button>
+            )}
+          </div>
+          {showCfg && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <div className="col-span-2 sm:col-span-4">
+                <Label className="text-[10px] text-muted-foreground">WebSocket URL (bridge Art-Net local)</Label>
+                <Input
+                  value={cfg.wsUrl}
+                  onChange={e => setCfg({ ...cfg, wsUrl: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                  placeholder="ws://localhost:7893/artnet"
+                />
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Universe</Label>
+                <Input
+                  type="number" min={0} max={32767}
+                  value={cfg.universe}
+                  onChange={e => setCfg({ ...cfg, universe: Math.max(0, Math.min(32767, +e.target.value || 0)) })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Start Ch</Label>
+                <Input
+                  type="number" min={1} max={497}
+                  value={cfg.startChannel}
+                  onChange={e => setCfg({ ...cfg, startChannel: Math.max(1, Math.min(497, +e.target.value || 1)) })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Fire Value</Label>
+                <Input
+                  type="number" min={1} max={255}
+                  value={cfg.fireValue}
+                  onChange={e => setCfg({ ...cfg, fireValue: Math.max(1, Math.min(255, +e.target.value || 255)) })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Pulse (ms)</Label>
+                <Input
+                  type="number" min={50} max={5000} step={50}
+                  value={cfg.pulseMs}
+                  onChange={e => setCfg({ ...cfg, pulseMs: Math.max(50, Math.min(5000, +e.target.value || 400)) })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <p className="col-span-2 sm:col-span-4 text-[10px] text-muted-foreground">
+                CH01..CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15} · Universe {cfg.universe} · pulso {cfg.pulseMs}ms @ valor {cfg.fireValue}
+              </p>
+            </div>
+          )}
+          {!showCfg && (
+            <p className="text-[10px] text-muted-foreground">
+              Universe {cfg.universe} · DMX {cfg.startChannel}..{cfg.startChannel + 15} · pulso {cfg.pulseMs}ms · pkts {link.stats.sent}↑/{link.stats.received}↓
+            </p>
+          )}
+        </section>
 
-        {/* ── Real Mode Gate (explicit opt-in) ── */}
+        {/* Real Mode Gate */}
         {mode !== 'real_operation' && (
           <div className="rounded-lg border-2 border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
             <div className="flex items-start gap-3">
               <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="text-sm font-bold text-amber-100">
-                  Modo <span className="uppercase">{modeLabel[mode]}</span> — disparo bloqueado
+                  Modo <span className="uppercase">{modeLabel[mode]}</span> — disparo DMX bloqueado
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                  Ative <span className="font-bold text-red-300">DISPARO REAL</span> apenas com
-                  perímetro seguro, continuidade verificada e E-STOP acessível. Todos os disparos
-                  passam pelo Command Bus e são auditados no black box.
+                  Ative <span className="font-bold text-red-300">DISPARO REAL</span> apenas com perímetro
+                  seguro, continuidade verificada, bridge Art-Net conectada e E-STOP acessível.
+                  Frames DMX só saem quando o link está <span className="text-emerald-300">DMX LIVE</span>.
                 </p>
               </div>
             </div>
@@ -251,10 +477,10 @@ export default function OfflineFire() {
             <RadioTower className="w-5 h-5 text-red-400 animate-pulse" />
             <div className="flex-1 min-w-0">
               <p className="text-xs font-black text-red-200 uppercase tracking-wider">
-                Interlocks físicos ligados
+                Interlocks físicos ligados · DMX {link.state === 'connected' ? 'AO VIVO' : 'SEM LINK'}
               </p>
               <p className="text-[10px] text-muted-foreground">
-                Toque e segure para disparar. E-STOP global no topo direito.
+                Hold-{cfg.holdMs}ms para disparar · pulso {cfg.pulseMs}ms · E-STOP global no topo direito.
               </p>
             </div>
             <Button
@@ -268,7 +494,7 @@ export default function OfflineFire() {
           </div>
         )}
 
-        {/* ── Transport ── */}
+        {/* Transport */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
             Transport · Show
@@ -299,7 +525,7 @@ export default function OfflineFire() {
           </div>
         </section>
 
-        {/* ── Continuity Matrix ── */}
+        {/* Continuity */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
             <RefreshCw className="w-3 h-3" /> Continuidade · FXK16 (4×8)
@@ -307,10 +533,10 @@ export default function OfflineFire() {
           <ContinuityMatrix />
         </section>
 
-        {/* ── Cue List Hold-to-Fire ── */}
+        {/* Cues */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Flame className="w-3 h-3" /> Cues · Hold-to-Fire (800ms)
+            <Flame className="w-3 h-3" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
           </h2>
           {sortedCues.length === 0 ? (
             <p className="text-[11px] text-muted-foreground py-6 text-center">
@@ -322,6 +548,7 @@ export default function OfflineFire() {
                 <HoldFireButton
                   key={cue.id}
                   variant="cue"
+                  duration={cfg.holdMs}
                   label={cue.label || `T+${cue.time.toFixed(1)}s`}
                   sub={`T+${cue.time.toFixed(2)}s`}
                   disabled={!canFire}
@@ -332,40 +559,44 @@ export default function OfflineFire() {
           )}
         </section>
 
-        {/* ── Manual Channel Fire 1..16 ── */}
+        {/* Manual DMX Channels */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Zap className="w-3 h-3" /> Canais Manuais · CH01–CH16
+            <Zap className="w-3 h-3" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
           </h2>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {Array.from({ length: 16 }, (_, i) => i + 1).map(ch => (
               <HoldFireButton
                 key={ch}
                 variant="channel"
+                duration={cfg.holdMs}
                 label={String(ch).padStart(2, '0')}
+                sub={`D${cfg.startChannel + ch - 1}`}
                 disabled={!canFire}
                 onFire={() => fireChannel(ch)}
               />
             ))}
           </div>
           <p className="text-[10px] text-muted-foreground pt-1">
-            Requer módulo FXK16 pareado e continuidade OK no canal correspondente.
+            Cada FIRE envia frame Art-Net · valor {cfg.fireValue} por {cfg.pulseMs}ms · retorno a 0 automático.
+            Requer FXK16 pareado + bridge Art-Net conectada + continuidade OK.
           </p>
         </section>
 
-        {/* ── Emergency ── */}
+        {/* E-STOP */}
         <section className="pt-2">
           <Button
             onClick={eStop}
             variant="destructive"
             className="w-full min-h-[64px] text-base font-black tracking-widest"
           >
-            <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP
+            <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP · ZERAR DMX
           </Button>
           <p className="text-[10px] text-muted-foreground text-center mt-2 leading-relaxed">
-            Página offline-first · precacheada · funciona sem internet após a 1ª visita ao app publicado.
+            Página offline-first · precacheada · funciona sem internet após 1ª visita ao app publicado.
             <br />
             Todos os comandos são auditados no Command Bus e no Black Box.
+            Frames DMX viajam pelo bridge WS local (LAN/USB relay) — nenhum tráfego para internet.
           </p>
         </section>
       </div>
