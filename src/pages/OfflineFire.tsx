@@ -163,13 +163,11 @@ function HoldFireButton({
 
 // ── Main ──────────────────────────────────────────────────────────────
 export default function OfflineFire() {
-  const online = useOnlineStatus();
   const mode = useWorkMode();
   const cues = useProjectStore(s => s.cueMarkers);
   const isPlaying = useProjectStore(s => s.isPlaying);
   const setPlaying = useProjectStore(s => s.setPlaying);
   const setCurrentTime = useProjectStore(s => s.setCurrentTime);
-  const [now, setNow] = useState(() => new Date());
   const [cfg, setCfg] = useState<DmxCfg>(() => loadCfg());
   const [showCfg, setShowCfg] = useState(false);
   const link = useArtNetLink();
@@ -178,12 +176,8 @@ export default function OfflineFire() {
   const frameRef = useRef<Uint8Array>(new Uint8Array(512));
   const activeTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
   useEffect(() => { saveCfg(cfg); }, [cfg]);
+
 
   // Clean up any pending timers on unmount
   useEffect(() => {
