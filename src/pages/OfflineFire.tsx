@@ -74,6 +74,7 @@ interface DmxCfg {
   fireValue: number;
   pulseMs: number;
 }
+
 const DEFAULT_CFG: DmxCfg = {
   wsUrl: 'ws://localhost:7893/artnet',
   universe: 0,
