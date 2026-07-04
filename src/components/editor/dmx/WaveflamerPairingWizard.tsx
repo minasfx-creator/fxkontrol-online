@@ -10,7 +10,7 @@
  * z-[9000] — E-STOP stays on top.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Cable, Radar, ChevronRight, Check, Play, Square, Flame, Shield } from 'lucide-react';
+import { Cable, Radar, ChevronRight, Check, Play, Square, Flame, Shield, Wifi, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -111,6 +111,39 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
       }
     } finally {
       setScanning(false);
+    }
+  }, []);
+
+  const [wifiScanning, setWifiScanning] = useState(false);
+  const runWifiScan = useCallback(async () => {
+    setWifiScanning(true);
+    try {
+      const res = await scanFxkDmxHardware({
+        artnetTimeoutMs: 2500,
+        skip: { 'web-serial': true, 'capacitor-usb': true, 'webusb-ftdi': true },
+        onProgress: (partial) => {
+          if (partial.transport !== 'artnet') return;
+          setResults(prev => {
+            const next = prev.filter(r => r.transport !== 'artnet');
+            next.push(partial);
+            return next;
+          });
+        },
+      });
+      const artnet = res.find(r => r.transport === 'artnet');
+      if (artnet?.status === 'found') {
+        const n = artnet.nodes?.length ?? 1;
+        toast.success(`Wi-Fi · ${n} nó${n > 1 ? 's' : ''} Art-Net encontrado${n > 1 ? 's' : ''}`);
+        setBest(prev => prev ?? artnet);
+      } else if (artnet?.status === 'unavailable') {
+        toast.info(artnet.hint ?? 'Wi-Fi Art-Net indisponível neste dispositivo.');
+      } else if (artnet?.status === 'none') {
+        toast.info(artnet.hint ?? 'Nenhum nó Art-Net respondeu no Wi-Fi.');
+      } else {
+        toast.error(artnet?.error ?? 'Falha no scan Wi-Fi.');
+      }
+    } finally {
+      setWifiScanning(false);
     }
   }, []);
 
@@ -255,6 +288,63 @@ export default function WaveflamerPairingWizard({ open, onOpenChange, onStreamRe
                   ))}
                 </div>
               )}
+
+              {/* Wi-Fi Art-Net dedicated scan (browser can't UDP; needs bridge/edge-fn/native) */}
+              {(() => {
+                const wifi = results.find(r => r.transport === 'artnet');
+                const nodes = wifi?.nodes ?? [];
+                const iconCls = wifi?.status === 'found' ? 'text-emerald-400' :
+                                wifi?.status === 'unavailable' ? 'text-muted-foreground/60' :
+                                wifi?.status === 'none' ? 'text-amber-400' :
+                                'text-cyan-400';
+                const Icon = wifi?.status === 'unavailable' ? WifiOff : Wifi;
+                return (
+                  <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/[0.03] p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Icon className={cn('w-4 h-4', iconCls, wifiScanning && 'animate-pulse')} />
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-200">Wi-Fi · Art-Net</span>
+                      <Badge variant="outline" className="ml-auto text-[9px]">
+                        {wifi?.status === 'found' ? `${nodes.length} nó${nodes.length > 1 ? 's' : ''}` :
+                         wifi?.status === 'none' ? 'sem resposta' :
+                         wifi?.status === 'unavailable' ? 'indisponível' :
+                         wifi?.status === 'error' ? 'erro' :
+                         wifiScanning ? 'escaneando…' : 'pronto'}
+                      </Badge>
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={runWifiScan}
+                      disabled={wifiScanning || scanning}
+                      className="w-full min-h-[44px] text-[12px] font-semibold border-cyan-500/30 hover:bg-cyan-500/10"
+                    >
+                      <Radar className={cn('w-4 h-4 mr-2', wifiScanning && 'animate-spin')} />
+                      {wifiScanning ? 'Varrendo rede…' : 'Escanear Wi-Fi (Art-Net)'}
+                    </Button>
+                    {nodes.length > 0 && (
+                      <ul className="space-y-1 pt-1">
+                        {nodes.slice(0, 6).map(n => (
+                          <li key={n.ip} className="flex items-center gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2 py-1.5">
+                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[11px] font-semibold text-emerald-100 truncate">
+                                {n.shortName || 'Art-Net Node'}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground font-mono truncate">
+                                {n.ip} · {n.universes.length ? `U${n.universes.join(',')}` : 'sem universo'} · {n.source}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {wifi?.hint && wifi.status !== 'found' && (
+                      <p className="text-[10px] text-muted-foreground leading-relaxed pt-1">
+                        <span className="font-bold text-amber-300">Dica: </span>{wifi.hint}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
