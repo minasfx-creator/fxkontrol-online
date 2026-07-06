@@ -684,39 +684,118 @@ export default function OfflineFire() {
         </section>
 
         {/* Showven Devices — device-aware (safety CH + real duration) */}
-        <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-2">
-          <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
-            <Flame className="w-3 h-3" /> Showven Devices · safety CH + duration real ({showvenChannels.length})
-          </h2>
+        <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
+              <Flame className="w-3 h-3" /> Showven Devices · safety CH + duration real
+            </h2>
+            <Badge variant="outline" className="text-[10px] font-mono border-orange-500/40 text-orange-200">
+              {showvenChannels.length} devices
+            </Badge>
+            {Object.keys(activePulses).length > 0 && (
+              <Badge variant="outline" className="text-[10px] font-mono border-red-500/60 text-red-200 animate-pulse gap-1">
+                <Zap className="w-3 h-3" /> {Object.keys(activePulses).length} FIRING
+              </Badge>
+            )}
+            <Button
+              onClick={disarmAllSfx}
+              disabled={showvenChannels.length === 0}
+              variant="outline"
+              size="sm"
+              className="ml-auto h-7 text-[10px] font-mono border-amber-500/60 text-amber-200 hover:bg-amber-500/15"
+            >
+              <ShieldAlert className="w-3 h-3 mr-1" /> DISARM SFX
+            </Button>
+          </div>
+
           {showvenChannels.length === 0 ? (
             <p className="text-[11px] text-muted-foreground py-4 text-center">
               Nenhum device Showven configurado. Adicione no Equipment Panel.
             </p>
           ) : (
             <div className="space-y-3">
-              {SFX_TYPES.filter(t => showvenChannels.some(c => c.type === t.key)).map(t => {
+              {SFX_TYPES
+                .filter(t => showvenChannels.some(c => c.type === t.key))
+                .sort((a, b) => {
+                  // safety-critical (spark/flame) first, then blast (co2/cryo), then rest
+                  const rank = (k: SFXType) => (k === 'spark' || k === 'flame') ? 0 : (k === 'co2' || k === 'cryo') ? 1 : 2;
+                  return rank(a.key) - rank(b.key);
+                })
+                .map(t => {
                 const devices = showvenChannels.filter(c => c.type === t.key);
                 const profile = SHOWVEN_PROFILES[t.key];
                 const Icon = t.icon;
+                const isSafetyCritical = !!profile.safetyOffset;
+                const activeInFamily = devices.filter(d => activePulses[d.id]).length;
+                const armedDevs = devices.filter(d => d.enabled && !d.locked).length;
                 return (
-                  <div key={t.key} className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-[10px] font-mono">
-                      <Icon className="w-3 h-3" style={{ color: t.color }} />
-                      <span className="font-bold" style={{ color: t.color }}>{profile.label}</span>
+                  <div key={t.key} className={cn(
+                    'rounded-md border p-2 space-y-2',
+                    isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
+                  )}>
+                    <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
+                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} />
+                      <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
+                      {isSafetyCritical && (
+                        <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
+                          ⚠ SAFETY-GATED
+                        </Badge>
+                      )}
                       <span className="text-muted-foreground">· {profile.note}</span>
+                      <span className="ml-auto text-muted-foreground">
+                        {armedDevs}/{devices.length} armados
+                        {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily} firing</span>}
+                      </span>
+                      <Button
+                        onClick={() => fireShowvenFamily(t.key)}
+                        disabled={!canFire || armedDevs === 0}
+                        variant="outline"
+                        size="sm"
+                        className="h-6 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15"
+                      >
+                        FIRE ALL ({armedDevs})
+                      </Button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                      {devices.map(dev => (
-                        <HoldFireButton
-                          key={dev.id}
-                          variant="cue"
-                          duration={cfg.holdMs}
-                          label={dev.name}
-                          sub={`U${dev.dmxUniverse} · CH${dev.dmxAddress} · ${dev.duration ?? profile.pulseMs}ms`}
-                          disabled={!canFire || !dev.enabled || dev.locked}
-                          onFire={() => fireShowvenDevice(dev)}
-                        />
-                      ))}
+                      {devices.map(dev => {
+                        const pulse = activePulses[dev.id];
+                        const remaining = pulse ? Math.max(0, pulse.endsAt - Date.now()) : 0;
+                        const pulseProgress = pulse ? 1 - (remaining / pulse.durMs) : 0;
+                        const durMs = dev.duration ?? profile.pulseMs;
+                        const intensity = dev.intensity ?? profile.primaryValue;
+                        const disabled = !canFire || !dev.enabled || dev.locked;
+                        return (
+                          <div key={dev.id} className="relative">
+                            <HoldFireButton
+                              variant="cue"
+                              duration={cfg.holdMs}
+                              label={dev.name}
+                              sub={`U${dev.dmxUniverse}·CH${dev.dmxAddress}·${durMs}ms·${intensity}/255`}
+                              disabled={disabled}
+                              onFire={() => fireShowvenDevice(dev)}
+                            />
+                            {pulse && (
+                              <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-red-500 bg-red-500/10 flex flex-col items-center justify-center gap-0.5">
+                                <span className="text-[9px] font-black text-red-100 tracking-widest animate-pulse">FIRING</span>
+                                <span className="text-[10px] font-mono font-black text-red-100">{(remaining / 1000).toFixed(1)}s</span>
+                                <div className="absolute inset-x-1 bottom-1 h-1 rounded-full bg-red-950/60 overflow-hidden">
+                                  <div className="h-full bg-red-400" style={{ width: `${pulseProgress * 100}%` }} />
+                                </div>
+                              </div>
+                            )}
+                            {!dev.enabled && !pulse && (
+                              <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-muted/60 text-muted-foreground">
+                                OFF
+                              </div>
+                            )}
+                            {dev.locked && !pulse && (
+                              <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-amber-500/30 text-amber-100">
+                                LOCK
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -725,9 +804,11 @@ export default function OfflineFire() {
           )}
           <p className="text-[10px] text-muted-foreground pt-1">
             SPARKULAR: CH2 safety=255 antes de CH1 height. cFLAMER: CH2 compression=245 (2CH-N). CO₂/CRYO: blast 500ms.
-            Safety é zerada com o primary no fail-safe. Universe respeitado do device.
+            Safety é zerada com o primary no fail-safe. <b>DISARM SFX</b> zera só devices Showven (sem E-STOP global).
+            <b> FIRE ALL</b> escalona 80ms entre devices da mesma família. <span className="text-muted-foreground/60">now={now || '—'}</span>
           </p>
         </section>
+
 
         {/* Manual DMX Channels */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
