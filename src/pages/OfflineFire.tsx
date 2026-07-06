@@ -101,14 +101,12 @@ function saveCfg(c: DmxCfg) {
 // ── Art-Net link status hook ──────────────────────────────────────────
 function useArtNetLink() {
   const [state, setState] = useState<ArtNetState>(() => artNetBridge.getState());
-  const [tick, setTick] = useState(0);
   useEffect(() => {
     const off = artNetBridge.onChange(setState);
-    const t = setInterval(() => setTick(v => v + 1), 1000);
-    return () => { off(); clearInterval(t); };
+    return () => { off(); };
   }, []);
   const stats = artNetBridge.getStats();
-  return { state, stats, tick };
+  return { state, stats };
 }
 
 // ── Hold-to-fire ──────────────────────────────────────────────────────
