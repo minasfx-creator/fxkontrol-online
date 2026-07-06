@@ -128,13 +128,29 @@ function HoldFireButton({
     <button
       type="button"
       disabled={disabled}
+      aria-label={sub ? `${label} · ${sub}` : label}
+      aria-pressed={isHolding}
+      aria-describedby={sub ? undefined : undefined}
       onPointerDown={disabled ? undefined : startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
+      onKeyDown={disabled ? undefined : (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startHold();
+        }
+      }}
+      onKeyUp={disabled ? undefined : (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          cancelHold();
+        }
+      }}
       className={cn(
         'relative overflow-hidden rounded-lg border-2 transition-all select-none',
         'flex flex-col items-center justify-center gap-0.5 font-mono font-black',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         variant === 'cue'
           ? 'min-h-[56px] px-3 py-2 text-xs w-full'
           : 'aspect-square text-sm',
@@ -148,6 +164,7 @@ function HoldFireButton({
       <div
         className="absolute inset-x-0 bottom-0 bg-red-500/60 transition-none"
         style={{ height: `${progress * 100}%`, opacity: 0.35 }}
+        aria-hidden="true"
       />
       <span className="relative z-10 leading-none truncate max-w-full">{label}</span>
       {sub && (
