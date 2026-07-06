@@ -285,13 +285,13 @@ export default function OfflineFire() {
 
   // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
   const showvenChannels = useSfxChannelStore(s => s.channels);
-  // Live pulse tracker: deviceId → {endsAt, durMs}. Re-render tick via `now`.
+  // Live pulse tracker: deviceId → {endsAt, durMs}. Tick re-render via _tick.
   const [activePulses, setActivePulses] = useState<Record<string, { endsAt: number; durMs: number }>>({});
   const showvenTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const [now, setNow] = useState(0);
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (Object.keys(activePulses).length === 0) return;
-    const t = setInterval(() => setNow(Date.now()), 100);
+    const t = setInterval(() => setTick(x => (x + 1) & 0xffff), 100);
     return () => clearInterval(t);
   }, [activePulses]);
 
@@ -472,7 +472,10 @@ export default function OfflineFire() {
   const canFire = mode === 'real_operation';
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#050810] text-foreground pb-24">
+    <div className={cn(
+      'min-h-[100dvh] w-full bg-[#050810] text-foreground',
+      mode === 'real_operation' ? 'pb-40' : 'pb-24',
+    )}>
       <header className="sr-only">
         <h1>Disparo Offline DMX — FX KONTROL</h1>
         <p>Página dedicada de disparo real via Art-Net com capacidade offline.</p>
@@ -480,25 +483,32 @@ export default function OfflineFire() {
 
       {/* Status Bar */}
       <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
-        <div className="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 flex-wrap">
-          <Flame className="w-4 h-4 text-red-400" aria-hidden="true" />
-          <span className="text-xs font-black tracking-wider uppercase">FXK DMX · Offline Fire</span>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2', modeStyle[mode])}>
+        <div className="max-w-5xl mx-auto px-3 py-2 flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Flame className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+            <span className="text-[11px] font-black tracking-wider uppercase truncate">FXK DMX</span>
+          </div>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 px-1.5 py-0', modeStyle[mode])}>
             {modeLabel[mode]}
           </Badge>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1', linkStyle[link.state])}>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1 px-1.5 py-0', linkStyle[link.state])}>
             {link.state === 'connected' ? <Link2 className="w-3 h-3" aria-hidden="true" /> : <Link2Off className="w-3 h-3" aria-hidden="true" />}
             {linkLabel[link.state]}
             {link.state === 'connected' && (
-              <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
+              <span className="opacity-70 hidden xs:inline">· U{cfg.universe} · {link.stats.sent}pkt</span>
             )}
           </Badge>
-          <span className="text-[10px] font-mono text-muted-foreground ml-auto">
+          {Object.keys(activePulses).length > 0 && (
+            <Badge variant="outline" className="text-[10px] font-mono border-2 border-red-500/60 text-red-200 animate-pulse gap-1 px-1.5 py-0">
+              <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length}
+            </Badge>
+          )}
+          <span className="text-[10px] font-mono text-muted-foreground ml-auto shrink-0">
             {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
           </span>
-
         </div>
       </div>
+
 
       <div className="max-w-5xl mx-auto px-4 py-4 space-y-4">
         {/* DMX Link Panel */}
@@ -748,29 +758,32 @@ export default function OfflineFire() {
                     'rounded-md border p-2 space-y-2',
                     isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
                   )}>
-                    <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
-                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} aria-hidden="true" />
-                      <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
-                      {isSafetyCritical && (
-                        <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
-                          <span aria-hidden="true">⚠ </span>SAFETY-GATED
-                        </Badge>
-                      )}
-                      <span className="text-muted-foreground">· {profile.note}</span>
-                      <span className="ml-auto text-muted-foreground">
-                        {armedDevs}/{devices.length} armados
-                        {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily} firing</span>}
-                      </span>
-                      <Button
-                        onClick={() => fireShowvenFamily(t.key)}
-                        disabled={!canFire || armedDevs === 0}
-                        variant="outline"
-                        size="sm"
-                        className="h-6 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15"
-                      >
-                        FIRE ALL ({armedDevs})
-                      </Button>
+                    <div className="space-y-1.5 text-[10px] font-mono">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: t.color }} aria-hidden="true" />
+                        <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
+                        {isSafetyCritical && (
+                          <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
+                            <span aria-hidden="true">⚠ </span>SAFETY
+                          </Badge>
+                        )}
+                        <span className="ml-auto text-muted-foreground shrink-0">
+                          {armedDevs}/{devices.length}
+                          {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily}🔥</span>}
+                        </span>
+                        <Button
+                          onClick={() => fireShowvenFamily(t.key)}
+                          disabled={!canFire || armedDevs === 0}
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15 shrink-0"
+                        >
+                          FIRE ALL
+                        </Button>
+                      </div>
+                      <p className="text-muted-foreground text-[10px] leading-tight">{profile.note}</p>
                     </div>
+
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                       {devices.map(dev => {
                         const pulse = activePulses[dev.id];
@@ -863,6 +876,23 @@ export default function OfflineFire() {
           </p>
         </section>
       </div>
+
+      {/* Sticky bottom E-STOP — thumb-zone em modo real */}
+      {mode === 'real_operation' && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-red-500/60 bg-[#050810]/95 backdrop-blur-md p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="max-w-5xl mx-auto">
+            <Button
+              onClick={eStop}
+              variant="destructive"
+              className="w-full min-h-[60px] text-base font-black tracking-widest shadow-lg shadow-red-500/30"
+              aria-label="E-STOP: zerar todos os canais DMX e parar o show"
+            >
+              <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
+
   );
 }
