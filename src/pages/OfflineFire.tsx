@@ -285,13 +285,13 @@ export default function OfflineFire() {
 
   // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
   const showvenChannels = useSfxChannelStore(s => s.channels);
-  // Live pulse tracker: deviceId → {endsAt, durMs}. Re-render tick via `now`.
+  // Live pulse tracker: deviceId → {endsAt, durMs}. Tick re-render via _tick.
   const [activePulses, setActivePulses] = useState<Record<string, { endsAt: number; durMs: number }>>({});
   const showvenTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const [now, setNow] = useState(0);
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (Object.keys(activePulses).length === 0) return;
-    const t = setInterval(() => setNow(Date.now()), 100);
+    const t = setInterval(() => setTick(x => (x + 1) & 0xffff), 100);
     return () => clearInterval(t);
   }, [activePulses]);
 
