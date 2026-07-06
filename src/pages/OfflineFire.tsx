@@ -481,13 +481,13 @@ export default function OfflineFire() {
       {/* Status Bar */}
       <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
         <div className="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 flex-wrap">
-          <Flame className="w-4 h-4 text-red-400" />
+          <Flame className="w-4 h-4 text-red-400" aria-hidden="true" />
           <span className="text-xs font-black tracking-wider uppercase">FXK DMX · Offline Fire</span>
           <Badge variant="outline" className={cn('text-[10px] font-mono border-2', modeStyle[mode])}>
             {modeLabel[mode]}
           </Badge>
           <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1', linkStyle[link.state])}>
-            {link.state === 'connected' ? <Link2 className="w-3 h-3" /> : <Link2Off className="w-3 h-3" />}
+            {link.state === 'connected' ? <Link2 className="w-3 h-3" aria-hidden="true" /> : <Link2Off className="w-3 h-3" aria-hidden="true" />}
             {linkLabel[link.state]}
             {link.state === 'connected' && (
               <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
