@@ -820,7 +820,7 @@ export default function OfflineFire() {
           <p className="text-[10px] text-muted-foreground pt-1">
             SPARKULAR: CH2 safety=255 antes de CH1 height. cFLAMER: CH2 compression=245 (2CH-N). CO₂/CRYO: blast 500ms.
             Safety é zerada com o primary no fail-safe. <b>DISARM SFX</b> zera só devices Showven (sem E-STOP global).
-            <b> FIRE ALL</b> escalona 80ms entre devices da mesma família. <span className="text-muted-foreground/60">now={now || '—'}</span>
+            <b>FIRE ALL</b> escalona 80ms entre devices da mesma família.
           </p>
         </section>
 
