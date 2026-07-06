@@ -758,29 +758,32 @@ export default function OfflineFire() {
                     'rounded-md border p-2 space-y-2',
                     isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
                   )}>
-                    <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
-                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} aria-hidden="true" />
-                      <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
-                      {isSafetyCritical && (
-                        <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
-                          <span aria-hidden="true">⚠ </span>SAFETY-GATED
-                        </Badge>
-                      )}
-                      <span className="text-muted-foreground">· {profile.note}</span>
-                      <span className="ml-auto text-muted-foreground">
-                        {armedDevs}/{devices.length} armados
-                        {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily} firing</span>}
-                      </span>
-                      <Button
-                        onClick={() => fireShowvenFamily(t.key)}
-                        disabled={!canFire || armedDevs === 0}
-                        variant="outline"
-                        size="sm"
-                        className="h-6 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15"
-                      >
-                        FIRE ALL ({armedDevs})
-                      </Button>
+                    <div className="space-y-1.5 text-[10px] font-mono">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: t.color }} aria-hidden="true" />
+                        <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
+                        {isSafetyCritical && (
+                          <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
+                            <span aria-hidden="true">⚠ </span>SAFETY
+                          </Badge>
+                        )}
+                        <span className="ml-auto text-muted-foreground shrink-0">
+                          {armedDevs}/{devices.length}
+                          {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily}🔥</span>}
+                        </span>
+                        <Button
+                          onClick={() => fireShowvenFamily(t.key)}
+                          disabled={!canFire || armedDevs === 0}
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15 shrink-0"
+                        >
+                          FIRE ALL
+                        </Button>
+                      </div>
+                      <p className="text-muted-foreground text-[10px] leading-tight">{profile.note}</p>
                     </div>
+
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                       {devices.map(dev => {
                         const pulse = activePulses[dev.id];
