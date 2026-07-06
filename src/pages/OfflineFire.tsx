@@ -828,7 +828,7 @@ export default function OfflineFire() {
         {/* Manual DMX Channels */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Zap className="w-3 h-3" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
+            <Zap className="w-3 h-3" aria-hidden="true" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
           </h2>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {Array.from({ length: 16 }, (_, i) => i + 1).map(ch => (
@@ -856,12 +856,11 @@ export default function OfflineFire() {
             variant="destructive"
             className="w-full min-h-[64px] text-base font-black tracking-widest"
           >
-            <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP · ZERAR DMX
+            <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
           </Button>
           <p className="text-[10px] text-muted-foreground text-center mt-2">
             E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
           </p>
-
         </section>
       </div>
     </div>
