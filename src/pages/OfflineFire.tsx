@@ -675,7 +675,7 @@ export default function OfflineFire() {
         {/* Cues */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Flame className="w-3 h-3" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
+            <Flame className="w-3 h-3" aria-hidden="true" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
           </h2>
           {sortedCues.length === 0 ? (
             <p className="text-[11px] text-muted-foreground py-6 text-center">
@@ -702,14 +702,14 @@ export default function OfflineFire() {
         <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-3">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
-              <Flame className="w-3 h-3" /> Showven Devices · safety CH + duration real
+              <Flame className="w-3 h-3" aria-hidden="true" /> Showven Devices · safety CH + duration real
             </h2>
             <Badge variant="outline" className="text-[10px] font-mono border-orange-500/40 text-orange-200">
               {showvenChannels.length} devices
             </Badge>
             {Object.keys(activePulses).length > 0 && (
               <Badge variant="outline" className="text-[10px] font-mono border-red-500/60 text-red-200 animate-pulse gap-1">
-                <Zap className="w-3 h-3" /> {Object.keys(activePulses).length} FIRING
+                <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length} FIRING
               </Badge>
             )}
             <Button
@@ -719,7 +719,7 @@ export default function OfflineFire() {
               size="sm"
               className="ml-auto h-7 text-[10px] font-mono border-amber-500/60 text-amber-200 hover:bg-amber-500/15"
             >
-              <ShieldAlert className="w-3 h-3 mr-1" /> DISARM SFX
+              <ShieldAlert className="w-3 h-3 mr-1" aria-hidden="true" /> DISARM SFX
             </Button>
           </div>
 
