@@ -749,11 +749,11 @@ export default function OfflineFire() {
                     isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
                   )}>
                     <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
-                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} />
+                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} aria-hidden="true" />
                       <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
                       {isSafetyCritical && (
                         <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
-                          ⚠ SAFETY-GATED
+                          <span aria-hidden="true">⚠ </span>SAFETY-GATED
                         </Badge>
                       )}
                       <span className="text-muted-foreground">· {profile.note}</span>
