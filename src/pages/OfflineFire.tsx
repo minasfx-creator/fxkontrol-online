@@ -504,7 +504,7 @@ export default function OfflineFire() {
         {/* DMX Link Panel */}
         <section className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
           <div className="flex items-center gap-2">
-            <RadioTower className="w-4 h-4 text-cyan-300" />
+            <RadioTower className="w-4 h-4 text-cyan-300" aria-hidden="true" />
             <h2 className="text-[10px] font-black uppercase tracking-wider text-cyan-200 flex-1">
               DMX Link · Art-Net Bridge
             </h2>
@@ -514,15 +514,15 @@ export default function OfflineFire() {
               onClick={() => setShowCfg(v => !v)}
               className="h-7 text-[10px] text-cyan-200"
             >
-              <Settings2 className="w-3 h-3 mr-1" /> {showCfg ? 'Ocultar' : 'Config'}
+              <Settings2 className="w-3 h-3 mr-1" aria-hidden="true" /> {showCfg ? 'Ocultar' : 'Config'}
             </Button>
             {link.state === 'connected' ? (
               <Button size="sm" variant="outline" onClick={disconnectBridge} className="h-7 text-[10px] border-red-500/40 text-red-200">
-                <Link2Off className="w-3 h-3 mr-1" /> Desconectar
+                <Link2Off className="w-3 h-3 mr-1" aria-hidden="true" /> Desconectar
               </Button>
             ) : (
               <Button size="sm" onClick={connectBridge} className="h-7 text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white">
-                <Link2 className="w-3 h-3 mr-1" /> Conectar
+                <Link2 className="w-3 h-3 mr-1" aria-hidden="true" /> Conectar
               </Button>
             )}
           </div>
