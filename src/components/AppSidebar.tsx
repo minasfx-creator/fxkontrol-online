@@ -27,7 +27,7 @@ const navItems = [
   { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Design de show' },
   { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Teste de show' },
   { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste de campo' },
-  { title: 'Offline Fire', url: '/field/offline-fire', icon: Flame, desc: 'Disparo Showven' },
+  { title: 'Offline Fire', url: '/offline-fire', icon: Flame, desc: 'Disparo Showven' },
   { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
 ];
 
