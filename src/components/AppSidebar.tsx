@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube } from 'lucide-react';
+import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,6 +27,7 @@ const navItems = [
   { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Design de show' },
   { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Teste de show' },
   { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste de campo' },
+  { title: 'Offline Fire', url: '/field/offline-fire', icon: Flame, desc: 'Disparo Showven' },
   { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
 ];
 
