@@ -589,7 +589,7 @@ export default function OfflineFire() {
         {mode !== 'real_operation' && (
           <div className="rounded-lg border-2 border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
             <div className="flex items-start gap-3">
-              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="flex-1">
                 <p className="text-sm font-bold text-amber-100">
                   Modo <span className="uppercase">{modeLabel[mode]}</span> — disparo DMX bloqueado
@@ -606,14 +606,14 @@ export default function OfflineFire() {
               variant="destructive"
               className="w-full min-h-[52px] text-sm font-black tracking-wider"
             >
-              <ShieldAlert className="w-4 h-4 mr-2" /> ATIVAR MODO DISPARO REAL
+              <ShieldAlert className="w-4 h-4 mr-2" aria-hidden="true" /> ATIVAR MODO DISPARO REAL
             </Button>
           </div>
         )}
 
         {mode === 'real_operation' && (
           <div className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 flex items-center gap-3">
-            <RadioTower className="w-5 h-5 text-red-400 animate-pulse" />
+            <RadioTower className="w-5 h-5 text-red-400 animate-pulse" aria-hidden="true" />
             <div className="flex-1 min-w-0">
               <p className="text-xs font-black text-red-200 uppercase tracking-wider">
                 Interlocks físicos ligados · DMX {link.state === 'connected' ? 'AO VIVO' : 'SEM LINK'}
@@ -644,7 +644,7 @@ export default function OfflineFire() {
               disabled={!canFire || isPlaying}
               className="min-h-[56px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40"
             >
-              <Play className="w-5 h-5 mr-1" /> PLAY
+              <Play className="w-5 h-5 mr-1" aria-hidden="true" /> PLAY
             </Button>
             <Button
               onClick={handlePause}
@@ -652,14 +652,14 @@ export default function OfflineFire() {
               variant="outline"
               className="min-h-[56px] font-bold border-amber-500/40 text-amber-200 hover:bg-amber-500/10"
             >
-              <Pause className="w-5 h-5 mr-1" /> PAUSE
+              <Pause className="w-5 h-5 mr-1" aria-hidden="true" /> PAUSE
             </Button>
             <Button
               onClick={handleStop}
               variant="outline"
               className="min-h-[56px] font-bold border-border/40"
             >
-              <Square className="w-5 h-5 mr-1" /> STOP
+              <Square className="w-5 h-5 mr-1" aria-hidden="true" /> STOP
             </Button>
           </div>
         </section>
@@ -667,7 +667,7 @@ export default function OfflineFire() {
         {/* Continuity */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <RefreshCw className="w-3 h-3" /> Continuidade · FXK16 (4×8)
+            <RefreshCw className="w-3 h-3" aria-hidden="true" /> Continuidade · FXK16 (4×8)
           </h2>
           <ContinuityMatrix />
         </section>
