@@ -876,6 +876,23 @@ export default function OfflineFire() {
           </p>
         </section>
       </div>
+
+      {/* Sticky bottom E-STOP — thumb-zone em modo real */}
+      {mode === 'real_operation' && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-red-500/60 bg-[#050810]/95 backdrop-blur-md p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="max-w-5xl mx-auto">
+            <Button
+              onClick={eStop}
+              variant="destructive"
+              className="w-full min-h-[60px] text-base font-black tracking-widest shadow-lg shadow-red-500/30"
+              aria-label="E-STOP: zerar todos os canais DMX e parar o show"
+            >
+              <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
+
   );
 }
