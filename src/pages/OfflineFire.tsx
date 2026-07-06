@@ -101,14 +101,12 @@ function saveCfg(c: DmxCfg) {
 // ── Art-Net link status hook ──────────────────────────────────────────
 function useArtNetLink() {
   const [state, setState] = useState<ArtNetState>(() => artNetBridge.getState());
-  const [tick, setTick] = useState(0);
   useEffect(() => {
     const off = artNetBridge.onChange(setState);
-    const t = setInterval(() => setTick(v => v + 1), 1000);
-    return () => { off(); clearInterval(t); };
+    return () => { off(); };
   }, []);
   const stats = artNetBridge.getStats();
-  return { state, stats, tick };
+  return { state, stats };
 }
 
 // ── Hold-to-fire ──────────────────────────────────────────────────────
@@ -130,13 +128,29 @@ function HoldFireButton({
     <button
       type="button"
       disabled={disabled}
+      aria-label={sub ? `${label} · ${sub}` : label}
+      aria-pressed={isHolding}
+      aria-describedby={sub ? undefined : undefined}
       onPointerDown={disabled ? undefined : startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
+      onKeyDown={disabled ? undefined : (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startHold();
+        }
+      }}
+      onKeyUp={disabled ? undefined : (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          cancelHold();
+        }
+      }}
       className={cn(
         'relative overflow-hidden rounded-lg border-2 transition-all select-none',
         'flex flex-col items-center justify-center gap-0.5 font-mono font-black',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         variant === 'cue'
           ? 'min-h-[56px] px-3 py-2 text-xs w-full'
           : 'aspect-square text-sm',
@@ -150,6 +164,7 @@ function HoldFireButton({
       <div
         className="absolute inset-x-0 bottom-0 bg-red-500/60 transition-none"
         style={{ height: `${progress * 100}%`, opacity: 0.35 }}
+        aria-hidden="true"
       />
       <span className="relative z-10 leading-none truncate max-w-full">{label}</span>
       {sub && (
@@ -466,13 +481,13 @@ export default function OfflineFire() {
       {/* Status Bar */}
       <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
         <div className="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 flex-wrap">
-          <Flame className="w-4 h-4 text-red-400" />
+          <Flame className="w-4 h-4 text-red-400" aria-hidden="true" />
           <span className="text-xs font-black tracking-wider uppercase">FXK DMX · Offline Fire</span>
           <Badge variant="outline" className={cn('text-[10px] font-mono border-2', modeStyle[mode])}>
             {modeLabel[mode]}
           </Badge>
           <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1', linkStyle[link.state])}>
-            {link.state === 'connected' ? <Link2 className="w-3 h-3" /> : <Link2Off className="w-3 h-3" />}
+            {link.state === 'connected' ? <Link2 className="w-3 h-3" aria-hidden="true" /> : <Link2Off className="w-3 h-3" aria-hidden="true" />}
             {linkLabel[link.state]}
             {link.state === 'connected' && (
               <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
@@ -489,7 +504,7 @@ export default function OfflineFire() {
         {/* DMX Link Panel */}
         <section className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
           <div className="flex items-center gap-2">
-            <RadioTower className="w-4 h-4 text-cyan-300" />
+            <RadioTower className="w-4 h-4 text-cyan-300" aria-hidden="true" />
             <h2 className="text-[10px] font-black uppercase tracking-wider text-cyan-200 flex-1">
               DMX Link · Art-Net Bridge
             </h2>
@@ -499,15 +514,15 @@ export default function OfflineFire() {
               onClick={() => setShowCfg(v => !v)}
               className="h-7 text-[10px] text-cyan-200"
             >
-              <Settings2 className="w-3 h-3 mr-1" /> {showCfg ? 'Ocultar' : 'Config'}
+              <Settings2 className="w-3 h-3 mr-1" aria-hidden="true" /> {showCfg ? 'Ocultar' : 'Config'}
             </Button>
             {link.state === 'connected' ? (
               <Button size="sm" variant="outline" onClick={disconnectBridge} className="h-7 text-[10px] border-red-500/40 text-red-200">
-                <Link2Off className="w-3 h-3 mr-1" /> Desconectar
+                <Link2Off className="w-3 h-3 mr-1" aria-hidden="true" /> Desconectar
               </Button>
             ) : (
               <Button size="sm" onClick={connectBridge} className="h-7 text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white">
-                <Link2 className="w-3 h-3 mr-1" /> Conectar
+                <Link2 className="w-3 h-3 mr-1" aria-hidden="true" /> Conectar
               </Button>
             )}
           </div>
@@ -574,7 +589,7 @@ export default function OfflineFire() {
         {mode !== 'real_operation' && (
           <div className="rounded-lg border-2 border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
             <div className="flex items-start gap-3">
-              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="flex-1">
                 <p className="text-sm font-bold text-amber-100">
                   Modo <span className="uppercase">{modeLabel[mode]}</span> — disparo DMX bloqueado
@@ -591,14 +606,14 @@ export default function OfflineFire() {
               variant="destructive"
               className="w-full min-h-[52px] text-sm font-black tracking-wider"
             >
-              <ShieldAlert className="w-4 h-4 mr-2" /> ATIVAR MODO DISPARO REAL
+              <ShieldAlert className="w-4 h-4 mr-2" aria-hidden="true" /> ATIVAR MODO DISPARO REAL
             </Button>
           </div>
         )}
 
         {mode === 'real_operation' && (
           <div className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 flex items-center gap-3">
-            <RadioTower className="w-5 h-5 text-red-400 animate-pulse" />
+            <RadioTower className="w-5 h-5 text-red-400 animate-pulse" aria-hidden="true" />
             <div className="flex-1 min-w-0">
               <p className="text-xs font-black text-red-200 uppercase tracking-wider">
                 Interlocks físicos ligados · DMX {link.state === 'connected' ? 'AO VIVO' : 'SEM LINK'}
@@ -629,7 +644,7 @@ export default function OfflineFire() {
               disabled={!canFire || isPlaying}
               className="min-h-[56px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40"
             >
-              <Play className="w-5 h-5 mr-1" /> PLAY
+              <Play className="w-5 h-5 mr-1" aria-hidden="true" /> PLAY
             </Button>
             <Button
               onClick={handlePause}
@@ -637,14 +652,14 @@ export default function OfflineFire() {
               variant="outline"
               className="min-h-[56px] font-bold border-amber-500/40 text-amber-200 hover:bg-amber-500/10"
             >
-              <Pause className="w-5 h-5 mr-1" /> PAUSE
+              <Pause className="w-5 h-5 mr-1" aria-hidden="true" /> PAUSE
             </Button>
             <Button
               onClick={handleStop}
               variant="outline"
               className="min-h-[56px] font-bold border-border/40"
             >
-              <Square className="w-5 h-5 mr-1" /> STOP
+              <Square className="w-5 h-5 mr-1" aria-hidden="true" /> STOP
             </Button>
           </div>
         </section>
@@ -652,7 +667,7 @@ export default function OfflineFire() {
         {/* Continuity */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <RefreshCw className="w-3 h-3" /> Continuidade · FXK16 (4×8)
+            <RefreshCw className="w-3 h-3" aria-hidden="true" /> Continuidade · FXK16 (4×8)
           </h2>
           <ContinuityMatrix />
         </section>
@@ -660,7 +675,7 @@ export default function OfflineFire() {
         {/* Cues */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Flame className="w-3 h-3" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
+            <Flame className="w-3 h-3" aria-hidden="true" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
           </h2>
           {sortedCues.length === 0 ? (
             <p className="text-[11px] text-muted-foreground py-6 text-center">
@@ -687,14 +702,14 @@ export default function OfflineFire() {
         <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-3">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
-              <Flame className="w-3 h-3" /> Showven Devices · safety CH + duration real
+              <Flame className="w-3 h-3" aria-hidden="true" /> Showven Devices · safety CH + duration real
             </h2>
             <Badge variant="outline" className="text-[10px] font-mono border-orange-500/40 text-orange-200">
               {showvenChannels.length} devices
             </Badge>
             {Object.keys(activePulses).length > 0 && (
               <Badge variant="outline" className="text-[10px] font-mono border-red-500/60 text-red-200 animate-pulse gap-1">
-                <Zap className="w-3 h-3" /> {Object.keys(activePulses).length} FIRING
+                <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length} FIRING
               </Badge>
             )}
             <Button
@@ -704,7 +719,7 @@ export default function OfflineFire() {
               size="sm"
               className="ml-auto h-7 text-[10px] font-mono border-amber-500/60 text-amber-200 hover:bg-amber-500/15"
             >
-              <ShieldAlert className="w-3 h-3 mr-1" /> DISARM SFX
+              <ShieldAlert className="w-3 h-3 mr-1" aria-hidden="true" /> DISARM SFX
             </Button>
           </div>
 
@@ -734,11 +749,11 @@ export default function OfflineFire() {
                     isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
                   )}>
                     <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
-                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} />
+                      <Icon className="w-3.5 h-3.5" style={{ color: t.color }} aria-hidden="true" />
                       <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
                       {isSafetyCritical && (
                         <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
-                          ⚠ SAFETY-GATED
+                          <span aria-hidden="true">⚠ </span>SAFETY-GATED
                         </Badge>
                       )}
                       <span className="text-muted-foreground">· {profile.note}</span>
@@ -805,7 +820,7 @@ export default function OfflineFire() {
           <p className="text-[10px] text-muted-foreground pt-1">
             SPARKULAR: CH2 safety=255 antes de CH1 height. cFLAMER: CH2 compression=245 (2CH-N). CO₂/CRYO: blast 500ms.
             Safety é zerada com o primary no fail-safe. <b>DISARM SFX</b> zera só devices Showven (sem E-STOP global).
-            <b> FIRE ALL</b> escalona 80ms entre devices da mesma família. <span className="text-muted-foreground/60">now={now || '—'}</span>
+            <b>FIRE ALL</b> escalona 80ms entre devices da mesma família.
           </p>
         </section>
 
@@ -813,7 +828,7 @@ export default function OfflineFire() {
         {/* Manual DMX Channels */}
         <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
           <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Zap className="w-3 h-3" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
+            <Zap className="w-3 h-3" aria-hidden="true" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
           </h2>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {Array.from({ length: 16 }, (_, i) => i + 1).map(ch => (
@@ -841,12 +856,11 @@ export default function OfflineFire() {
             variant="destructive"
             className="w-full min-h-[64px] text-base font-black tracking-widest"
           >
-            <ShieldAlert className="w-6 h-6 mr-2" /> E-STOP · ZERAR DMX
+            <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
           </Button>
           <p className="text-[10px] text-muted-foreground text-center mt-2">
             E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
           </p>
-
         </section>
       </div>
     </div>
