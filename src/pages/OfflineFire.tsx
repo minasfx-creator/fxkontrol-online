@@ -270,6 +270,16 @@ export default function OfflineFire() {
 
   // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
   const showvenChannels = useSfxChannelStore(s => s.channels);
+  // Live pulse tracker: deviceId → {endsAt, durMs}. Re-render tick via `now`.
+  const [activePulses, setActivePulses] = useState<Record<string, { endsAt: number; durMs: number }>>({});
+  const showvenTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (Object.keys(activePulses).length === 0) return;
+    const t = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(t);
+  }, [activePulses]);
+
   const fireShowvenDevice = useCallback((device: SFXChannel) => {
     const profile = SHOWVEN_PROFILES[device.type];
     if (!profile) return;
@@ -293,20 +303,30 @@ export default function OfflineFire() {
       artNetBridge.sendDmx(cfg.universe, frame);
       dispatched = true;
 
-      // Cancel prior timer for primary
       const prev = activeTimersRef.current.get(pIdx);
       if (prev) clearTimeout(prev);
+      const prevDev = showvenTimersRef.current.get(device.id);
+      if (prevDev) clearTimeout(prevDev);
+
       const timer = setTimeout(() => {
         frame[pIdx] = 0;
-        // For flamer/spark, drop safety back to 0 too (fail-safe)
         if (profile.safetyOffset && profile.safetyValue !== undefined) {
           const sIdx = base + profile.safetyOffset - 2;
           if (sIdx >= 0 && sIdx < 512) frame[sIdx] = 0;
         }
         artNetBridge.sendDmx(cfg.universe, frame);
         activeTimersRef.current.delete(pIdx);
+        showvenTimersRef.current.delete(device.id);
+        setActivePulses(prev => {
+          if (!prev[device.id]) return prev;
+          const next = { ...prev };
+          delete next[device.id];
+          return next;
+        });
       }, durMs);
       activeTimersRef.current.set(pIdx, timer);
+      showvenTimersRef.current.set(device.id, timer);
+      setActivePulses(prev => ({ ...prev, [device.id]: { endsAt: Date.now() + durMs, durMs } }));
     }
 
     commandBus.dispatch({
@@ -338,6 +358,34 @@ export default function OfflineFire() {
       toast.warning(`Auditado sem link · ${device.name} (bridge ${link.state})`, { duration: 1600 });
     }
   }, [cfg.universe, link.state]);
+
+  // Fire all devices of a family, staggered 80ms
+  const fireShowvenFamily = useCallback((type: SFXType) => {
+    const devs = showvenChannels.filter(c => c.type === type && c.enabled && !c.locked);
+    devs.forEach((d, i) => setTimeout(() => fireShowvenDevice(d), i * 80));
+    if (devs.length) toast.info(`FIRE · família ${SHOWVEN_PROFILES[type].label} · ${devs.length} devices`, { duration: 1500 });
+  }, [showvenChannels, fireShowvenDevice]);
+
+  // Soft SFX-only disarm: zero safety+primary for every configured showven device.
+  const disarmAllSfx = useCallback(() => {
+    const frame = frameRef.current;
+    showvenTimersRef.current.forEach(clearTimeout);
+    showvenTimersRef.current.clear();
+    showvenChannels.forEach(dev => {
+      const prof = SHOWVEN_PROFILES[dev.type];
+      if (!prof) return;
+      const pIdx = dev.dmxAddress + prof.primaryOffset - 2;
+      if (pIdx >= 0 && pIdx < 512) frame[pIdx] = 0;
+      if (prof.safetyOffset) {
+        const sIdx = dev.dmxAddress + prof.safetyOffset - 2;
+        if (sIdx >= 0 && sIdx < 512) frame[sIdx] = 0;
+      }
+    });
+    artNetBridge.sendDmx(cfg.universe, frame);
+    setActivePulses({});
+    commandBus.dispatch({ type: 'FIRE', payload: { source: 'offline-fire', mode: 'sfx-disarm-all', universe: cfg.universe, count: showvenChannels.length, ts: Date.now() } });
+    toast.warning(`SFX DISARM · ${showvenChannels.length} devices zerados`, { duration: 1800 });
+  }, [cfg.universe, showvenChannels]);
 
   // ── E-STOP: zero out frame + broadcast ──────────────────────────────
   const eStop = useCallback(() => {
