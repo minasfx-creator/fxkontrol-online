@@ -472,7 +472,10 @@ export default function OfflineFire() {
   const canFire = mode === 'real_operation';
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#050810] text-foreground pb-24">
+    <div className={cn(
+      'min-h-[100dvh] w-full bg-[#050810] text-foreground',
+      mode === 'real_operation' ? 'pb-40' : 'pb-24',
+    )}>
       <header className="sr-only">
         <h1>Disparo Offline DMX — FX KONTROL</h1>
         <p>Página dedicada de disparo real via Art-Net com capacidade offline.</p>
@@ -480,25 +483,32 @@ export default function OfflineFire() {
 
       {/* Status Bar */}
       <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
-        <div className="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 flex-wrap">
-          <Flame className="w-4 h-4 text-red-400" aria-hidden="true" />
-          <span className="text-xs font-black tracking-wider uppercase">FXK DMX · Offline Fire</span>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2', modeStyle[mode])}>
+        <div className="max-w-5xl mx-auto px-3 py-2 flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Flame className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+            <span className="text-[11px] font-black tracking-wider uppercase truncate">FXK DMX</span>
+          </div>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 px-1.5 py-0', modeStyle[mode])}>
             {modeLabel[mode]}
           </Badge>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1', linkStyle[link.state])}>
+          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1 px-1.5 py-0', linkStyle[link.state])}>
             {link.state === 'connected' ? <Link2 className="w-3 h-3" aria-hidden="true" /> : <Link2Off className="w-3 h-3" aria-hidden="true" />}
             {linkLabel[link.state]}
             {link.state === 'connected' && (
-              <span className="opacity-70">· U{cfg.universe} · {link.stats.sent}pkt</span>
+              <span className="opacity-70 hidden xs:inline">· U{cfg.universe} · {link.stats.sent}pkt</span>
             )}
           </Badge>
-          <span className="text-[10px] font-mono text-muted-foreground ml-auto">
+          {Object.keys(activePulses).length > 0 && (
+            <Badge variant="outline" className="text-[10px] font-mono border-2 border-red-500/60 text-red-200 animate-pulse gap-1 px-1.5 py-0">
+              <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length}
+            </Badge>
+          )}
+          <span className="text-[10px] font-mono text-muted-foreground ml-auto shrink-0">
             {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
           </span>
-
         </div>
       </div>
+
 
       <div className="max-w-5xl mx-auto px-4 py-4 space-y-4">
         {/* DMX Link Panel */}
