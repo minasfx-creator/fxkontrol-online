@@ -150,7 +150,6 @@ function HoldFireButton({
       disabled={disabled}
       aria-label={sub ? `${label} · ${sub}` : label}
       aria-pressed={isHolding}
-      aria-describedby={sub ? undefined : undefined}
       onPointerDown={disabled ? undefined : startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
