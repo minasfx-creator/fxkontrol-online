@@ -23,7 +23,8 @@
     --secondary-foreground: 180 10% 72%;
 
     --muted: 220 12% 12%;
-    --muted-foreground: 200 8% 42%;
+    /* Field-readability: bumped from 42% → 58% L for WCAG AA under sunlight (still hierarchy vs fg 88%) */
+    --muted-foreground: 200 10% 58%;
 
     --accent: 32 100% 50%;
     --accent-foreground: 0 0% 100%;
@@ -122,6 +123,21 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--primary) / 0.45);
+  }
+
+  /* Global focus-visible ring — canonical field-readable outline.
+     Applied to keyboard/AT users; touch/mouse users unaffected. */
+  :where(button, a, [role="button"], [role="link"], [role="menuitem"], [role="tab"],
+         [role="option"], input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Field/outdoor mode override — thicker high-contrast outline */
+  body.field-mode :where(button, a, [role="button"], input, select, textarea):focus-visible {
+    outline: 3px solid hsl(32 100% 60%);
+    outline-offset: 3px;
   }
 }
 
