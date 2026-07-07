@@ -694,8 +694,8 @@ export default function CommandCenter() {
                     boxShadow: connectedCount > 0 ? `0 0 10px ${accent.color}50` : 'none',
                   }} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[8px] font-bold text-foreground/90 font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
-                    <p className="text-[7px] text-muted-foreground/40 font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
+                    <p className="text-[10px] font-bold text-foreground font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
+                    <p className="text-[9px] text-muted-foreground font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
                   </div>
                 </div>
               )}
