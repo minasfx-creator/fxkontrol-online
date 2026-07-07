@@ -186,6 +186,9 @@ export default function OfflineFire() {
   const [cfg, setCfg] = useState<DmxCfg>(() => loadCfg());
   const [showCfg, setShowCfg] = useState(false);
   const link = useArtNetLink();
+  const isOnline = useOnlineStatus();
+
+
 
   // Local DMX frame state (Uint8Array 512) — driver for the current universe
   const frameRef = useRef<Uint8Array>(new Uint8Array(512));
