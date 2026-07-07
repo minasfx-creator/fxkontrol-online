@@ -817,20 +817,20 @@ export default function CommandCenter() {
 
             <div className="flex items-center gap-3">
               {(() => { const L = CONSOLE_LOGOS[activeMode]; return L ? <L size={26} active /> : null; })()}
-              <Badge variant="outline" className={cn("text-[7px] h-5 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
+              <Badge variant="outline" className={cn("text-[10px] h-6 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
                 {accent.label}
               </Badge>
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[7px] text-muted-foreground/25 font-mono tracking-[0.15em]">
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[10px] text-muted-foreground font-mono tracking-[0.12em] uppercase">
                 {accent.subtitle}
               </span>
             </div>
             <div className="flex items-center gap-3">
               <StatusChips />
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[9px] font-mono font-bold" style={{ color: 'hsl(32 100% 55%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.25)' }}>{missionClock}</span>
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[11px] font-mono font-bold tabular-nums" style={{ color: 'hsl(32 100% 62%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.35)' }}>{missionClock}</span>
               {connectedCount > 0 && (
-                <Badge variant="outline" className="text-[7px] h-5 border-primary/10 text-primary/70 font-mono tracking-wider rounded-md">
+                <Badge variant="outline" className="text-[10px] h-6 px-2 border-primary/30 text-primary font-mono font-bold tracking-wider rounded-md">
                   {connectedCount} ONLINE
                 </Badge>
               )}
