@@ -730,7 +730,7 @@ export default function CommandCenter() {
                           sidebarCollapsed ? "justify-center p-2.5" : "px-3 py-2.5 min-h-[42px]",
                           isActive
                             ? "text-foreground"
-                            : "text-muted-foreground/40 hover:text-foreground/60 active:scale-[0.97]"
+                            : "text-muted-foreground hover:text-foreground active:scale-[0.97]"
                         )}
                         style={isActive ? {
                           background: `linear-gradient(135deg, ${mAccent?.glow}, ${mAccent?.color}05)`,
