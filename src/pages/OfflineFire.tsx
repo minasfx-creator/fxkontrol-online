@@ -287,6 +287,7 @@ export default function OfflineFire() {
       const dmxCh = cfg.startChannel + (n - 1);
       if (pulseDmxChannel(dmxCh, cfg.fireValue, cfg.pulseMs)) dispatched.push(dmxCh);
     }
+    const linkOk = link.state === 'connected';
     commandBus.dispatch({
       type: 'FIRE',
       payload: {
@@ -299,10 +300,15 @@ export default function OfflineFire() {
         dmxChannels: dispatched,
         transport: 'artnet-ws',
         linkState: link.state,
+        dispatched: linkOk && dispatched.length > 0,
         ts: Date.now(),
       },
     });
-    toast.success(`FIRE · cue ${label} · ${dispatched.length} pinos`, { duration: 1500 });
+    if (linkOk) {
+      toast.success(`FIRE · cue ${label} · ${dispatched.length} pinos`, { duration: 1500 });
+    } else {
+      toast.warning(`Auditado sem link · cue ${label} (bridge ${link.state})`, { duration: 1600 });
+    }
   }, [cfg, pulseDmxChannel, link.state]);
 
   // ── Showven-aware fire (safety CH + primary CH + real device duration) ─
