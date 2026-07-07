@@ -710,10 +710,10 @@ export default function CommandCenter() {
               <div key={section.label}>
                 {!sidebarCollapsed && (
                   <div className="flex items-center gap-2 px-2.5 mb-1.5">
-                    <p className={cn("text-[7px] font-bold tracking-[0.3em] font-mono shrink-0 opacity-60", section.accent)}>
+                    <p className={cn("text-[9px] font-bold tracking-[0.25em] font-mono shrink-0", section.accent)}>
                       {section.label}
                     </p>
-                    <div className="h-[1px] flex-1" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.08), transparent)' }} />
+                    <div className="h-[1px] flex-1" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.2), transparent)' }} />
                   </div>
                 )}
                 <div className="space-y-0.5">
