@@ -99,16 +99,16 @@ export function SidebarStatusWidget({ collapsed }: { collapsed: boolean }) {
     <div className="space-y-1.5">
       {/* Safety */}
       <div className={cn(
-        'flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300',
-        isHot ? 'danger-stripe border-destructive/20' : 'border-border/10'
+        'flex items-center gap-2 px-3 py-2 rounded-lg border transition-all duration-300',
+        isHot ? 'danger-stripe border-destructive/40' : 'border-border/20'
       )} style={{
-        background: isHot ? 'hsl(var(--destructive) / 0.06)' : 'hsl(var(--muted) / 0.1)',
+        background: isHot ? 'hsl(var(--destructive) / 0.1)' : 'hsl(var(--muted) / 0.15)',
       }}>
-        <Shield className={cn('h-3 w-3 shrink-0', isHot ? 'text-destructive animate-pulse' : 'text-muted-foreground/40')} />
+        <Shield className={cn('h-3.5 w-3.5 shrink-0', isHot ? 'text-destructive animate-pulse' : 'text-muted-foreground')} />
         <div className="flex-1 min-w-0">
           <span className={cn(
-            'text-[7px] font-bold font-mono tracking-[0.15em]',
-            isHot ? 'text-destructive' : 'text-muted-foreground/50'
+            'text-[9px] font-bold font-mono tracking-[0.12em]',
+            isHot ? 'text-destructive' : 'text-foreground/80'
           )}>
             {isHot ? `${safetyState} // HOT` : `SAFETY: ${safetyState}`}
           </span>
@@ -117,27 +117,27 @@ export function SidebarStatusWidget({ collapsed }: { collapsed: boolean }) {
 
       {/* Verification */}
       <div className={cn(
-        'flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300',
-        level === 'READY_FOR_FIELD' ? 'border-emerald-500/15' :
-        level === 'BLOCKED' ? 'border-red-500/15' :
-        'border-border/10'
+        'flex items-center gap-2 px-3 py-2 rounded-lg border transition-all duration-300',
+        level === 'READY_FOR_FIELD' ? 'border-emerald-500/30' :
+        level === 'BLOCKED' ? 'border-red-500/30' :
+        'border-amber-500/20'
       )} style={{
-        background: level === 'READY_FOR_FIELD' ? 'hsl(142 76% 36% / 0.04)' :
-                    level === 'BLOCKED' ? 'hsl(0 84% 60% / 0.04)' :
-                    'hsl(var(--muted) / 0.1)',
+        background: level === 'READY_FOR_FIELD' ? 'hsl(142 76% 36% / 0.08)' :
+                    level === 'BLOCKED' ? 'hsl(0 84% 60% / 0.08)' :
+                    'hsl(45 90% 50% / 0.06)',
       }}>
         {level === 'READY_FOR_FIELD' ? (
-          <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400/60" />
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
         ) : level === 'BLOCKED' ? (
-          <XOctagon className="h-3 w-3 shrink-0 text-red-400/60" />
+          <XOctagon className="h-3.5 w-3.5 shrink-0 text-red-400" />
         ) : (
-          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400/60" />
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
         )}
         <span className={cn(
-          'text-[7px] font-bold font-mono tracking-[0.15em]',
-          level === 'READY_FOR_FIELD' ? 'text-emerald-400/60' :
-          level === 'BLOCKED' ? 'text-red-400/60' :
-          'text-amber-400/60'
+          'text-[9px] font-bold font-mono tracking-[0.12em]',
+          level === 'READY_FOR_FIELD' ? 'text-emerald-400' :
+          level === 'BLOCKED' ? 'text-red-400' :
+          'text-amber-400'
         )}>
           {passed}/{total} CHECKS · {level.replace(/_/g, ' ')}
         </span>
