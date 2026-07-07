@@ -902,19 +902,21 @@ export default function OfflineFire() {
           </p>
         </section>
 
-        {/* E-STOP */}
-        <section className="pt-2">
-          <Button
-            onClick={eStop}
-            variant="destructive"
-            className="w-full min-h-[64px] text-base font-black tracking-widest"
-          >
-            <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
-          </Button>
-          <p className="text-[10px] text-muted-foreground text-center mt-2">
-            E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
-          </p>
-        </section>
+        {/* E-STOP inline — só quando não há barra sticky (fora do modo real) */}
+        {mode !== 'real_operation' && (
+          <section className="pt-2">
+            <Button
+              onClick={eStop}
+              variant="destructive"
+              className="w-full min-h-[64px] text-base font-black tracking-widest"
+            >
+              <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
+            </Button>
+            <p className="text-[10px] text-muted-foreground text-center mt-2">
+              E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
+            </p>
+          </section>
+        )}
       </div>
 
       {/* Sticky bottom E-STOP — thumb-zone em modo real */}
