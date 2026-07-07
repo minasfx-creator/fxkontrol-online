@@ -694,8 +694,8 @@ export default function CommandCenter() {
                     boxShadow: connectedCount > 0 ? `0 0 10px ${accent.color}50` : 'none',
                   }} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[8px] font-bold text-foreground/90 font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
-                    <p className="text-[7px] text-muted-foreground/40 font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
+                    <p className="text-[10px] font-bold text-foreground font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
+                    <p className="text-[9px] text-muted-foreground font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
                   </div>
                 </div>
               )}
@@ -710,10 +710,10 @@ export default function CommandCenter() {
               <div key={section.label}>
                 {!sidebarCollapsed && (
                   <div className="flex items-center gap-2 px-2.5 mb-1.5">
-                    <p className={cn("text-[7px] font-bold tracking-[0.3em] font-mono shrink-0 opacity-60", section.accent)}>
+                    <p className={cn("text-[9px] font-bold tracking-[0.25em] font-mono shrink-0", section.accent)}>
                       {section.label}
                     </p>
-                    <div className="h-[1px] flex-1" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.08), transparent)' }} />
+                    <div className="h-[1px] flex-1" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.2), transparent)' }} />
                   </div>
                 )}
                 <div className="space-y-0.5">
@@ -730,7 +730,7 @@ export default function CommandCenter() {
                           sidebarCollapsed ? "justify-center p-2.5" : "px-3 py-2.5 min-h-[42px]",
                           isActive
                             ? "text-foreground"
-                            : "text-muted-foreground/40 hover:text-foreground/60 active:scale-[0.97]"
+                            : "text-muted-foreground hover:text-foreground active:scale-[0.97]"
                         )}
                         style={isActive ? {
                           background: `linear-gradient(135deg, ${mAccent?.glow}, ${mAccent?.color}05)`,
@@ -754,7 +754,7 @@ export default function CommandCenter() {
                             : <mode.icon className={cn("shrink-0", sidebarCollapsed ? "w-5 h-5" : "w-4 h-4")} />
                           }
                           {!sidebarCollapsed && (
-                            <span className="text-[9px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
+                            <span className="text-[11px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
                           )}
                           {!sidebarCollapsed && isActive && (
                             <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse shrink-0" style={{
@@ -817,20 +817,20 @@ export default function CommandCenter() {
 
             <div className="flex items-center gap-3">
               {(() => { const L = CONSOLE_LOGOS[activeMode]; return L ? <L size={26} active /> : null; })()}
-              <Badge variant="outline" className={cn("text-[7px] h-5 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
+              <Badge variant="outline" className={cn("text-[10px] h-6 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
                 {accent.label}
               </Badge>
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[7px] text-muted-foreground/25 font-mono tracking-[0.15em]">
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[10px] text-muted-foreground font-mono tracking-[0.12em] uppercase">
                 {accent.subtitle}
               </span>
             </div>
             <div className="flex items-center gap-3">
               <StatusChips />
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[9px] font-mono font-bold" style={{ color: 'hsl(32 100% 55%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.25)' }}>{missionClock}</span>
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[11px] font-mono font-bold tabular-nums" style={{ color: 'hsl(32 100% 62%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.35)' }}>{missionClock}</span>
               {connectedCount > 0 && (
-                <Badge variant="outline" className="text-[7px] h-5 border-primary/10 text-primary/70 font-mono tracking-wider rounded-md">
+                <Badge variant="outline" className="text-[10px] h-6 px-2 border-primary/30 text-primary font-mono font-bold tracking-wider rounded-md">
                   {connectedCount} ONLINE
                 </Badge>
               )}
