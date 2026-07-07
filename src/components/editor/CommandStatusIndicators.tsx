@@ -1,12 +1,32 @@
 /**
  * CommandStatusIndicators — Global safety state + verification level indicators
  * Displayed across all CommandCenter consoles for persistent situational awareness.
+ * Includes tooltips per chip + clickable legend dialog with meaning & actions.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useVerificationStore } from '@/core/verification/useVerificationStore';
 import { safetyStateMachine } from '@/core/safety/SafetyStateMachine';
 import { cn } from '@/lib/utils';
-import { Shield, CheckCircle2, XOctagon, AlertTriangle, Lock } from 'lucide-react';
+import { Shield, CheckCircle2, XOctagon, AlertTriangle, Lock, HelpCircle, Info } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
+
+/** ─── Reference data: status meaning + operator actions ───────────── */
+const SAFETY_LEGEND: Record<string, { label: string; meaning: string; actions: string[] }> = {
+  IDLE: { label: 'IDLE', meaning: 'Sistema em repouso, sem intertravamentos ativos.', actions: ['Executar preflight', 'Travar console para operação'] },
+  LOCKED: { label: 'LOCKED', meaning: 'Console travado. Comandos físicos exigem destravar.', actions: ['Destravar via key/PIN', 'Revisar checklist antes de ARM'] },
+  ARMED: { label: 'ARMED', meaning: 'Barramento energizado. FIRE liberado.', actions: ['DISARM imediato se dúvida', 'Confirmar zona de exclusão'] },
+  FIRING: { label: 'FIRING', meaning: 'Disparos em execução.', actions: ['E-STOP se anomalia', 'Monitorar continuity e telemetria'] },
+  COOLDOWN: { label: 'COOLDOWN', meaning: 'Janela pós-fogo. Reenergização bloqueada.', actions: ['Aguardar contador', 'Registrar ocorrências no diário'] },
+  SAFE: { label: 'SAFE', meaning: 'Barramento desenergizado, seguro para aproximação.', actions: ['Autorizar acesso ao campo', 'Retomar inspeção física'] },
+};
+
+const VERIFY_LEGEND: Record<string, { label: string; meaning: string; actions: string[] }> = {
+  READY_FOR_FIELD: { label: 'FIELD', meaning: 'Todos os checks aprovados para operação em campo real.', actions: ['Prosseguir com autorização de disparo'] },
+  READY_FOR_EXPORT: { label: 'EXPORT', meaning: 'Aprovado para exportar pacote (Finale/Skybrush/CSV).', actions: ['Exportar showplan', 'Assinar manifest'] },
+  READY_FOR_SIMULATION: { label: 'SIM', meaning: 'Liberado apenas para simulação/preview.', actions: ['Rodar dry-run', 'Resolver pendências para liberar campo'] },
+  BLOCKED: { label: 'BLOCKED', meaning: 'Um ou mais checks críticos falharam.', actions: ['Abrir /command/verification', 'Corrigir issues error-severity'] },
+};
 
 /** Compact inline indicators for top bars */
 export function StatusChips() {
