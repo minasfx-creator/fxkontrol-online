@@ -754,7 +754,7 @@ export default function CommandCenter() {
                             : <mode.icon className={cn("shrink-0", sidebarCollapsed ? "w-5 h-5" : "w-4 h-4")} />
                           }
                           {!sidebarCollapsed && (
-                            <span className="text-[9px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
+                            <span className="text-[11px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
                           )}
                           {!sidebarCollapsed && isActive && (
                             <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse shrink-0" style={{
