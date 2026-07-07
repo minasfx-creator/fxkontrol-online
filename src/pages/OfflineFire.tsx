@@ -109,6 +109,26 @@ function useArtNetLink() {
   return { state, stats };
 }
 
+// ── Browser online/offline status ─────────────────────────────────────
+function useOnlineStatus() {
+  const [online, setOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
+
+
+
 // ── Hold-to-fire ──────────────────────────────────────────────────────
 interface HoldFireButtonProps {
   label: string;
@@ -186,6 +206,9 @@ export default function OfflineFire() {
   const [cfg, setCfg] = useState<DmxCfg>(() => loadCfg());
   const [showCfg, setShowCfg] = useState(false);
   const link = useArtNetLink();
+  const isOnline = useOnlineStatus();
+
+
 
   // Local DMX frame state (Uint8Array 512) — driver for the current universe
   const frameRef = useRef<Uint8Array>(new Uint8Array(512));
@@ -497,6 +520,18 @@ export default function OfflineFire() {
             {link.state === 'connected' && (
               <span className="opacity-70 hidden xs:inline">· U{cfg.universe} · {link.stats.sent}pkt</span>
             )}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={cn(
+              'text-[10px] font-mono border-2 gap-1 px-1.5 py-0',
+              isOnline
+                ? 'border-emerald-500/40 text-emerald-200'
+                : 'border-amber-500/60 text-amber-200',
+            )}
+            title={isOnline ? 'Navegador online' : 'Sem internet — operando 100% offline via cache do service worker'}
+          >
+            {isOnline ? 'NET ONLINE' : 'NET OFFLINE'}
           </Badge>
           {Object.keys(activePulses).length > 0 && (
             <Badge variant="outline" className="text-[10px] font-mono border-2 border-red-500/60 text-red-200 animate-pulse gap-1 px-1.5 py-0">

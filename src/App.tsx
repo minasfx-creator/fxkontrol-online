@@ -69,7 +69,7 @@ function App() {
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
-                <Route path="/field/offline-fire" element={<ProtectedRoute><OfflineFire /></ProtectedRoute>} />
+                <Route path="/offline-fire" element={<ProtectedRoute><OfflineFire /></ProtectedRoute>} />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                   <Route path="/" element={<Index />} />
                   <Route path="/editor" element={<Index />} />
