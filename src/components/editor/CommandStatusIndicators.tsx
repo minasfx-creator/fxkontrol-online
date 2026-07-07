@@ -35,30 +35,30 @@ export function StatusChips() {
   const total = result?.checks.length ?? 0;
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-2">
       {/* Safety State */}
       <div className={cn(
-        'flex items-center gap-1 px-1.5 py-0.5 rounded border text-[7px] font-mono font-bold tracking-wider',
+        'flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] font-mono font-bold tracking-wider',
         safetyConfig.bg
       )}>
         {safetyState === 'ARMED' || safetyState === 'FIRING' ? (
-          <Shield className={cn('w-2.5 h-2.5 animate-pulse', safetyConfig.color)} />
+          <Shield className={cn('w-3.5 h-3.5 animate-pulse', safetyConfig.color)} />
         ) : safetyState === 'LOCKED' ? (
-          <Lock className={cn('w-2.5 h-2.5', safetyConfig.color)} />
+          <Lock className={cn('w-3.5 h-3.5', safetyConfig.color)} />
         ) : (
-          <Shield className={cn('w-2.5 h-2.5', safetyConfig.color)} />
+          <Shield className={cn('w-3.5 h-3.5', safetyConfig.color)} />
         )}
         <span className={safetyConfig.color}>{safetyConfig.label}</span>
       </div>
 
       {/* Verification Level */}
       <div className={cn(
-        'flex items-center gap-1 px-1.5 py-0.5 rounded border text-[7px] font-mono font-bold tracking-wider',
+        'flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] font-mono font-bold tracking-wider',
         verifyConfig.bg
       )}>
-        <verifyConfig.icon className={cn('w-2.5 h-2.5', verifyConfig.color)} />
+        <verifyConfig.icon className={cn('w-3.5 h-3.5', verifyConfig.color)} />
         <span className={verifyConfig.color}>{passed}/{total}</span>
-        <span className={cn('opacity-60', verifyConfig.color)}>{verifyConfig.label}</span>
+        <span className={cn('opacity-80', verifyConfig.color)}>{verifyConfig.label}</span>
       </div>
     </div>
   );
