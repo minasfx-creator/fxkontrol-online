@@ -8,6 +8,8 @@ import { Separator } from '@/components/ui/separator';
 import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
 import { useNavigate } from 'react-router-dom';
+import { BridgeSection } from '@/components/settings/BridgeSection';
+
 
 export default function Settings() {
   const { user } = useAuth();
