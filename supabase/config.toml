@@ -32,3 +32,10 @@ verify_jwt = false
 
 [functions.validate-accreditation]
 verify_jwt = false
+
+[functions.bridge-pair]
+verify_jwt = false
+
+[functions.fxk-relay-config]
+verify_jwt = false
+

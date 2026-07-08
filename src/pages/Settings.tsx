@@ -8,6 +8,8 @@ import { Separator } from '@/components/ui/separator';
 import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
 import { useNavigate } from 'react-router-dom';
+import { BridgeSection } from '@/components/settings/BridgeSection';
+
 
 export default function Settings() {
   const { user } = useAuth();
@@ -150,7 +152,11 @@ export default function Settings() {
         </div>
       </div>
 
+      {/* FXK RELAY Bridge (pareamento + tokens + health) */}
+      <BridgeSection />
+
       {/* Session info */}
+
       <div className="rounded-xl border p-4 space-y-2" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.08)' }}>
         <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Sessão Ativa</p>
         <div className="grid grid-cols-2 gap-2 text-xs">
