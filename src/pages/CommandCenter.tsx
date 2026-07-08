@@ -388,6 +388,8 @@ export default function CommandCenter() {
                     '--ff-accent-glow': mAccent?.glow,
                   } as React.CSSProperties}
                   title={mode.label}
+                  aria-label={mode.label}
+                  aria-pressed={isActive}
                 >
                   {Logo ? <Logo size={18} active={isActive} /> : <mode.icon className="w-3.5 h-3.5" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.3)' }} />}
                 </button>
