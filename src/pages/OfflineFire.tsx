@@ -498,6 +498,8 @@ export default function OfflineFire() {
     error: 'DMX ERRO',
   };
 
+  const canFire = mode === 'real_operation';
+
   // ── FX Commander scene selector (visual bank A/B/C/D, cosmetic — 4×128 real console) ─
   const [scene, setScene] = useState<'A' | 'B' | 'C' | 'D'>('A');
   const sceneTint: Record<typeof scene, string> = {
