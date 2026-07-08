@@ -523,15 +523,17 @@ export default function CommandCenter() {
                     key={mode.key}
                     onClick={() => handleModeChange(mode.key)}
                     className={cn("ff-loadout-card", isActive && "active")}
+                    aria-label={mode.label}
+                    aria-pressed={isActive}
                     style={{
                       '--ff-accent': mAccent?.color,
                       '--ff-accent-glow': mAccent?.glow,
                     } as React.CSSProperties}
                   >
-                    {Logo ? <Logo size={24} active={isActive} /> : <mode.icon className="w-5 h-5" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.3)' }} />}
-                    <span className={cn(
-                      "text-[7px] font-mono font-bold tracking-wider uppercase mt-0.5",
-                      isActive ? "text-foreground" : "text-muted-foreground/40"
+                    {Logo ? <Logo size={24} active={isActive} /> : <mode.icon className="w-5 h-5" aria-hidden="true" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.7)' }} />}
+                    <span aria-hidden="true" className={cn(
+                      "text-[9px] font-mono font-bold tracking-wider uppercase mt-0.5",
+                      isActive ? "text-foreground" : "text-muted-foreground"
                     )}>
                       {mode.label}
                     </span>
