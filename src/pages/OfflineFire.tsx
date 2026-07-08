@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, ShieldAlert, Flame,
   RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
+  Radio, Signal, Battery, Cpu,
 } from 'lucide-react';
 
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
