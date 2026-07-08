@@ -677,10 +677,12 @@ export default function CommandCenter() {
           <div className="px-2.5 pt-3 pb-1.5">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="w-full h-9 rounded-lg border border-border/10 bg-background/40 hover:border-primary/20 transition-all active:scale-[0.97] flex items-center justify-center"
+              className="w-full h-9 rounded-lg border border-border/10 bg-background/40 hover:border-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 transition-all active:scale-[0.97] flex items-center justify-center"
+              aria-label={sidebarCollapsed ? 'Expandir navegação de consoles' : 'Recolher navegação de consoles'}
+              aria-expanded={!sidebarCollapsed}
               title={sidebarCollapsed ? 'Expandir navegação' : 'Recolher navegação'}
             >
-              <Menu className="w-4 h-4 text-muted-foreground/60" />
+              <Menu className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
             </button>
           </div>
         ) : (
