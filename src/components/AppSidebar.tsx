@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame } from 'lucide-react';
+import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame, Palette, FlaskConical, Radio } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -22,13 +22,37 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import minasfxLogo from '@/assets/minasfx-logo-white.png';
 
-const navItems = [
-  { title: 'Command', url: '/command', icon: Crosshair, desc: 'Execução ao vivo' },
-  { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Design de show' },
-  { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Teste de show' },
-  { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste de campo' },
-  { title: 'Offline Fire', url: '/offline-fire', icon: Flame, desc: 'Disparo Showven' },
-  { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
+type NavItem = { title: string; url: string; icon: typeof Clapperboard; desc: string };
+type NavGroup = { id: string; label: string; icon: typeof Palette; items: NavItem[] };
+
+const navGroups: NavGroup[] = [
+  {
+    id: 'design',
+    label: 'Design',
+    icon: Palette,
+    items: [
+      { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Composição do show' },
+    ],
+  },
+  {
+    id: 'simulacao',
+    label: 'Simulação',
+    icon: FlaskConical,
+    items: [
+      { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Ensaio virtual' },
+    ],
+  },
+  {
+    id: 'operacao',
+    label: 'Operação',
+    icon: Radio,
+    items: [
+      { title: 'Command', url: '/command', icon: Crosshair, desc: 'Execução ao vivo' },
+      { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste em campo' },
+      { title: 'Offline Fire', url: '/offline-fire', icon: Flame, desc: 'Disparo Showven' },
+      { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
+    ],
+  },
 ];
 
 export function AppSidebar() {
