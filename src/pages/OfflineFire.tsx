@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, ShieldAlert, Flame,
   RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
+  Radio, Signal, Battery, Cpu,
 } from 'lucide-react';
 
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
@@ -499,247 +500,231 @@ export default function OfflineFire() {
 
   const canFire = mode === 'real_operation';
 
+  // ── FX Commander scene selector (visual bank A/B/C/D, cosmetic — 4×128 real console) ─
+  const [scene, setScene] = useState<'A' | 'B' | 'C' | 'D'>('A');
+  const sceneTint: Record<typeof scene, string> = {
+    A: 'text-cyan-300 border-cyan-500/60 bg-cyan-500/10',
+    B: 'text-amber-300 border-amber-500/60 bg-amber-500/10',
+    C: 'text-emerald-300 border-emerald-500/60 bg-emerald-500/10',
+    D: 'text-fuchsia-300 border-fuchsia-500/60 bg-fuchsia-500/10',
+  };
+
+  // Dual-band RSSI (cosmetic — driven by real link stats when available)
+  const rssi433 = link.state === 'connected' ? 4 : link.state === 'connecting' ? 2 : 0;
+  const rssi24  = link.state === 'connected' ? Math.min(4, 1 + (link.stats.sent % 4)) : 0;
+
   return (
     <div className={cn(
-      'min-h-[100dvh] w-full bg-[#050810] text-foreground',
+      'min-h-[100dvh] w-full text-foreground',
+      'bg-[#050810] bg-[radial-gradient(circle_at_50%_-10%,rgba(0,120,140,0.08),transparent_60%)]',
       mode === 'real_operation' ? 'pb-40' : 'pb-24',
     )}>
       <header className="sr-only">
-        <h1>Disparo Offline DMX — FX KONTROL</h1>
-        <p>Página dedicada de disparo real via Art-Net com capacidade offline.</p>
+        <h1>FX Commander · Disparo Offline DMX — FX KONTROL</h1>
+        <p>Console de disparo estilo FX Commander Pro, 100% offline via Art-Net.</p>
       </header>
 
-      {/* Status Bar */}
-      <div className="sticky top-0 z-20 backdrop-blur-md bg-[#050810]/85 border-b border-border/40">
-        <div className="max-w-5xl mx-auto px-3 py-2 flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Flame className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
-            <span className="text-[11px] font-black tracking-wider uppercase truncate">FXK DMX</span>
+      {/* ─── LCD Cockpit Header — brushed steel + segmented display ─── */}
+      <div className="sticky top-0 z-20 border-b-2 border-zinc-800 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black shadow-[0_4px_16px_-4px_rgba(0,0,0,0.8)]">
+        <div className="max-w-6xl mx-auto px-3 py-2.5 flex items-center gap-3 flex-wrap">
+          {/* Brand plate */}
+          <div className="flex items-center gap-2 shrink-0 pr-3 border-r border-zinc-800">
+            <div className="w-9 h-9 rounded-md bg-gradient-to-b from-zinc-700 to-zinc-900 border border-zinc-600/60 flex items-center justify-center shadow-inner">
+              <Flame className="w-4 h-4 text-orange-400" aria-hidden="true" />
+            </div>
+            <div className="leading-tight">
+              <div className="text-[10px] font-black tracking-[0.15em] text-zinc-200 uppercase">FX Commander</div>
+              <div className="text-[8px] font-mono text-zinc-500 tracking-widest">FXK · OFFLINE FIRE · v1.5</div>
+            </div>
           </div>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 px-1.5 py-0', modeStyle[mode])}>
-            {modeLabel[mode]}
-          </Badge>
-          <Badge variant="outline" className={cn('text-[10px] font-mono border-2 gap-1 px-1.5 py-0', linkStyle[link.state])}>
-            {link.state === 'connected' ? <Link2 className="w-3 h-3" aria-hidden="true" /> : <Link2Off className="w-3 h-3" aria-hidden="true" />}
-            {linkLabel[link.state]}
-            {link.state === 'connected' && (
-              <span className="opacity-70 hidden xs:inline">· U{cfg.universe} · {link.stats.sent}pkt</span>
-            )}
-          </Badge>
-          <Badge
-            variant="outline"
-            className={cn(
-              'text-[10px] font-mono border-2 gap-1 px-1.5 py-0',
-              isOnline
-                ? 'border-emerald-500/40 text-emerald-200'
-                : 'border-amber-500/60 text-amber-200',
-            )}
-            title={isOnline ? 'Navegador online' : 'Sem internet — operando 100% offline via cache do service worker'}
-          >
-            {isOnline ? 'NET ONLINE' : 'NET OFFLINE'}
-          </Badge>
+
+          {/* LCD panel */}
+          <div className="flex-1 min-w-0 rounded-md border border-zinc-800 bg-[#001a18] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),inset_0_-1px_0_rgba(0,255,220,0.05)] px-3 py-1.5 flex items-center gap-4 overflow-x-auto">
+            <LCDField label="MODE" value={modeLabel[mode]} accent={mode === 'real_operation' ? 'red' : mode === 'simulation' ? 'cyan' : 'dim'} />
+            <LCDField label="LINK" value={linkLabel[link.state]} accent={link.state === 'connected' ? 'green' : link.state === 'error' ? 'red' : 'amber'} />
+            <LCDField label="U" value={String(cfg.universe).padStart(3, '0')} accent="cyan" />
+            <LCDField label="CH" value={`${String(cfg.startChannel).padStart(3, '0')}·${String(cfg.startChannel + 15).padStart(3, '0')}`} accent="cyan" />
+            <LCDField label="HOLD" value={`${cfg.holdMs}ms`} accent="cyan" />
+            <LCDField label="PULSE" value={`${cfg.pulseMs}ms`} accent="cyan" />
+            <LCDField label="PKT" value={String(link.stats.sent).padStart(5, '0')} accent="dim" />
+            <LCDField label="CUES" value={String(sortedCues.length).padStart(3, '0')} accent="dim" />
+          </div>
+
+          {/* Dual-band RSSI bars */}
+          <div className="flex items-center gap-2 shrink-0 pl-3 border-l border-zinc-800">
+            <RSSIBar label="433M" bars={rssi433} />
+            <RSSIBar label="2.4G" bars={rssi24} />
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-zinc-800 bg-zinc-950">
+              <Battery className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+              <span className="text-[9px] font-mono text-emerald-300">{isOnline ? 'NET' : 'LAN'}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Scene bank strip */}
+        <div className="max-w-6xl mx-auto px-3 pb-2 flex items-center gap-2">
+          <span className="text-[9px] font-black tracking-widest text-zinc-500 uppercase pr-1">SCENE</span>
+          {(['A', 'B', 'C', 'D'] as const).map(s => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setScene(s)}
+              className={cn(
+                'w-9 h-7 rounded border-2 font-mono font-black text-xs transition-all',
+                scene === s
+                  ? sceneTint[s] + ' shadow-[0_0_10px_currentColor]'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-600 hover:border-zinc-700 hover:text-zinc-400',
+              )}
+              aria-pressed={scene === s}
+              aria-label={`Selecionar cena ${s}`}
+            >
+              {s}
+            </button>
+          ))}
+          <div className="flex-1" />
           {Object.keys(activePulses).length > 0 && (
-            <Badge variant="outline" className="text-[10px] font-mono border-2 border-red-500/60 text-red-200 animate-pulse gap-1 px-1.5 py-0">
-              <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length}
-            </Badge>
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded border-2 border-red-500 bg-red-500/15 animate-pulse">
+              <Zap className="w-3 h-3 text-red-300" aria-hidden="true" />
+              <span className="text-[10px] font-black font-mono text-red-200 tracking-widest">
+                FIRING · {Object.keys(activePulses).length}
+              </span>
+            </div>
           )}
-          <span className="text-[10px] font-mono text-muted-foreground ml-auto shrink-0">
-            {sortedCues.length} cue{sortedCues.length !== 1 && 's'}
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowCfg(v => !v)}
+            className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-800 bg-zinc-950 hover:border-cyan-700 hover:bg-cyan-950/30 text-[10px] font-mono text-zinc-400 hover:text-cyan-300"
+            aria-expanded={showCfg}
+          >
+            <Settings2 className="w-3 h-3" aria-hidden="true" /> DMX CFG
+          </button>
+          {link.state === 'connected' ? (
+            <button
+              type="button"
+              onClick={disconnectBridge}
+              className="flex items-center gap-1 px-2 py-1 rounded border border-red-500/40 bg-red-950/30 text-[10px] font-mono text-red-200 hover:bg-red-950/50"
+            >
+              <Link2Off className="w-3 h-3" aria-hidden="true" /> DISCONNECT
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={connectBridge}
+              className="flex items-center gap-1 px-2 py-1 rounded border border-cyan-500/40 bg-cyan-950/40 text-[10px] font-mono text-cyan-200 hover:bg-cyan-950/70"
+            >
+              <Link2 className="w-3 h-3" aria-hidden="true" /> CONNECT
+            </button>
+          )}
         </div>
       </div>
 
-
-      <div className="max-w-5xl mx-auto px-4 py-4 space-y-4">
-        {/* DMX Link Panel */}
-        <section className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
-          <div className="flex items-center gap-2">
-            <RadioTower className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-            <h2 className="text-[10px] font-black uppercase tracking-wider text-cyan-200 flex-1">
-              DMX Link · Art-Net Bridge
-            </h2>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowCfg(v => !v)}
-              className="h-7 text-[10px] text-cyan-200"
-            >
-              <Settings2 className="w-3 h-3 mr-1" aria-hidden="true" /> {showCfg ? 'Ocultar' : 'Config'}
-            </Button>
-            {link.state === 'connected' ? (
-              <Button size="sm" variant="outline" onClick={disconnectBridge} className="h-7 text-[10px] border-red-500/40 text-red-200">
-                <Link2Off className="w-3 h-3 mr-1" aria-hidden="true" /> Desconectar
-              </Button>
-            ) : (
-              <Button size="sm" onClick={connectBridge} className="h-7 text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white">
-                <Link2 className="w-3 h-3 mr-1" aria-hidden="true" /> Conectar
-              </Button>
-            )}
-          </div>
-          {showCfg && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <div className="col-span-2 sm:col-span-4">
-                <Label className="text-[10px] text-muted-foreground">WebSocket URL (bridge Art-Net local)</Label>
-                <Input
-                  value={cfg.wsUrl}
-                  onChange={e => setCfg({ ...cfg, wsUrl: e.target.value })}
-                  className="h-8 text-xs font-mono"
-                  placeholder="ws://localhost:7893/artnet"
-                />
+      <div className="max-w-6xl mx-auto px-4 py-4 space-y-4">
+        {/* DMX Config drawer (compact) */}
+        {showCfg && (
+          <section className="rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div className="col-span-2 sm:col-span-6">
+                <Label className="text-[9px] font-black uppercase tracking-widest text-zinc-500">WebSocket URL · bridge Art-Net</Label>
+                <Input value={cfg.wsUrl} onChange={e => setCfg({ ...cfg, wsUrl: e.target.value })} className="h-8 text-xs font-mono bg-black/40 border-zinc-800" placeholder="ws://localhost:7893/artnet" />
               </div>
-              <div>
-                <Label className="text-[10px] text-muted-foreground">Universe</Label>
-                <Input
-                  type="number" min={0} max={32767}
-                  value={cfg.universe}
-                  onChange={e => setCfg({ ...cfg, universe: Math.max(0, Math.min(32767, +e.target.value || 0)) })}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <div>
-                <Label className="text-[10px] text-muted-foreground">Start Ch</Label>
-                <Input
-                  type="number" min={1} max={497}
-                  value={cfg.startChannel}
-                  onChange={e => setCfg({ ...cfg, startChannel: Math.max(1, Math.min(497, +e.target.value || 1)) })}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <div>
-                <Label className="text-[10px] text-muted-foreground">Fire Value</Label>
-                <Input
-                  type="number" min={1} max={255}
-                  value={cfg.fireValue}
-                  onChange={e => setCfg({ ...cfg, fireValue: Math.max(1, Math.min(255, +e.target.value || 255)) })}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <div>
-                <Label className="text-[10px] text-muted-foreground">Pulse (ms)</Label>
-                <Input
-                  type="number" min={50} max={5000} step={50}
-                  value={cfg.pulseMs}
-                  onChange={e => setCfg({ ...cfg, pulseMs: Math.max(50, Math.min(5000, +e.target.value || 400)) })}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <p className="col-span-2 sm:col-span-4 text-[10px] text-muted-foreground">
-                CH01..CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15} · Universe {cfg.universe} · pulso {cfg.pulseMs}ms @ valor {cfg.fireValue}
-              </p>
+              <ConfigField label="Universe" value={cfg.universe} onChange={v => setCfg({ ...cfg, universe: Math.max(0, Math.min(32767, v)) })} min={0} max={32767} />
+              <ConfigField label="Start Ch" value={cfg.startChannel} onChange={v => setCfg({ ...cfg, startChannel: Math.max(1, Math.min(497, v)) })} min={1} max={497} />
+              <ConfigField label="Fire Val" value={cfg.fireValue} onChange={v => setCfg({ ...cfg, fireValue: Math.max(1, Math.min(255, v)) })} min={1} max={255} />
+              <ConfigField label="Pulse ms" value={cfg.pulseMs} onChange={v => setCfg({ ...cfg, pulseMs: Math.max(50, Math.min(5000, v)) })} min={50} max={5000} step={50} />
+              <ConfigField label="Hold ms" value={cfg.holdMs} onChange={v => setCfg({ ...cfg, holdMs: Math.max(300, Math.min(3000, v)) })} min={300} max={3000} step={100} />
             </div>
-          )}
-          {!showCfg && (
-            <p className="text-[10px] text-muted-foreground">
-              Universe {cfg.universe} · DMX {cfg.startChannel}..{cfg.startChannel + 15} · pulso {cfg.pulseMs}ms · pkts {link.stats.sent}↑/{link.stats.received}↓
-            </p>
-          )}
-        </section>
+          </section>
+        )}
 
-        {/* Real Mode Gate */}
+        {/* Real Mode Gate — key-switch style */}
         {mode !== 'real_operation' && (
-          <div className="rounded-lg border-2 border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+          <div className="rounded-md border-2 border-amber-500/50 bg-gradient-to-b from-amber-950/30 to-black p-4 space-y-3 shadow-[inset_0_1px_0_rgba(255,180,0,0.15)]">
             <div className="flex items-start gap-3">
-              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="w-10 h-10 rounded-md bg-gradient-to-b from-amber-800 to-amber-950 border border-amber-600/60 flex items-center justify-center shrink-0 shadow-inner">
+                <ShieldAlert className="w-5 h-5 text-amber-300" aria-hidden="true" />
+              </div>
               <div className="flex-1">
-                <p className="text-sm font-bold text-amber-100">
-                  Modo <span className="uppercase">{modeLabel[mode]}</span> — disparo DMX bloqueado
+                <p className="text-sm font-black text-amber-100 tracking-wide uppercase">
+                  KEY-SWITCH · {modeLabel[mode]} → REAL FIRE
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                  Ative <span className="font-bold text-red-300">DISPARO REAL</span> apenas com perímetro
-                  seguro, continuidade verificada, bridge Art-Net conectada e E-STOP acessível.
-                  Frames DMX só saem quando o link está <span className="text-emerald-300">DMX LIVE</span>.
+                <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed font-mono">
+                  Frames DMX permanecem em standby até que o modo real seja armado.
+                  Perímetro seguro, continuidade verificada, bridge LINKED e E-STOP acessível.
                 </p>
               </div>
             </div>
-            <Button
+            <button
               onClick={enterRealMode}
-              variant="destructive"
-              className="w-full min-h-[52px] text-sm font-black tracking-wider"
+              className="w-full min-h-[56px] rounded-md font-black text-sm tracking-[0.2em] uppercase
+                         bg-gradient-to-b from-red-600 to-red-800 hover:from-red-500 hover:to-red-700
+                         border-2 border-red-400 text-white shadow-[0_4px_0_rgb(127,29,29),0_6px_12px_rgba(220,38,38,0.5)]
+                         active:translate-y-[2px] active:shadow-[0_2px_0_rgb(127,29,29)] transition-all
+                         flex items-center justify-center gap-2"
             >
-              <ShieldAlert className="w-4 h-4 mr-2" aria-hidden="true" /> ATIVAR MODO DISPARO REAL
-            </Button>
+              <ShieldAlert className="w-5 h-5" aria-hidden="true" /> ARM REAL FIRE
+            </button>
           </div>
         )}
 
         {mode === 'real_operation' && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 flex items-center gap-3">
-            <RadioTower className="w-5 h-5 text-red-400 animate-pulse" aria-hidden="true" />
+          <div className="rounded-md border-2 border-red-500/50 bg-gradient-to-r from-red-950/60 via-red-950/30 to-red-950/60 p-3 flex items-center gap-3 shadow-[inset_0_1px_0_rgba(255,0,0,0.15)]">
+            <RadioTower className="w-5 h-5 text-red-400 animate-pulse shrink-0" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-black text-red-200 uppercase tracking-wider">
-                Interlocks físicos ligados · DMX {link.state === 'connected' ? 'AO VIVO' : 'SEM LINK'}
+              <p className="text-xs font-black text-red-200 uppercase tracking-widest">
+                LIVE · INTERLOCKS ARMED · DMX {link.state === 'connected' ? 'BROADCAST' : 'NO-LINK'}
               </p>
-              <p className="text-[10px] text-muted-foreground">
-                Hold-{cfg.holdMs}ms para disparar · pulso {cfg.pulseMs}ms · E-STOP global no topo direito.
+              <p className="text-[10px] text-zinc-400 font-mono">
+                Hold-{cfg.holdMs}ms · pulso {cfg.pulseMs}ms · E-STOP global no topo direito.
               </p>
             </div>
-            <Button
+            <button
               onClick={exitRealMode}
-              variant="outline"
-              size="sm"
-              className="text-[10px] border-amber-500/40 text-amber-200 hover:bg-amber-500/10"
+              className="px-3 py-1.5 rounded border border-amber-500/50 bg-amber-950/40 text-[10px] font-mono font-bold text-amber-200 hover:bg-amber-950/70 uppercase tracking-widest"
             >
-              Sair
-            </Button>
+              Safe
+            </button>
           </div>
         )}
 
-        {/* Transport */}
-        <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
-          <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-            Transport · Show
-          </h2>
-          <div className="grid grid-cols-3 gap-2">
-            <Button
-              onClick={handlePlay}
-              disabled={!canFire || isPlaying}
-              className="min-h-[56px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40"
-            >
-              <Play className="w-5 h-5 mr-1" aria-hidden="true" /> PLAY
-            </Button>
-            <Button
-              onClick={handlePause}
-              disabled={!isPlaying}
-              variant="outline"
-              className="min-h-[56px] font-bold border-amber-500/40 text-amber-200 hover:bg-amber-500/10"
-            >
-              <Pause className="w-5 h-5 mr-1" aria-hidden="true" /> PAUSE
-            </Button>
-            <Button
-              onClick={handleStop}
-              variant="outline"
-              className="min-h-[56px] font-bold border-border/40"
-            >
-              <Square className="w-5 h-5 mr-1" aria-hidden="true" /> STOP
-            </Button>
+        {/* Transport — chunky mechanical keys */}
+        <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3">
+          <SectionHeader icon={Play} title="Transport · Show Clock" />
+          <div className="grid grid-cols-3 gap-2 mt-2">
+            <MechKey onClick={handlePlay} disabled={!canFire || isPlaying} tone="green" icon={Play} label="PLAY" />
+            <MechKey onClick={handlePause} disabled={!isPlaying} tone="amber" icon={Pause} label="PAUSE" />
+            <MechKey onClick={handleStop} tone="neutral" icon={Square} label="STOP" />
           </div>
         </section>
 
         {/* Continuity */}
-        <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
-          <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <RefreshCw className="w-3 h-3" aria-hidden="true" /> Continuidade · FXK16 (4×8)
-          </h2>
+        <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3 space-y-2">
+          <SectionHeader icon={Cpu} title="Continuity · FXK16 (4×8)" />
           <ContinuityMatrix />
         </section>
 
-        {/* Cues */}
-        <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
-          <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Flame className="w-3 h-3" aria-hidden="true" /> Cues · Hold-to-Fire ({cfg.holdMs}ms · broadcast 16ch)
-          </h2>
+        {/* Cue Bank — FX Commander 128-cue style */}
+        <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <SectionHeader icon={Flame} title={`Cue Bank · Scene ${scene}`} />
+            <span className="ml-auto text-[9px] font-mono text-zinc-500 tracking-widest uppercase">
+              Hold-{cfg.holdMs}ms · broadcast 16ch
+            </span>
+          </div>
           {sortedCues.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground py-6 text-center">
-              Nenhum cue no ShowPlan atual.
-            </p>
+            <div className="border border-dashed border-zinc-800 rounded-md py-8 text-center">
+              <p className="text-[11px] text-zinc-600 font-mono uppercase tracking-widest">— empty bank —</p>
+              <p className="text-[10px] text-zinc-700 mt-1">Nenhum cue no ShowPlan atual.</p>
+            </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {sortedCues.map(cue => (
-                <HoldFireButton
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-1.5">
+              {sortedCues.map((cue, i) => (
+                <CueKey
                   key={cue.id}
-                  variant="cue"
+                  index={i + 1}
+                  scene={scene}
                   duration={cfg.holdMs}
                   label={cue.label || `T+${cue.time.toFixed(1)}s`}
-                  sub={`T+${cue.time.toFixed(2)}s`}
+                  time={cue.time}
                   disabled={!canFire}
                   onFire={() => fireCue(cue.id, cue.label, cue.time)}
                 />
@@ -748,33 +733,24 @@ export default function OfflineFire() {
           )}
         </section>
 
-        {/* Showven Devices — device-aware (safety CH + real duration) */}
-        <section className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3 space-y-3">
+        {/* Showven Devices — device-aware */}
+        <section className="rounded-md border border-orange-500/30 bg-gradient-to-b from-orange-950/20 to-zinc-950/60 p-3 space-y-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-[10px] font-black uppercase tracking-wider text-orange-200 flex items-center gap-2">
-              <Flame className="w-3 h-3" aria-hidden="true" /> Showven Devices · safety CH + duration real
-            </h2>
-            <Badge variant="outline" className="text-[10px] font-mono border-orange-500/40 text-orange-200">
+            <SectionHeader icon={Flame} title="Showven Devices · safety + duration" tone="orange" />
+            <span className="text-[10px] font-mono border border-orange-500/40 text-orange-200 px-1.5 py-0.5 rounded">
               {showvenChannels.length} devices
-            </Badge>
-            {Object.keys(activePulses).length > 0 && (
-              <Badge variant="outline" className="text-[10px] font-mono border-red-500/60 text-red-200 animate-pulse gap-1">
-                <Zap className="w-3 h-3" aria-hidden="true" /> {Object.keys(activePulses).length} FIRING
-              </Badge>
-            )}
-            <Button
+            </span>
+            <button
               onClick={disarmAllSfx}
               disabled={showvenChannels.length === 0}
-              variant="outline"
-              size="sm"
-              className="ml-auto h-7 text-[10px] font-mono border-amber-500/60 text-amber-200 hover:bg-amber-500/15"
+              className="ml-auto flex items-center gap-1 px-2 py-1 rounded border border-amber-500/60 bg-amber-950/30 text-[10px] font-mono font-bold text-amber-200 hover:bg-amber-950/60 disabled:opacity-30 disabled:cursor-not-allowed uppercase tracking-widest"
             >
-              <ShieldAlert className="w-3 h-3 mr-1" aria-hidden="true" /> DISARM SFX
-            </Button>
+              <ShieldAlert className="w-3 h-3" aria-hidden="true" /> Disarm SFX
+            </button>
           </div>
 
           {showvenChannels.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground py-4 text-center">
+            <p className="text-[11px] text-zinc-500 py-4 text-center font-mono">
               Nenhum device Showven configurado. Adicione no Equipment Panel.
             </p>
           ) : (
@@ -782,159 +758,329 @@ export default function OfflineFire() {
               {SFX_TYPES
                 .filter(t => showvenChannels.some(c => c.type === t.key))
                 .sort((a, b) => {
-                  // safety-critical (spark/flame) first, then blast (co2/cryo), then rest
                   const rank = (k: SFXType) => (k === 'spark' || k === 'flame') ? 0 : (k === 'co2' || k === 'cryo') ? 1 : 2;
                   return rank(a.key) - rank(b.key);
                 })
                 .map(t => {
-                const devices = showvenChannels.filter(c => c.type === t.key);
-                const profile = SHOWVEN_PROFILES[t.key];
-                const Icon = t.icon;
-                const isSafetyCritical = !!profile.safetyOffset;
-                const activeInFamily = devices.filter(d => activePulses[d.id]).length;
-                const armedDevs = devices.filter(d => d.enabled && !d.locked).length;
-                return (
-                  <div key={t.key} className={cn(
-                    'rounded-md border p-2 space-y-2',
-                    isSafetyCritical ? 'border-red-500/30 bg-red-500/5' : 'border-border/30 bg-card/30',
-                  )}>
-                    <div className="space-y-1.5 text-[10px] font-mono">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: t.color }} aria-hidden="true" />
-                        <span className="font-bold text-xs" style={{ color: t.color }}>{profile.label}</span>
-                        {isSafetyCritical && (
-                          <Badge variant="outline" className="h-4 px-1 text-[9px] font-black border-red-500/60 text-red-200">
-                            <span aria-hidden="true">⚠ </span>SAFETY
-                          </Badge>
-                        )}
-                        <span className="ml-auto text-muted-foreground shrink-0">
-                          {armedDevs}/{devices.length}
-                          {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily}🔥</span>}
-                        </span>
-                        <Button
-                          onClick={() => fireShowvenFamily(t.key)}
-                          disabled={!canFire || armedDevs === 0}
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-[9px] font-mono border-orange-500/60 text-orange-200 hover:bg-orange-500/15 shrink-0"
-                        >
-                          FIRE ALL
-                        </Button>
+                  const devices = showvenChannels.filter(c => c.type === t.key);
+                  const profile = SHOWVEN_PROFILES[t.key];
+                  const Icon = t.icon;
+                  const isSafetyCritical = !!profile.safetyOffset;
+                  const activeInFamily = devices.filter(d => activePulses[d.id]).length;
+                  const armedDevs = devices.filter(d => d.enabled && !d.locked).length;
+                  return (
+                    <div key={t.key} className={cn(
+                      'rounded-md border p-2 space-y-2',
+                      isSafetyCritical ? 'border-red-500/30 bg-red-950/15' : 'border-zinc-800 bg-zinc-950/40',
+                    )}>
+                      <div className="space-y-1 text-[10px] font-mono">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: t.color }} aria-hidden="true" />
+                          <span className="font-black text-xs tracking-wide" style={{ color: t.color }}>{profile.label}</span>
+                          {isSafetyCritical && (
+                            <span className="h-4 px-1 text-[9px] font-black border border-red-500/60 text-red-200 rounded uppercase">
+                              ⚠ safety
+                            </span>
+                          )}
+                          <span className="ml-auto text-zinc-500 shrink-0">
+                            {armedDevs}/{devices.length}
+                            {activeInFamily > 0 && <span className="text-red-300"> · {activeInFamily}🔥</span>}
+                          </span>
+                          <button
+                            onClick={() => fireShowvenFamily(t.key)}
+                            disabled={!canFire || armedDevs === 0}
+                            className="h-6 px-2 text-[9px] font-mono font-black border border-orange-500/60 text-orange-200 hover:bg-orange-950/50 disabled:opacity-30 disabled:cursor-not-allowed rounded uppercase tracking-widest"
+                          >
+                            Fire All
+                          </button>
+                        </div>
+                        <p className="text-zinc-600 text-[10px] leading-tight">{profile.note}</p>
                       </div>
-                      <p className="text-muted-foreground text-[10px] leading-tight">{profile.note}</p>
-                    </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                      {devices.map(dev => {
-                        const pulse = activePulses[dev.id];
-                        const remaining = pulse ? Math.max(0, pulse.endsAt - Date.now()) : 0;
-                        const pulseProgress = pulse ? 1 - (remaining / pulse.durMs) : 0;
-                        const durMs = dev.duration ?? profile.pulseMs;
-                        const intensity = dev.intensity ?? profile.primaryValue;
-                        const disabled = !canFire || !dev.enabled || dev.locked;
-                        return (
-                          <div key={dev.id} className="relative">
-                            <HoldFireButton
-                              variant="cue"
-                              duration={cfg.holdMs}
-                              label={dev.name}
-                              sub={`U${dev.dmxUniverse}·CH${dev.dmxAddress}·${durMs}ms·${intensity}/255`}
-                              disabled={disabled}
-                              onFire={() => fireShowvenDevice(dev)}
-                            />
-                            {pulse && (
-                              <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-red-500 bg-red-500/10 flex flex-col items-center justify-center gap-0.5">
-                                <span className="text-[9px] font-black text-red-100 tracking-widest animate-pulse">FIRING</span>
-                                <span className="text-[10px] font-mono font-black text-red-100">{(remaining / 1000).toFixed(1)}s</span>
-                                <div className="absolute inset-x-1 bottom-1 h-1 rounded-full bg-red-950/60 overflow-hidden">
-                                  <div className="h-full bg-red-400" style={{ width: `${pulseProgress * 100}%` }} />
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                        {devices.map(dev => {
+                          const pulse = activePulses[dev.id];
+                          const remaining = pulse ? Math.max(0, pulse.endsAt - Date.now()) : 0;
+                          const pulseProgress = pulse ? 1 - (remaining / pulse.durMs) : 0;
+                          const durMs = dev.duration ?? profile.pulseMs;
+                          const intensity = dev.intensity ?? profile.primaryValue;
+                          const disabled = !canFire || !dev.enabled || dev.locked;
+                          return (
+                            <div key={dev.id} className="relative">
+                              <HoldFireButton
+                                variant="cue"
+                                duration={cfg.holdMs}
+                                label={dev.name}
+                                sub={`U${dev.dmxUniverse}·CH${dev.dmxAddress}·${durMs}ms·${intensity}/255`}
+                                disabled={disabled}
+                                onFire={() => fireShowvenDevice(dev)}
+                              />
+                              {pulse && (
+                                <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-red-500 bg-red-500/15 flex flex-col items-center justify-center gap-0.5">
+                                  <span className="text-[9px] font-black text-red-100 tracking-widest animate-pulse">FIRING</span>
+                                  <span className="text-[10px] font-mono font-black text-red-100">{(remaining / 1000).toFixed(1)}s</span>
+                                  <div className="absolute inset-x-1 bottom-1 h-1 rounded-full bg-red-950/60 overflow-hidden">
+                                    <div className="h-full bg-red-400" style={{ width: `${pulseProgress * 100}%` }} />
+                                  </div>
                                 </div>
-                              </div>
-                            )}
-                            {!dev.enabled && !pulse && (
-                              <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-muted/60 text-muted-foreground">
-                                OFF
-                              </div>
-                            )}
-                            {dev.locked && !pulse && (
-                              <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-amber-500/30 text-amber-100">
-                                LOCK
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                              )}
+                              {!dev.enabled && !pulse && (
+                                <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-zinc-800/80 text-zinc-500">
+                                  OFF
+                                </div>
+                              )}
+                              {dev.locked && !pulse && (
+                                <div className="pointer-events-none absolute top-1 right-1 text-[8px] font-mono px-1 rounded bg-amber-500/30 text-amber-100">
+                                  LOCK
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           )}
-          <p className="text-[10px] text-muted-foreground pt-1">
-            SPARKULAR: CH2 safety=255 antes de CH1 height. cFLAMER: CH2 compression=245 (2CH-N). CO₂/CRYO: blast 500ms.
-            Safety é zerada com o primary no fail-safe. <b>DISARM SFX</b> zera só devices Showven (sem E-STOP global).
-            <b>FIRE ALL</b> escalona 80ms entre devices da mesma família.
-          </p>
         </section>
 
-
-        {/* Manual DMX Channels */}
-        <section className="rounded-lg border border-border/40 bg-card/40 p-3 space-y-2">
-          <h2 className="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Zap className="w-3 h-3" aria-hidden="true" /> Canais Manuais · CH01–CH16 → DMX {cfg.startChannel}..{cfg.startChannel + 15}
-          </h2>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+        {/* CH01-CH16 Physical Keypad — FX Commander module row */}
+        <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <SectionHeader icon={Zap} title="Module Row · CH01–CH16" />
+            <span className="ml-auto text-[9px] font-mono text-zinc-500 tracking-widest">
+              DMX {cfg.startChannel}..{cfg.startChannel + 15} · U{cfg.universe}
+            </span>
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 p-2 rounded-md bg-black/40 border border-zinc-900 shadow-inner">
             {Array.from({ length: 16 }, (_, i) => i + 1).map(ch => (
-              <HoldFireButton
+              <ChannelKey
                 key={ch}
-                variant="channel"
+                channel={ch}
+                dmxCh={cfg.startChannel + ch - 1}
                 duration={cfg.holdMs}
-                label={String(ch).padStart(2, '0')}
-                sub={`D${cfg.startChannel + ch - 1}`}
                 disabled={!canFire}
                 onFire={() => fireChannel(ch)}
               />
             ))}
           </div>
-          <p className="text-[10px] text-muted-foreground pt-1">
-            Cada FIRE envia frame Art-Net · valor {cfg.fireValue} por {cfg.pulseMs}ms · retorno a 0 automático.
-            Requer FXK16 pareado + bridge Art-Net conectada + continuidade OK.
+          <p className="text-[10px] text-zinc-500 font-mono leading-relaxed">
+            Cada FIRE envia frame Art-Net · valor <span className="text-cyan-400">{cfg.fireValue}</span> por{' '}
+            <span className="text-cyan-400">{cfg.pulseMs}ms</span> · retorno a 0 automático · LED âmbar = armed · vermelho = firing.
           </p>
         </section>
 
-        {/* E-STOP inline — só quando não há barra sticky (fora do modo real) */}
+        {/* Inline E-STOP mushroom (fora do modo real) */}
         {mode !== 'real_operation' && (
           <section className="pt-2">
-            <Button
-              onClick={eStop}
-              variant="destructive"
-              className="w-full min-h-[64px] text-base font-black tracking-widest"
-            >
-              <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
-            </Button>
-            <p className="text-[10px] text-muted-foreground text-center mt-2">
-              E-STOP zera todos os 512 canais do universe {cfg.universe} · broadcast 3× · auditado no Black Box.
+            <EStopMushroom onClick={eStop} />
+            <p className="text-[10px] text-zinc-600 text-center mt-2 font-mono">
+              E-STOP zera 512 canais do universe {cfg.universe} · broadcast 3× · Black Box audit.
             </p>
           </section>
         )}
       </div>
 
-      {/* Sticky bottom E-STOP — thumb-zone em modo real */}
+      {/* Sticky bottom E-STOP mushroom em modo real */}
       {mode === 'real_operation' && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-red-500/60 bg-[#050810]/95 backdrop-blur-md p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="max-w-5xl mx-auto">
-            <Button
-              onClick={eStop}
-              variant="destructive"
-              className="w-full min-h-[60px] text-base font-black tracking-widest shadow-lg shadow-red-500/30"
-              aria-label="E-STOP: zerar todos os canais DMX e parar o show"
-            >
-              <ShieldAlert className="w-6 h-6 mr-2" aria-hidden="true" /> E-STOP · ZERAR DMX
-            </Button>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-red-500/60 bg-gradient-to-t from-black via-zinc-950 to-zinc-900 backdrop-blur-md p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(220,38,38,0.35)]">
+          <div className="max-w-6xl mx-auto">
+            <EStopMushroom onClick={eStop} large />
           </div>
         </div>
       )}
     </div>
-
   );
 }
+
+// ═══════════════════════════════════════════════════════════════════════
+// FX Commander UI primitives (LCD, RSSI, mechanical keys, mushroom)
+// ═══════════════════════════════════════════════════════════════════════
+
+function LCDField({ label, value, accent = 'cyan' }: { label: string; value: string; accent?: 'cyan' | 'green' | 'amber' | 'red' | 'dim' }) {
+  const color = {
+    cyan:  'text-cyan-300 [text-shadow:0_0_6px_rgba(0,220,255,0.6)]',
+    green: 'text-emerald-300 [text-shadow:0_0_6px_rgba(16,255,120,0.6)]',
+    amber: 'text-amber-300 [text-shadow:0_0_6px_rgba(255,180,0,0.6)]',
+    red:   'text-red-400 [text-shadow:0_0_6px_rgba(255,50,50,0.6)] animate-pulse',
+    dim:   'text-cyan-500/70',
+  }[accent];
+  return (
+    <div className="flex items-baseline gap-1.5 shrink-0">
+      <span className="text-[8px] font-black tracking-[0.15em] text-cyan-800 uppercase">{label}</span>
+      <span className={cn('text-[11px] font-mono font-black tabular-nums whitespace-nowrap', color)}>{value}</span>
+    </div>
+  );
+}
+
+function RSSIBar({ label, bars }: { label: string; bars: number }) {
+  return (
+    <div className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-zinc-800 bg-zinc-950">
+      <Radio className="w-3 h-3 text-zinc-500" aria-hidden="true" />
+      <span className="text-[8px] font-mono font-black text-zinc-500 tracking-wider">{label}</span>
+      <div className="flex items-end gap-[1px] h-3">
+        {[1, 2, 3, 4].map(i => (
+          <div
+            key={i}
+            className={cn(
+              'w-[3px] rounded-sm transition-all',
+              i <= bars ? 'bg-emerald-400 shadow-[0_0_4px_rgba(16,255,120,0.7)]' : 'bg-zinc-800',
+            )}
+            style={{ height: `${i * 25}%` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SectionHeader({ icon: Icon, title, tone = 'zinc' }: { icon: React.ComponentType<{ className?: string }>; title: string; tone?: 'zinc' | 'orange' | 'red' | 'cyan' }) {
+  const color = { zinc: 'text-zinc-400', orange: 'text-orange-300', red: 'text-red-300', cyan: 'text-cyan-300' }[tone];
+  return (
+    <h2 className={cn('text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2', color)}>
+      <Icon className="w-3 h-3" />
+      {title}
+    </h2>
+  );
+}
+
+function ConfigField({ label, value, onChange, min, max, step = 1 }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number }) {
+  return (
+    <div>
+      <Label className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{label}</Label>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={e => onChange(+e.target.value || min)}
+        className="h-8 text-xs font-mono bg-black/40 border-zinc-800 text-cyan-200"
+      />
+    </div>
+  );
+}
+
+function MechKey({ onClick, disabled, tone, icon: Icon, label }: { onClick: () => void; disabled?: boolean; tone: 'green' | 'amber' | 'neutral'; icon: React.ComponentType<{ className?: string }>; label: string }) {
+  const styles = {
+    green: 'from-emerald-500 to-emerald-700 border-emerald-300 shadow-[0_4px_0_rgb(6,78,59),0_6px_10px_rgba(16,185,129,0.4)] active:shadow-[0_2px_0_rgb(6,78,59)] text-white',
+    amber: 'from-amber-500 to-amber-700 border-amber-300 shadow-[0_4px_0_rgb(120,53,15),0_6px_10px_rgba(245,158,11,0.4)] active:shadow-[0_2px_0_rgb(120,53,15)] text-white',
+    neutral: 'from-zinc-700 to-zinc-900 border-zinc-500 shadow-[0_4px_0_rgb(24,24,27),0_6px_10px_rgba(0,0,0,0.6)] active:shadow-[0_2px_0_rgb(24,24,27)] text-zinc-100',
+  }[tone];
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'min-h-[56px] rounded-md font-black text-sm tracking-[0.2em] uppercase',
+        'bg-gradient-to-b border-2 flex items-center justify-center gap-2 transition-all',
+        'active:translate-y-[2px]',
+        disabled ? 'opacity-30 cursor-not-allowed grayscale' : styles,
+      )}
+    >
+      <Icon className="w-5 h-5" aria-hidden="true" /> {label}
+    </button>
+  );
+}
+
+function CueKey({ index, scene, duration, label, time, disabled, onFire }: { index: number; scene: 'A' | 'B' | 'C' | 'D'; duration: number; label: string; time: number; disabled: boolean; onFire: () => void }) {
+  const { progress, isHolding, startHold, cancelHold } = useHoldToConfirm({ duration, onConfirm: onFire, hapticOnConfirm: 'fire' });
+  const sceneAccent = { A: 'text-cyan-300', B: 'text-amber-300', C: 'text-emerald-300', D: 'text-fuchsia-300' }[scene];
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onPointerDown={disabled ? undefined : startHold}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
+      aria-label={`Cue ${index} · ${label}`}
+      className={cn(
+        'relative overflow-hidden rounded-md border-2 min-h-[64px] px-2 py-1.5',
+        'flex flex-col items-start justify-between font-mono text-left select-none transition-all',
+        'bg-gradient-to-b from-zinc-800 to-zinc-950',
+        disabled
+          ? 'border-zinc-800 opacity-30 cursor-not-allowed'
+          : isHolding
+            ? 'border-red-500 shadow-[0_0_16px_rgba(239,68,68,0.6)] scale-[0.97]'
+            : 'border-zinc-700 hover:border-red-500/70 hover:shadow-[0_0_10px_rgba(239,68,68,0.35)]',
+      )}
+    >
+      <div className="absolute inset-x-0 bottom-0 bg-red-500/50" style={{ height: `${progress * 100}%` }} aria-hidden />
+      <div className="relative z-10 flex items-center justify-between w-full">
+        <span className={cn('text-[9px] font-black tracking-widest', sceneAccent)}>
+          {scene}·{String(index).padStart(3, '0')}
+        </span>
+        <span className={cn(
+          'w-1.5 h-1.5 rounded-full',
+          disabled ? 'bg-zinc-700' : isHolding ? 'bg-red-400 animate-pulse shadow-[0_0_6px_red]' : 'bg-amber-400 shadow-[0_0_4px_orange]',
+        )} />
+      </div>
+      <div className="relative z-10 w-full">
+        <div className="text-[10px] font-black text-zinc-100 leading-tight truncate">{label}</div>
+        <div className="text-[9px] text-zinc-500 tabular-nums">T+{time.toFixed(2)}s</div>
+      </div>
+    </button>
+  );
+}
+
+function ChannelKey({ channel, dmxCh, duration, disabled, onFire }: { channel: number; dmxCh: number; duration: number; disabled: boolean; onFire: () => void }) {
+  const { progress, isHolding, startHold, cancelHold } = useHoldToConfirm({ duration, onConfirm: onFire, hapticOnConfirm: 'fire' });
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onPointerDown={disabled ? undefined : startHold}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
+      aria-label={`Canal ${channel} · DMX ${dmxCh}`}
+      className={cn(
+        'relative overflow-hidden rounded-md border-2 aspect-square',
+        'flex flex-col items-center justify-center gap-0.5 font-mono select-none transition-all',
+        'bg-gradient-to-b from-zinc-800 to-zinc-950',
+        disabled
+          ? 'border-zinc-800 opacity-25 cursor-not-allowed'
+          : isHolding
+            ? 'border-red-500 shadow-[inset_0_0_16px_rgba(239,68,68,0.5),0_0_12px_rgba(239,68,68,0.6)] scale-[0.95]'
+            : 'border-zinc-700 hover:border-amber-500/70 hover:shadow-[0_0_8px_rgba(245,158,11,0.4)]',
+      )}
+    >
+      <div className="absolute inset-x-0 bottom-0 bg-red-500/50" style={{ height: `${progress * 100}%` }} aria-hidden />
+      {/* LED corner */}
+      <span
+        className={cn(
+          'absolute top-1 right-1 w-1.5 h-1.5 rounded-full',
+          disabled ? 'bg-zinc-800' : isHolding ? 'bg-red-400 animate-pulse shadow-[0_0_6px_red]' : 'bg-amber-400 shadow-[0_0_4px_orange]',
+        )}
+      />
+      <span className="relative z-10 text-lg font-black text-zinc-100 leading-none tabular-nums">{String(channel).padStart(2, '0')}</span>
+      <span className="relative z-10 text-[9px] text-zinc-500 tabular-nums">D{dmxCh}</span>
+    </button>
+  );
+}
+
+function EStopMushroom({ onClick, large = false }: { onClick: () => void; large?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="E-STOP: zerar todos os canais DMX e parar o show"
+      className={cn(
+        'group w-full rounded-md flex items-center justify-center gap-3',
+        'bg-gradient-to-b from-red-500 via-red-600 to-red-800',
+        'border-4 border-red-300 text-white font-black uppercase tracking-[0.3em]',
+        'shadow-[0_6px_0_rgb(127,29,29),0_10px_20px_rgba(220,38,38,0.6),inset_0_2px_0_rgba(255,255,255,0.2)]',
+        'active:translate-y-[3px] active:shadow-[0_3px_0_rgb(127,29,29)] transition-all',
+        large ? 'min-h-[68px] text-lg' : 'min-h-[64px] text-base',
+      )}
+    >
+      <div className="w-10 h-10 rounded-full bg-gradient-to-b from-red-700 to-red-900 border-2 border-red-300 flex items-center justify-center shadow-inner">
+        <ShieldAlert className="w-6 h-6 text-white" aria-hidden="true" />
+      </div>
+      <span>E-STOP · ZERAR DMX</span>
+    </button>
+  );
+}
+
