@@ -102,7 +102,9 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   const { type, payload } = e.data;
 
   switch (type) {
-    case 'START':
+    case 'START': {
+      // Se já estiver rodando, não inicia um segundo loop tick concorrente.
+      const wasRunning = isRunning;
       isRunning = true;
       startTimestamp = performance.now();
       seekOffset = payload?.fromTime || 0;
@@ -112,9 +114,10 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
       for (const cue of cues) {
         if (cue.startTime < seekOffset) firedCueIds.add(cue.id);
       }
-      tick();
+      if (!wasRunning) tick();
       (self as any).postMessage({ type: 'STATE', payload: { running: true } });
       break;
+    }
 
     case 'STOP':
       isRunning = false;

@@ -26,12 +26,18 @@ export interface FestivalStageModelProps {
 
 const TRUSS_BAR_W = 0.06;
 
-export function FestivalStageModel({
+export function FestivalStageModel(props: FestivalStageModelProps) {
+  // Retorno condicional fica fora do componente que usa hooks para não
+  // alterar a ordem dos hooks quando `variant` muda de/para 'none'.
+  if ((props.variant ?? 'festival') === 'none') return null;
+  return <FestivalStageModelInner {...props} />;
+}
+
+function FestivalStageModelInner({
   variant = 'festival',
   showAnchors = false,
   ledPulseHz = 2,
 }: FestivalStageModelProps) {
-  if (variant === 'none') return null;
   const small = variant === 'festival-small';
 
   // ── LED wall: 224×128 RGBA DataTexture pulses on uniform "time".
