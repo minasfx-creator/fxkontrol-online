@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame } from 'lucide-react';
+import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame, Palette, FlaskConical, Radio } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -22,13 +22,37 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import minasfxLogo from '@/assets/minasfx-logo-white.png';
 
-const navItems = [
-  { title: 'Command', url: '/command', icon: Crosshair, desc: 'Execução ao vivo' },
-  { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Design de show' },
-  { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Teste de show' },
-  { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste de campo' },
-  { title: 'Offline Fire', url: '/offline-fire', icon: Flame, desc: 'Disparo Showven' },
-  { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
+type NavItem = { title: string; url: string; icon: typeof Clapperboard; desc: string };
+type NavGroup = { id: string; label: string; icon: typeof Palette; items: NavItem[] };
+
+const navGroups: NavGroup[] = [
+  {
+    id: 'design',
+    label: 'Design',
+    icon: Palette,
+    items: [
+      { title: 'Editor 3D', url: '/editor', icon: Clapperboard, desc: 'Composição do show' },
+    ],
+  },
+  {
+    id: 'simulacao',
+    label: 'Simulação',
+    icon: FlaskConical,
+    items: [
+      { title: 'Show Test', url: '/show-test', icon: Rocket, desc: 'Ensaio virtual' },
+    ],
+  },
+  {
+    id: 'operacao',
+    label: 'Operação',
+    icon: Radio,
+    items: [
+      { title: 'Command', url: '/command', icon: Crosshair, desc: 'Execução ao vivo' },
+      { title: 'Field Test', url: '/field-test', icon: TestTube, desc: 'Teste em campo' },
+      { title: 'Offline Fire', url: '/offline-fire', icon: Flame, desc: 'Disparo Showven' },
+      { title: 'PCB Viewer', url: '/pcb-viewer', icon: Cpu, desc: 'Hardware M1' },
+    ],
+  },
 ];
 
 export function AppSidebar() {
@@ -74,72 +98,78 @@ export function AppSidebar() {
           {showLabels && <div className="mt-2 h-[1px]" style={{ background: 'linear-gradient(90deg, hsl(32 100% 50% / 0.2), transparent)' }} />}
         </div>
 
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-[9px] uppercase tracking-[0.2em] px-3" style={{ color: 'hsl(32 100% 50% / 0.4)' }}>
-            {showLabels && 'Módulos'}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <TooltipProvider delayDuration={0}>
-                {navItems.map((item, i) => {
-                  const isActive = item.url === '/' 
-                    ? location.pathname === '/' 
-                    : location.pathname.startsWith(item.url);
-                  
-                  const navContent = (
-                    <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild>
-                        <NavLink
-                          to={item.url}
-                          end={item.url === '/'}
-                          onClick={handleNavClick}
-                          className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
-                            isActive 
-                              ? 'shadow-[inset_0_0_0_1px_hsl(32_100%_50%/0.15)] bg-white/[0.04]' 
-                              : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
-                          }`}
-                          style={{
-                            ...(isActive ? { background: 'hsl(32 100% 50% / 0.1)', color: 'hsl(32 100% 50%)' } : undefined),
-                            animationDelay: `${0.05 * i}s`,
-                          }}
-                          activeClassName=""
-                        >
-                          <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} style={isActive ? { color: 'hsl(32 100% 50%)', filter: 'drop-shadow(0 0 4px hsl(32 100% 50% / 0.4))' } : undefined} />
-                          {showLabels && (
-                            <div className="flex flex-col">
-                              <span className="text-xs font-medium">{item.title}</span>
-                              <span className="text-[9px] text-muted-foreground/60">{item.desc}</span>
-                            </div>
-                          )}
-                          {isActive && showLabels && (
-                            <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(32 100% 50%)', boxShadow: '0 0 6px hsl(32 100% 50% / 0.5)' }} />
-                          )}
-                        </NavLink>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
+        {navGroups.map((group) => {
+          const groupActive = group.items.some(it => location.pathname.startsWith(it.url));
+          const GroupIcon = group.icon;
+          return (
+            <SidebarGroup key={group.id}>
+              <SidebarGroupLabel
+                className="text-[9px] uppercase tracking-[0.2em] px-3 flex items-center gap-1.5"
+                style={{ color: groupActive ? 'hsl(32 100% 50% / 0.7)' : 'hsl(32 100% 50% / 0.35)' }}
+              >
+                <GroupIcon className="h-2.5 w-2.5 shrink-0" />
+                {showLabels && group.label}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <TooltipProvider delayDuration={0}>
+                    {group.items.map((item, i) => {
+                      const isActive = location.pathname.startsWith(item.url);
 
-                  if (collapsed) {
-                    return (
-                      <Tooltip key={item.title}>
-                        <TooltipTrigger asChild>
-                          {navContent}
-                        </TooltipTrigger>
-                        <TooltipContent side="right" className="glass-hud border-primary/10 text-[10px] font-mono-code">
-                          <p className="font-bold">{item.title}</p>
-                          <p className="text-muted-foreground text-[8px]">{item.desc}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  }
+                      const navContent = (
+                        <SidebarMenuItem key={item.title}>
+                          <SidebarMenuButton asChild>
+                            <NavLink
+                              to={item.url}
+                              onClick={handleNavClick}
+                              className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
+                                isActive
+                                  ? 'shadow-[inset_0_0_0_1px_hsl(32_100%_50%/0.15)] bg-white/[0.04]'
+                                  : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
+                              }`}
+                              style={{
+                                ...(isActive ? { background: 'hsl(32 100% 50% / 0.1)', color: 'hsl(32 100% 50%)' } : undefined),
+                                animationDelay: `${0.05 * i}s`,
+                              }}
+                              activeClassName=""
+                            >
+                              <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} style={isActive ? { color: 'hsl(32 100% 50%)', filter: 'drop-shadow(0 0 4px hsl(32 100% 50% / 0.4))' } : undefined} />
+                              {showLabels && (
+                                <div className="flex flex-col">
+                                  <span className="text-xs font-medium">{item.title}</span>
+                                  <span className="text-[9px] text-muted-foreground/60">{item.desc}</span>
+                                </div>
+                              )}
+                              {isActive && showLabels && (
+                                <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(32 100% 50%)', boxShadow: '0 0 6px hsl(32 100% 50% / 0.5)' }} />
+                              )}
+                            </NavLink>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
 
-                  return navContent;
-                })}
-              </TooltipProvider>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                      if (collapsed) {
+                        return (
+                          <Tooltip key={item.title}>
+                            <TooltipTrigger asChild>{navContent}</TooltipTrigger>
+                            <TooltipContent side="right" className="glass-hud border-primary/10 text-[10px] font-mono-code">
+                              <p className="font-bold">{item.title}</p>
+                              <p className="text-muted-foreground text-[8px]">{item.desc}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      }
+
+                      return navContent;
+                    })}
+                  </TooltipProvider>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
       </SidebarContent>
+
 
       {/* Settings & Admin links */}
       <SidebarContent className="mt-auto pb-0">

@@ -1,67 +1,96 @@
+## Diagnóstico da redundância atual
 
-# Waveflamer Plug & Play — Mobile UX + Scanner Hardware (v2, gaps corrigidos)
+Levantamento feito nos 4 arquivos-chave (`AppSidebar.tsx`, `DockBar.tsx`, docks do editor, `CommandCenter.tsx`, `Settings.tsx`).
 
-Revisão do plano anterior após checar o código: `autoDetectDmxAdapter` (linha 257 de `wiredDmxEngine.ts`) já cobre 80% do scanner Web Serial+WebUSB. O novo módulo scanner só precisa **agregar Art-Net e Capacitor USB** por cima do que já existe, sem duplicar lógica. Também aparece que `unifiedDiscovery`/`deviceAggregator`/`portRegistry` (memória do projeto) **não estão importados no path DMX** — o wizard fica standalone pro escopo Waveflamer e não invade essa arquitetura maior.
+**Duplicações reais encontradas:**
 
-## Gaps identificados & mitigações
+1. **Sidebar × DockBar** — os 3 itens principais (Command, Editor 3D, Show Test) + Settings + Admin aparecem literalmente nos dois lugares. E `MainLayout` já esconde o DockBar em `/editor` e `/command`, então a Dock só existe onde a Sidebar também está — dupla navegação para o mesmo destino.
+2. **Sidebar incompleta vs. rotas reais** — `Field Test`, `Offline Fire`, `PCB Viewer` estão na sidebar mas fora da Dock; nenhum agrupamento (tudo em "Módulos" flat).
+3. **Editor 3D** — `TacticalDock`, `RotationDock`, `CommsDock` são três painéis flutuantes independentes, cada um com sua barra de arrastar, título, e sistema de persistência. Ferramentas de transform (Move/Rotate/Scale) aparecem no `TacticalDock` *e* também no gizmo do viewport.
+4. **/command** — `GlobalSafetyBar` (topo global) mostra MODE/STATE/STATUS/DEV/HASH e o cockpit interno do CommandCenter repete vários desses chips (FPS, LINK, STATE) em um LCD próprio.
+5. **Settings** — tabs planas sem agrupamento (Perfil, Hardware, Bridge, Segurança, Aparência, etc. tudo no mesmo nível).
 
-| # | Gap | Mitigação |
-|---|-----|-----------|
-| 1 | `autoDetectDmxAdapter` já existe e faz getPorts()+WebUSB — redundante duplicar | Scanner novo **chama** `autoDetectDmxAdapter({ promptIfMissing: false })` como sub-passo, só adiciona Art-Net + Capacitor USB |
-| 2 | `describeTransportFailure` proposto colide com `REASON_LABEL` já existente em `DMXOutputPanel.tsx` | Mover `REASON_LABEL` para `serialBridge.ts` e exportar como `describeTransportFailure()` com ações PT anexadas; painel consome via import |
-| 3 | Auto-reopen via `navigator.serial` events pode conflitar com listeners que outras camadas já tenham | Registrar UM listener global idempotente em `wiredDmxEngine.ts` com flag `_dmxAutoReopenInstalled` |
-| 4 | localStorage key `fxk.waveflamer.lastPairing.v1` sem cleanup | Cap 1 entrada, versionada, com fallback silencioso em quota-fail (padrão já usado no projeto) |
-| 5 | Wizard como `Sheet` do shadcn pode empilhar sobre `GlobalEStopButton` (z-[9999]) | Sheet fica em `z-[9000]` (abaixo do E-STOP) — E-STOP sempre visível |
-| 6 | Scanner Art-Net dispara UDP mesmo em iOS (indisponível) | Feature-detect antes: `caps.platform === 'ios' && !caps.hasWebSerial` → só oferece Art-Net Wi-Fi, pula scan USB |
-| 7 | `runFixtureTest` cap 25% ignora estado do `SafetyStateMachine` | Bloquear botão de teste quando `workMode === 'real_operation'` (usa `useWorkMode` já existente) — teste é ferramenta de bench, não de show ao vivo |
-| 8 | Nada garante que Capacitor plugin resolveu antes do scan terminar | Scanner tem timeout duro por transporte (800ms USB, 1200ms Art-Net) e retorna resultados parciais |
-| 9 | Wizard mobile 440px pode cortar linhas de transporte com labels PT longos | Truncate + tooltip; badges usam ícones + texto curto (`✓` `—` `⚠` `⏱`) |
-| 10 | Tests atuais cobrem `serialBridge` mas não o novo agregador | Adicionar 5 tests focados: sem hardware, iOS-only-Art-Net, timeout parcial, Capacitor ausente, dedup Web Serial vs WebUSB do mesmo FTDI |
+## O que vou fazer
 
-## Fluxo alvo (mobile 440×799, cabe sem scroll)
+### 1. Sidebar como fonte única de navegação (`AppSidebar.tsx`)
+
+Reagrupar os 6 itens em 3 seções semânticas alinhadas ao WorkMode (Design/Simulação/Operação):
 
 ```text
-┌─────────────────────────────┐   ┌─────────────────────────────┐   ┌─────────────────────────────┐
-│  ← Waveflamer · Conectar    │   │  ● Escaneando… (2/4)        │   │  ✓ FTDI Enttec pronto       │
-│                             │   │                             │   │                             │
-│    [ícone antena+cabo]      │   │   USB Serial   ✓ FTDI       │   │   Universe 1 · 44fps        │
-│                             │   │   USB Nativo   —            │   │   6× Waveflamer · CH 1–36   │
-│    Pluga USB-DMX ou         │   │   WebUSB-FTDI  ✓ fallback   │   │                             │
-│    conecta na rede          │   │   Art-Net Wi-Fi ⏱ scan…     │   │   [ Pulso teste (≤25%) ]   │
-│                             │   │                             │   │   [ Iniciar streaming  ]    │
-│  ┌───────────────────────┐  │   │   [Cancelar]                │   │   ⚙ Configuração manual ▾  │
-│  │   ESCANEAR HARDWARE   │  │   │                             │   │                             │
-│  └───────────────────────┘  │   │                             │   │                             │
-│  ⚙ Configuração manual ▾    │   │                             │   │                             │
-└─────────────────────────────┘   └─────────────────────────────┘   └─────────────────────────────┘
-      Passo 1 · CTA único              Passo 2 · Scanner live            Passo 3 · Pronto + verify
+DESIGN         SIMULAÇÃO         OPERAÇÃO
+├ Editor 3D    ├ Show Test       ├ Command
+                                 ├ Field Test
+                                 ├ Offline Fire
+                                 └ PCB Viewer
 ```
 
-CTAs `min-h-[56px]` iOS-friendly, grid 1-col, `ShowvenQuickPatchPanel` colapsado em "Configuração manual".
+- Cada grupo colapsável (`SidebarGroup` com `defaultOpen` = grupo do rota ativa).
+- Rota ativa continua com dot cyan + glow — sem mudança de paleta.
+- Footer (sound + user + logout) mantido; "Configurações" continua na seção Sistema.
 
-## Arquivos
+### 2. DockBar deixa de ser navegação — vira **atalho contextual** (`DockBar.tsx`)
 
-**Criar**
-- `src/lib/fxkDmxHardwareScanner.ts` — agregador honesto (~140 linhas; delega Web Serial+WebUSB pra `autoDetectDmxAdapter`, adiciona Art-Net UDP + Capacitor USB, timeouts por transporte)
-- `src/lib/waveflamerPairingMemory.ts` — persist/restore last pairing
-- `src/components/editor/dmx/WaveflamerPairingWizard.tsx` — Sheet mobile-first, 3 steps (~320 linhas)
-- `src/components/editor/dmx/HardwareScanRow.tsx` — linha por transporte com badge honesto
-- `src/__tests__/fxkDmxHardwareScanner.spec.ts` — 5 casos (ver gap 10)
+O DockBar atual replica a sidebar. Vou:
 
-**Editar**
-- `src/lib/transport/serialBridge.ts` — `openSerialLink({ preferAuthorized })` + export `describeTransportFailure(reason): { label, action }`
-- `src/lib/wiredDmxEngine.ts` — `installDmxAutoReopen()` idempotente + `reopenLastKnown()`
-- `src/components/editor/dmx/DMXOutputPanel.tsx` — botão primário "Conectar Waveflamers", collapse do painel avançado, consome `describeTransportFailure`
+- **Remover** os itens de navegação (Command / Editor / Show Test / Settings / Admin).
+- **Transformar** em barra flutuante de **ações rápidas por contexto**: E-STOP (só em rotas operacionais), toggle de som, toggle Assistant (JOI), atalho "voltar ao editor" quando estiver em outra página do design domain.
+- Em rotas puramente de leitura (dashboards, settings) o DockBar simplesmente não monta.
+- Isso elimina ~120 linhas duplicadas e libera o rodapé mobile.
 
-## Fora de escopo (reforçado)
+### 3. Editor — consolidar 3 docks flutuantes em **um só painel modular**
 
-- Zero mudança em `CommandBus` / `SafetyStateMachine` / `workMode` / `uiCommandGateway` / `GlobalEStopButton`.
-- Não toca `unifiedDiscovery` / `deviceAggregator` / `portRegistry` (arquitetura hardware maior fica pra outra rodada).
-- Não adiciona novo perfil DMX nem novo transporte físico.
-- `runFixtureTest` continua exatamente como está (cap 25%, safe-idle no final).
+Criar `EditorToolDock` (novo) que hospeda os três grupos hoje separados como abas verticais:
 
-## Verificação
+```text
+┌─┐
+│T│ Transform (ex-TacticalDock)
+│R│ Rotation  (ex-RotationDock)
+│C│ Comms     (ex-CommsDock)
+└─┘
+```
 
-- 5 unit tests novos no scanner (mocks de `navigator.serial`/`usb` + Capacitor ausente + UDP timeout).
-- Playwright shell: viewport 440×799, montar `DMXOutputPanel`, screenshot dos 3 passos do wizard, validar `min-h-[56px]` nos CTAs e que scanner retorna 0 resultados sintéticos no sandbox sem hardware.
-- Build + typecheck limpos (harness roda automático).
+- Uma única barra arrastável, uma única persistência de posição.
+- Remove atalhos duplicados (Move/Rotate/Scale que já existem no gizmo aparecem só quando a aba Transform está aberta).
+- `RotationDock`/`CommsDock`/`TacticalDock` viram sub-componentes puros consumidos pelo novo host — **zero mudança de lógica**, só chrome.
+
+### 4. `/command` — cockpit sem chips repetidos
+
+- Remover do LCD interno do CommandCenter os chips que o `GlobalSafetyBar` já mostra (MODE, STATE, HASH). Manter só o que é específico do cockpit: FPS, PKT rate, RSSI 433/2.4G, U/CH.
+- Padronizar todos os chips restantes com `.ds-status-*` do design system (hoje há classes ad-hoc misturadas).
+
+### 5. Settings — 4 grupos, uma coluna de navegação lateral
+
+Substituir as tabs planas por sidebar interna com 4 grupos:
+
+```text
+CONTA          HARDWARE         SEGURANÇA        SISTEMA
+├ Perfil       ├ Bridge         ├ Auth 2FA       ├ Aparência
+├ Preferências ├ FXK16 Field    ├ Auditoria      ├ Sound
+                ├ DMX Budget                     └ Diagnóstico
+```
+
+Cada grupo colapsável; navegação por `?section=` na URL para deep-link.
+
+## O que **NÃO** muda
+
+- Nada do pipeline de safety (uiCommandGateway, GlobalSafetyBar, E-STOP hold-600ms, workMode).
+- Paleta Vantablack + cyan-dessat 190°70%58% (Core memory).
+- Rotas: nenhuma criada/deletada nesta rodada — só reagrupamento visual. (Aplicar o ROUTE_AUDIT.md fica para rodada dedicada.)
+- Lógica de todas as páginas: só chrome de menu.
+- Atalhos de teclado (V/W/E/R/L/A) do editor.
+
+## Detalhes técnicos
+
+- Novo componente: `src/components/editor/EditorToolDock.tsx` — recebe os 3 sub-docks como filhos, gerencia posição via `DraggableFloatingPanel` existente.
+- `TacticalDock`/`RotationDock`/`CommsDock` mantidos mas exportam agora um `<TacticalDockContent />` sem `DraggableFloatingPanel` wrapper (backwards-compat mantida com prop `standalone`).
+- `MainLayout.tsx`: substitui 3 `<Suspense>` por 1 `<EditorToolDock />`.
+- `DockBar.tsx`: rewrite mínimo (~80 linhas) só com ações contextuais; `DOCK_MAIN`/`DOCK_SYSTEM` removidos.
+- `AppSidebar.tsx`: refatorar `navItems` para `navGroups: { label; items }[]` e emitir `<SidebarGroup>` por grupo.
+- `Settings.tsx`: envolver conteúdo em `<SidebarProvider>` interno + `useSearchParams` para `?section=`.
+- Rodar `tsgo` + tests (`vitest run`) para garantir zero regressão.
+
+## Escopo desta rodada
+
+Fases 1, 2, 3, 5 em paralelo (arquivos independentes). Fase 4 (`/command` chip cleanup) por último porque depende de olhar os chips já novos do `GlobalSafetyBar` renderizados.
+
+Aprovar para eu executar?

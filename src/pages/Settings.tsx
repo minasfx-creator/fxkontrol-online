@@ -52,6 +52,12 @@ export default function Settings() {
     );
   }
 
+  const sections = [
+    { id: 'perfil', label: 'Perfil' },
+    { id: 'bridge', label: 'FXK Relay Bridge' },
+    { id: 'sistema', label: 'Sistema' },
+  ];
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
@@ -74,6 +80,24 @@ export default function Settings() {
           </Button>
         )}
       </div>
+
+      {/* Section anchors */}
+      <nav className="flex flex-wrap gap-1.5 -mt-2" aria-label="Seções">
+        {sections.map(s => (
+          <a
+            key={s.id}
+            href={`#${s.id}`}
+            className="px-2.5 py-1 rounded-md text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-primary hover:bg-primary/5 border border-transparent hover:border-primary/20 transition-colors"
+          >
+            {s.label}
+          </a>
+        ))}
+      </nav>
+
+      <section id="perfil" className="scroll-mt-16">
+        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</p>
+      </section>
+
 
       {/* Profile Card */}
       <div className="rounded-xl border p-5 space-y-5" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.1)' }}>
@@ -152,24 +176,28 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* FXK RELAY Bridge (pareamento + tokens + health) */}
-      <BridgeSection />
+      <section id="bridge" className="scroll-mt-16 space-y-2">
+        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</p>
+        <BridgeSection />
+      </section>
 
-      {/* Session info */}
-
-      <div className="rounded-xl border p-4 space-y-2" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.08)' }}>
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Sessão Ativa</p>
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <span className="text-muted-foreground">UID:</span>{' '}
-            <span className="font-mono text-[10px] text-foreground/70">{user?.id?.slice(0, 8)}…</span>
-          </div>
-          <div>
-            <span className="text-muted-foreground">Último login:</span>{' '}
-            <span className="font-mono text-[10px] text-foreground/70">{user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleDateString('pt-BR') : '—'}</span>
+      <section id="sistema" className="scroll-mt-16 space-y-2">
+        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ Sistema</p>
+        <div className="rounded-xl border p-4 space-y-2" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.08)' }}>
+          <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Sessão Ativa</p>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <span className="text-muted-foreground">UID:</span>{' '}
+              <span className="font-mono text-[10px] text-foreground/70">{user?.id?.slice(0, 8)}…</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Último login:</span>{' '}
+              <span className="font-mono text-[10px] text-foreground/70">{user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleDateString('pt-BR') : '—'}</span>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
+
     </div>
   );
 }
