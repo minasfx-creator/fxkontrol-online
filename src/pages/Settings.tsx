@@ -52,6 +52,12 @@ export default function Settings() {
     );
   }
 
+  const sections = [
+    { id: 'perfil', label: 'Perfil' },
+    { id: 'bridge', label: 'FXK Relay Bridge' },
+    { id: 'sistema', label: 'Sistema' },
+  ];
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
@@ -74,6 +80,24 @@ export default function Settings() {
           </Button>
         )}
       </div>
+
+      {/* Section anchors */}
+      <nav className="flex flex-wrap gap-1.5 -mt-2" aria-label="Seções">
+        {sections.map(s => (
+          <a
+            key={s.id}
+            href={`#${s.id}`}
+            className="px-2.5 py-1 rounded-md text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-primary hover:bg-primary/5 border border-transparent hover:border-primary/20 transition-colors"
+          >
+            {s.label}
+          </a>
+        ))}
+      </nav>
+
+      <section id="perfil" className="scroll-mt-16">
+        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</p>
+      </section>
+
 
       {/* Profile Card */}
       <div className="rounded-xl border p-5 space-y-5" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.1)' }}>
