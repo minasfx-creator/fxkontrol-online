@@ -199,7 +199,9 @@ export default function CommandCenter() {
   const [swapPhase, setSwapPhase] = useState<'idle' | 'out' | 'in'>('idle');
   const [swapFlash, setSwapFlash] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // Derive initial category from initialMode
+  const [modeQuery, setModeQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   const initialCategoryIndex = useMemo(() => {
     const idx = MODE_SECTIONS.findIndex(s => s.modes.some(m => m.key === initialMode));
     return idx >= 0 ? idx : 0;
