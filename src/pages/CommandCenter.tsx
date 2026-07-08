@@ -3,7 +3,7 @@
  * 7 focused consoles: 4 main + Show Control + Module + DMX Monitor
  * Landscape mobile: game-style HUD with side rail + top bar
  */
-import { useState, useCallback, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { StatusChips, SidebarStatusWidget } from '@/components/editor/CommandStatusIndicators';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ambientSound } from '@/lib/ambientSound';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import {
   Zap, Flame, Gauge, Layers, Activity, Cpu, Radio,
   Shield, Map, Menu, Maximize, AlertOctagon, Target,
-  FileText, FileOutput, Wifi, BookOpen, Gamepad2, FileCode2, FileBarChart
+  FileText, FileOutput, Wifi, BookOpen, Gamepad2, FileCode2, FileBarChart, Search, X
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
