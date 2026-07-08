@@ -689,9 +689,11 @@ export default function CommandCenter() {
           <div className="px-2.5 pt-3 pb-2">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              aria-label={sidebarCollapsed ? 'Expandir navegação de consoles' : 'Recolher navegação de consoles'}
+              aria-expanded={!sidebarCollapsed}
               className={cn(
                 "w-full rounded-lg border transition-all duration-500 ease-expo-out",
-                "hover:border-primary/15 active:scale-[0.97]",
+                "hover:border-primary/15 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                 sidebarCollapsed ? "p-2.5" : "px-3.5 py-2.5"
               )}
               style={{
