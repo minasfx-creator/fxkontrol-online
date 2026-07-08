@@ -426,34 +426,41 @@ export default function CommandCenter() {
             <TacticalMinimap accentColor={accent.color} width={100} height={80} />
 
             {/* ═══ FF Quick-Action Bar (floating, bottom-right) ═══ */}
-            <div className="ff-quick-actions">
+            <div className="ff-quick-actions" role="toolbar" aria-label="Ações rápidas">
               {/* E-STOP */}
               <button
                 onClick={() => { useLiveSfxStore.getState().clearAll(); }}
-                className="ff-action-ring w-10 h-10"
+                className="ff-action-ring w-11 h-11"
+                aria-label="Parada de emergência: limpar efeitos ativos"
+                title="E-STOP"
               >
-                <AlertOctagon className="w-4 h-4 text-destructive" />
+                <AlertOctagon className="w-4 h-4 text-destructive" aria-hidden="true" />
               </button>
-              {/* ARM/SAFE */}
-              <button
+              {/* ARM/SAFE indicator */}
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label={isArmed ? 'Sistema armado' : 'Sistema em modo seguro'}
                 className={cn(
-                  "h-7 px-2.5 rounded-full text-[7px] font-black font-mono tracking-wider border transition-all",
+                  "h-7 px-2.5 rounded-full text-[9px] font-black font-mono tracking-wider border flex items-center transition-all",
                   isArmed
                     ? "bg-destructive/20 border-destructive/40 text-destructive"
-                    : "bg-muted/40 border-border/20 text-muted-foreground/50"
+                    : "bg-muted/40 border-border/40 text-muted-foreground"
                 )}
               >
                 {isArmed ? 'ARMED' : 'SAFE'}
-              </button>
+              </div>
               {/* Fullscreen */}
               <button
                 onClick={() => {
                   if (document.fullscreenElement) { document.exitFullscreen(); }
                   else { document.documentElement.requestFullscreen?.(); }
                 }}
-                className="w-7 h-7 flex items-center justify-center rounded-full bg-muted/30 border border-border/20"
+                className="w-11 h-11 flex items-center justify-center rounded-full bg-muted/30 border border-border/40"
+                aria-label="Alternar tela cheia"
+                title="Tela cheia"
               >
-                <Maximize className="w-3 h-3 text-muted-foreground/60" />
+                <Maximize className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
             </div>
           </div>
