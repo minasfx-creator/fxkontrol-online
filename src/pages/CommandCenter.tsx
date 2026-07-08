@@ -596,6 +596,7 @@ export default function CommandCenter() {
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <nav
+            aria-label="Categorias de consoles"
             className="pointer-events-auto mx-2 mb-1 rounded-2xl px-1 py-1 flex items-center justify-around"
             style={{
               background: 'hsl(220 22% 3% / 0.9)',
@@ -605,6 +606,7 @@ export default function CommandCenter() {
               boxShadow: '0 8px 32px hsl(0 0% 0% / 0.5)',
             }}
           >
+            <div role="tablist" aria-label="Categorias" className="flex items-center justify-around w-full">
             {MOBILE_CATEGORIES.map((cat, idx) => {
               const isActive = mobileCategory === idx;
               const Icon = cat.icon;
@@ -612,8 +614,11 @@ export default function CommandCenter() {
               return (
                 <button
                   key={cat.label}
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`${cat.label} — ${sectionModes.length} consoles`}
                   onClick={() => setMobileCategory(idx)}
-                  className={cn("ff-hex-category active:scale-90", isActive && "active")}
+                  className={cn("ff-hex-category active:scale-90 min-h-11 min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-xl", isActive && "active")}
                 >
                   <div className={cn(
                     "w-9 h-9 rounded-full flex items-center justify-center border-2 transition-all",
@@ -623,19 +628,20 @@ export default function CommandCenter() {
                   )} style={isActive ? {
                     boxShadow: '0 0 10px hsl(var(--primary) / 0.3)',
                   } : undefined}>
-                    <Icon className={cn("w-4 h-4 transition-colors", isActive ? "text-primary" : "text-muted-foreground/35")} />
+                    <Icon aria-hidden="true" className={cn("w-4 h-4 transition-colors", isActive ? "text-primary" : "text-muted-foreground")} />
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className={cn("text-[7px] font-bold font-mono tracking-[0.15em] uppercase", isActive ? "text-primary" : "text-muted-foreground/30")}>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    <span className={cn("text-[9px] font-bold font-mono tracking-[0.15em] uppercase", isActive ? "text-primary" : "text-muted-foreground")}>
                       {cat.label}
                     </span>
-                    <span className={cn("text-[6px] font-mono tabular-nums", isActive ? "text-primary/50" : "text-muted-foreground/20")}>
+                    <span className={cn("text-[8px] font-mono tabular-nums", isActive ? "text-primary/70" : "text-muted-foreground/60")}>
                       {sectionModes.length}
                     </span>
                   </div>
                 </button>
               );
             })}
+            </div>
           </nav>
         </div>
       </div>
