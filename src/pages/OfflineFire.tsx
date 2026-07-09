@@ -637,6 +637,24 @@ export default function OfflineFire() {
           </section>
         )}
 
+        {/* ─── SUPER DMX · FX Commander console (main firing surface) ─── */}
+        <section
+          aria-label="Super DMX · FX Commander"
+          className="rounded-md border-2 border-cyan-500/30 bg-gradient-to-b from-cyan-950/10 to-black shadow-[inset_0_1px_0_rgba(0,220,255,0.08),0_8px_24px_-8px_rgba(0,180,220,0.25)] overflow-hidden"
+        >
+          <div className="flex items-center gap-2 px-3 py-1.5 border-b border-cyan-500/20 bg-black/60">
+            <div className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(0,220,255,0.8)] animate-pulse" aria-hidden="true" />
+            <span className="text-[10px] font-black tracking-[0.25em] text-cyan-200 uppercase">Super DMX · FX Commander 2.0</span>
+            <span className="ml-auto text-[9px] font-mono text-cyan-500/70 tracking-widest uppercase">
+              U{cfg.universe} · CH{cfg.startChannel}–{cfg.startChannel + 15} · {link.state.toUpperCase()}
+            </span>
+          </div>
+          <div className="min-h-[560px] bg-[hsl(220_12%_5%)]">
+            <LiveFiringPanel standalone initialMode="super_dmx" />
+          </div>
+        </section>
+
+
         {/* Real Mode Gate — key-switch style */}
         {mode !== 'real_operation' && (
           <div className="rounded-md border-2 border-amber-500/50 bg-gradient-to-b from-amber-950/30 to-black p-4 space-y-3 shadow-[inset_0_1px_0_rgba(255,180,0,0.15)]">
