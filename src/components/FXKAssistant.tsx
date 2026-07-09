@@ -1341,7 +1341,11 @@ export function FXKAssistant() {
               className="bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
               onClick={() => {
                 setShowCreditsModal(false);
-                window.location.href = '/settings';
+                const projectId = extractLovableProjectId();
+                const url = projectId
+                  ? `https://lovable.dev/projects/${projectId}/settings?tab=plans`
+                  : '/settings';
+                window.open(url, '_blank', 'noopener,noreferrer');
               }}
             >
               <Settings className="h-4 w-4 mr-1" />
@@ -1352,4 +1356,18 @@ export function FXKAssistant() {
       </Dialog>
     </div>
   );
+}
+
+/** Extract the Lovable project id from preview/published hostnames when possible. */
+function extractLovableProjectId(): string | null {
+  try {
+    const host = window.location.hostname;
+    // Preview host: id-preview--<uuid>.lovable.app
+    const previewMatch = host.match(/id-preview--([a-f0-9-]{36})\.lovable\.app$/i);
+    if (previewMatch) return previewMatch[1];
+    // Legacy lovableproject.com host: <uuid>.lovableproject.com
+    const legacyMatch = host.match(/^([a-f0-9-]{36})\.lovableproject\.com$/i);
+    if (legacyMatch) return legacyMatch[1];
+  } catch { /* noop */ }
+  return null;
 }
