@@ -160,7 +160,9 @@ async function streamChat(
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
     if (resp.status === 402) {
-      throw new Error('Créditos AI esgotados. Adicione créditos no workspace (Settings → Plans & credits) para continuar usando a Joi.');
+      const e = new Error('Créditos AI esgotados. Adicione créditos no workspace (Settings → Plans & credits) para continuar usando a Joi.');
+      (e as any).code = 'AI_CREDITS_EXHAUSTED';
+      throw e;
     }
     if (resp.status === 429) {
       throw new Error('Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.');
