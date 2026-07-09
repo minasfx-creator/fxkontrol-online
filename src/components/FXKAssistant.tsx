@@ -417,6 +417,7 @@ export function FXKAssistant() {
   const [connectionOk, setConnectionOk] = useState<boolean | null>(null);
   const [statusText, setStatusText] = useState('COMPANION ONLINE');
   const [joiEmotion, setJoiEmotion] = useState<JoiEmotion>('caring');
+  const [showCreditsModal, setShowCreditsModal] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
