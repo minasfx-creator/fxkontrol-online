@@ -1316,6 +1316,40 @@ export function FXKAssistant() {
           </button>
         </div>
       )}
+
+      {/* AI credits exhausted modal */}
+      <Dialog open={showCreditsModal} onOpenChange={setShowCreditsModal}>
+        <DialogContent className="sm:max-w-md border-amber-500/30 bg-[hsl(220_22%_6%)] text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-400">
+              <CreditCard className="h-5 w-5" />
+              Créditos de IA esgotados
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground pt-2">
+              Os créditos do workspace para a Joi acabaram. Para continuar usando o assistente de IA, adicione mais créditos em <strong>Settings → Plans & credits</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="text-sm text-muted-foreground space-y-2 py-2">
+            <p>Enquanto isso, todos os outros recursos da plataforma continuam funcionando normalmente.</p>
+          </div>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+            <Button variant="ghost" onClick={() => setShowCreditsModal(false)}>
+              Fechar
+            </Button>
+            <Button
+              variant="default"
+              className="bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
+              onClick={() => {
+                setShowCreditsModal(false);
+                window.location.href = '/settings';
+              }}
+            >
+              <Settings className="h-4 w-4 mr-1" />
+              Ir para Planos e créditos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
