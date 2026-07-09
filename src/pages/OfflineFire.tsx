@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
+import LiveFiringPanel from '@/components/editor/LiveFiringPanel';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
 import { useSfxChannelStore } from '@/store/useSfxChannelStore';
