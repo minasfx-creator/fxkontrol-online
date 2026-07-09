@@ -156,9 +156,16 @@ async function streamChat(
   });
 
   if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ error: 'Erro de conexão' }));
+    const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
+    if (resp.status === 402) {
+      throw new Error('Créditos AI esgotados. Adicione créditos no workspace (Settings → Plans & credits) para continuar usando a Joi.');
+    }
+    if (resp.status === 429) {
+      throw new Error('Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.');
+    }
     throw new Error(err.error || `HTTP ${resp.status}`);
   }
+
 
   if (!resp.body) throw new Error('No stream body');
 
