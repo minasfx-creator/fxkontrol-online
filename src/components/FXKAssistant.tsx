@@ -663,6 +663,9 @@ export function FXKAssistant() {
     } catch (e: any) {
       if (e.name !== 'AbortError') {
         setMessages(prev => [...prev, { role: 'assistant', content: `⚠ ${e.message}`, ts: Date.now() }]);
+        if (e.code === 'AI_CREDITS_EXHAUSTED' || e.message?.includes('Créditos AI esgotados')) {
+          setShowCreditsModal(true);
+        }
       }
       setLoading(false);
     }
