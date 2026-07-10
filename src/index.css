@@ -2207,9 +2207,5 @@ button:active {
     opacity: 1 !important;
   }
 
-  /* Alvo de toque mínimo 44×44 para botões operacionais */
-  button:not([data-size="icon-sm"]):not(.h-6):not(.h-7):not(.h-8) {
-    min-height: 44px;
-  }
-}
+
 
