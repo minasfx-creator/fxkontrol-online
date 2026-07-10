@@ -3,10 +3,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Rocket, Globe, Wifi, Radio, Zap, CheckCircle2, XCircle, 
-  ArrowLeft, Shield, Activity, Timer
+import {
+  Rocket, Globe, Wifi, Radio, Zap, CheckCircle2, XCircle,
+  Shield, Activity, Timer
 } from 'lucide-react';
+
 import { runShowTest, VenueResult, TransportType, TransportMetrics } from '@/services/showTestEngine';
 
 const TRANSPORT_LABELS: Record<TransportType, { label: string; icon: React.ReactNode; color: string }> = {
