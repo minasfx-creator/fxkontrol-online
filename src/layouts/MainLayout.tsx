@@ -68,8 +68,8 @@ export default function MainLayout() {
 
   // Desktop keeps the persistent sidebar as sole nav. DockBar is mobile-only
   // (sidebar collapses into an offcanvas Sheet there), preventing nav duplication.
-  const showDock = false;
   const showMobileDock = !isEditor && !isCommand && isMobile;
+
 
   // Start ambient hum on first user gesture
   useEffect(() => {
