@@ -13,11 +13,11 @@ import { useSceneStore } from '@/store/useSceneStore';
 import {
   Clapperboard,
   Crosshair, Rocket,
-  Settings, Shield,
+  Settings,
 } from 'lucide-react';
-import { useAdminRole } from '@/hooks/useAdminRole';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
+
 
 interface DockItem {
   icon: typeof Clapperboard;
