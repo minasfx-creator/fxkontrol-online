@@ -16,7 +16,7 @@ export default function Settings() {
   const { user } = useAuth();
   const { profile, loading, updateProfile } = useProfile();
   const { isAdmin } = useAdminRole();
-  const navigate = useNavigate();
+
 
   const [form, setForm] = useState({
     display_name: '',
