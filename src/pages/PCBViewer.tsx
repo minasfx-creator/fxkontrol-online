@@ -3,9 +3,10 @@
  */
 import { Suspense, useState, useCallback } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Environment, ContactShadows, PerspectiveCamera } from '@react-three/drei';
+import { OrbitControls, ContactShadows, PerspectiveCamera } from '@react-three/drei';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
-import { ArrowLeft, RotateCcw, Layers, Eye } from 'lucide-react';
+import { ArrowLeft, Layers } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import PCBBoard from '@/components/pcb-viewer/PCBBoard';

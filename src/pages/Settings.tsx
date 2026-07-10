@@ -7,15 +7,16 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
-import { useNavigate } from 'react-router-dom';
 import { BridgeSection } from '@/components/settings/BridgeSection';
+
+
 
 
 export default function Settings() {
   const { user } = useAuth();
   const { profile, loading, updateProfile } = useProfile();
   const { isAdmin } = useAdminRole();
-  const navigate = useNavigate();
+
 
   const [form, setForm] = useState({
     display_name: '',
@@ -68,18 +69,8 @@ export default function Settings() {
           </h1>
           <p className="text-xs text-muted-foreground font-mono">Perfil · Preferências · Segurança</p>
         </div>
-        {isAdmin && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2 border-primary/30 text-primary hover:bg-primary/10"
-            onClick={() => navigate('/admin')}
-          >
-            <Shield className="h-3.5 w-3.5" />
-            <span className="text-xs font-mono">ADMIN</span>
-          </Button>
-        )}
       </div>
+
 
       {/* Section anchors */}
       <nav className="flex flex-wrap gap-1.5 -mt-2" aria-label="Seções">

@@ -18,16 +18,15 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { commandBus } from '@/core/command/CommandBus';
 import { useWorkMode, setWorkMode, getWorkMode, type WorkMode } from '@/lib/workMode';
 import { useHoldToConfirm } from '@/hooks/useHoldToConfirm';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, ShieldAlert, Flame,
-  RefreshCw, Zap, RadioTower, Link2, Link2Off, Settings2,
-  Radio, Signal, Battery, Cpu,
+  Zap, RadioTower, Link2, Link2Off, Settings2,
+  Radio, Battery, Cpu,
 } from 'lucide-react';
+
 
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
 import LiveFiringPanel from '@/components/editor/LiveFiringPanel';
