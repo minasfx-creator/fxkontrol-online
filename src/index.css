@@ -8,33 +8,37 @@
   :root {
     /* FX KONTROL — Tactical Command Interface */
     --background: 0 0% 2%;
-    --foreground: 180 8% 88%;
+    /* AAA visibility pass: fg L 88 → 96 (contrast ~18:1 sobre bg 2%) */
+    --foreground: 180 10% 96%;
 
     --card: 220 18% 6%;
-    --card-foreground: 180 8% 88%;
+    --card-foreground: 180 10% 96%;
 
     --popover: 220 16% 8%;
-    --popover-foreground: 180 8% 88%;
+    --popover-foreground: 180 10% 96%;
 
-    --primary: 32 100% 50%;
+    --primary: 32 100% 58%;
     --primary-foreground: 220 20% 3%;
 
     --secondary: 220 14% 10%;
-    --secondary-foreground: 180 10% 72%;
+    /* AAA: 72 → 84 */
+    --secondary-foreground: 180 12% 84%;
 
     --muted: 220 12% 12%;
-    /* Field-readability: bumped from 42% → 58% L for WCAG AA under sunlight (still hierarchy vs fg 88%) */
-    --muted-foreground: 200 10% 58%;
+    /* AAA: bumped 58 → 72 L (contrast ~9.5:1 vs bg) — hierarquia preservada vs fg 96 */
+    --muted-foreground: 200 14% 72%;
 
-    --accent: 32 100% 50%;
+    --accent: 32 100% 58%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 85% 48%;
+    --destructive: 0 90% 58%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 15% 10%;
-    --input: 220 14% 12%;
-    --ring: 32 100% 50%;
+    /* AAA: bordas visíveis sob sol (10 → 22 L) */
+    --border: 220 14% 22%;
+    --input: 220 14% 20%;
+    --ring: 32 100% 62%;
+
 
     --radius: 0.75rem;
 
