@@ -39,7 +39,6 @@ const DOCK_SYSTEM: DockItem[] = [
 export default function DockBar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAdmin } = useAdminRole();
   const isMobile = useIsMobile();
   const arMode = useSceneStore(s => s.environment.arMode);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -49,8 +48,8 @@ export default function DockBar() {
   const allItems = [
     ...DOCK_MAIN,
     ...DOCK_SYSTEM,
-    ...(isAdmin ? [{ icon: Shield, label: 'Admin', path: '/admin', accent: 'hsl(270 60% 50%)' } as DockItem] : []),
   ];
+
   const separatorIndex = DOCK_MAIN.length;
 
   const handleClick = useCallback((path: string) => {
