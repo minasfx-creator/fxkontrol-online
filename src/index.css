@@ -2162,3 +2162,54 @@ button:active {
 .joi-eye-shimmer {
   animation: joi-eye-shimmer 3s ease-in-out infinite;
 }
+
+/* ============================================================ */
+/* AAA VISIBILITY PASS — brilho máximo para operação em campo   */
+/* ============================================================ */
+@layer utilities {
+  /* Focus-visible universal: anel cyan grosso — nunca perde onde está o foco */
+  *:focus-visible {
+    outline: 2px solid hsl(190 100% 62%) !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 4px hsl(190 100% 62% / 0.25) !important;
+  }
+
+  /* Piso de opacidade em texto: nada abaixo de 0.75 vira invisível sob sol.
+     Corrige o padrão comum `text-muted-foreground/50` que colapsa a hierarquia. */
+  .text-muted-foreground\/40,
+  .text-muted-foreground\/50,
+  .text-muted-foreground\/60,
+  .text-foreground\/40,
+  .text-foreground\/50,
+  .text-foreground\/60 {
+    opacity: 1 !important;
+    color: hsl(var(--muted-foreground)) !important;
+  }
+
+  /* Bordas de baixa opacidade em chrome operacional: mínimo 40% para contraste */
+  .border-border\/5,
+  .border-border\/10,
+  .border-border\/20,
+  .border-border\/30 {
+    border-color: hsl(var(--border) / 0.55) !important;
+  }
+
+  /* Utility on-demand para máxima visibilidade em um bloco */
+  .ds-max-vis {
+    color: hsl(0 0% 100%);
+    text-shadow: 0 1px 2px hsl(0 0% 0% / 0.9);
+    letter-spacing: 0.01em;
+  }
+
+  /* Placeholder legível: nunca abaixo de 70% L */
+  ::placeholder {
+    color: hsl(200 12% 68%) !important;
+    opacity: 1 !important;
+  }
+
+  /* Alvo de toque mínimo 44×44 para botões operacionais */
+  button:not([data-size="icon-sm"]):not(.h-6):not(.h-7):not(.h-8) {
+    min-height: 44px;
+  }
+}
+
