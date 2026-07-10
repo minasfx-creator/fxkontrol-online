@@ -204,7 +204,7 @@ export default function MainLayout() {
       {/* PANIC floating button removed — Editor é zona de criação;
           E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
 
-      {(showDock || showMobileDock) && <DockBar />}
+      {showMobileDock && <DockBar />}
 
       {/* Dev-only render counter overlay */}
       <Suspense fallback={null}>
