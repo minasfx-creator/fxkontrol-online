@@ -57,7 +57,8 @@ export default function DockBar() {
     ...DOCK_SYSTEM,
   ];
 
-  const separatorIndex = DOCK_MAIN.length;
+  // Separadores espelham os grupos da AppSidebar: Design | Simulação | Operação | Sistema
+  const separatorIndices = new Set<number>([1, 2, DOCK_MAIN.length]);
 
   const handleClick = useCallback((path: string) => {
     ambientSound.play('click');
