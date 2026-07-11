@@ -14,6 +14,9 @@ import {
   Clapperboard,
   Crosshair, Rocket,
   Settings,
+  TestTube,
+  Flame,
+  Cpu,
 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -26,10 +29,14 @@ interface DockItem {
   accent?: string;
 }
 
+// Sincronizado com AppSidebar (Simulação + Operação + Sistema)
 const DOCK_MAIN: DockItem[] = [
-  { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
   { icon: Clapperboard, label: 'Editor 3D', path: '/editor', accent: 'hsl(32 100% 50%)' },
   { icon: Rocket, label: 'Show Test', path: '/show-test' },
+  { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
+  { icon: TestTube, label: 'Field Test', path: '/field-test' },
+  { icon: Flame, label: 'Offline Fire', path: '/offline-fire', accent: 'hsl(20 95% 55%)' },
+  { icon: Cpu, label: 'PCB Viewer', path: '/pcb-viewer' },
 ];
 
 const DOCK_SYSTEM: DockItem[] = [
@@ -177,7 +184,7 @@ export default function DockBar() {
                             color: isActive ? accentColor : 'hsl(var(--muted-foreground) / 0.35)',
                           }}
                         >
-                          {{ Command: 'CMD', 'Editor 3D': 'Editor', Training: 'Train', 'Field Test': 'Field', 'Show Test': 'Show', Dashboard: 'Home' }[item.label] ?? item.label}
+                          {{ Command: 'CMD', 'Editor 3D': 'Editor', Training: 'Train', 'Field Test': 'Field', 'Show Test': 'Show', 'Offline Fire': 'Fire', 'PCB Viewer': 'PCB', Dashboard: 'Home' }[item.label] ?? item.label}
                         </span>
                       )}
                       {isActive && (
