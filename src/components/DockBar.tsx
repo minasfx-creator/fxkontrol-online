@@ -140,7 +140,7 @@ export default function DockBar() {
 
             return (
               <React.Fragment key={item.path}>
-                {i === separatorIndex && (
+                {separatorIndices.has(i) && (
                   <div className={cn(
                     "rounded-full self-center",
                     isMobile ? "w-[2px] h-6 mx-0.5" : "w-[1px] h-6 mx-0.5"
