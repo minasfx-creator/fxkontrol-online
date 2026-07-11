@@ -185,7 +185,7 @@ export default function DockBar() {
                             color: isActive ? accentColor : 'hsl(var(--muted-foreground) / 0.35)',
                           }}
                         >
-                          {{ Command: 'CMD', 'Editor 3D': 'Editor', Training: 'Train', 'Field Test': 'Field', 'Show Test': 'Show', 'Offline Fire': 'Fire', 'PCB Viewer': 'PCB', Dashboard: 'Home' }[item.label] ?? item.label}
+                          {{ Command: 'CMD', 'Editor 3D': 'Editor', 'Field Test': 'Field', 'Show Test': 'Show', 'Offline Fire': 'Fire', 'PCB Viewer': 'PCB' }[item.label] ?? item.label}
                         </span>
                       )}
                       {isActive && (
