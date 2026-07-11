@@ -57,7 +57,8 @@ export default function DockBar() {
     ...DOCK_SYSTEM,
   ];
 
-  const separatorIndex = DOCK_MAIN.length;
+  // Separadores espelham os grupos da AppSidebar: Design | Simulação | Operação | Sistema
+  const separatorIndices = new Set<number>([1, 2, DOCK_MAIN.length]);
 
   const handleClick = useCallback((path: string) => {
     ambientSound.play('click');
@@ -139,7 +140,7 @@ export default function DockBar() {
 
             return (
               <React.Fragment key={item.path}>
-                {i === separatorIndex && (
+                {separatorIndices.has(i) && (
                   <div className={cn(
                     "rounded-full self-center",
                     isMobile ? "w-[2px] h-6 mx-0.5" : "w-[1px] h-6 mx-0.5"
@@ -184,7 +185,7 @@ export default function DockBar() {
                             color: isActive ? accentColor : 'hsl(var(--muted-foreground) / 0.35)',
                           }}
                         >
-                          {{ Command: 'CMD', 'Editor 3D': 'Editor', Training: 'Train', 'Field Test': 'Field', 'Show Test': 'Show', 'Offline Fire': 'Fire', 'PCB Viewer': 'PCB', Dashboard: 'Home' }[item.label] ?? item.label}
+                          {{ Command: 'CMD', 'Editor 3D': 'Editor', 'Field Test': 'Field', 'Show Test': 'Show', 'Offline Fire': 'Fire', 'PCB Viewer': 'PCB' }[item.label] ?? item.label}
                         </span>
                       )}
                       {isActive && (
