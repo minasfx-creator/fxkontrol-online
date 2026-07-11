@@ -530,6 +530,14 @@ export default function OfflineFire() {
         <div className="max-w-6xl mx-auto px-3 py-2.5 flex items-center gap-3 flex-wrap">
           {/* Brand plate */}
           <div className="flex items-center gap-2 shrink-0 pr-3 border-r border-zinc-800">
+            <Link
+              to="/command"
+              aria-label="Voltar ao Command Center"
+              title="Voltar ao Command Center"
+              className="w-9 h-9 rounded-md bg-gradient-to-b from-zinc-800 to-zinc-950 border border-zinc-700 hover:border-cyan-500/60 hover:text-cyan-300 text-zinc-300 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            </Link>
             <div className="w-9 h-9 rounded-md bg-gradient-to-b from-zinc-700 to-zinc-900 border border-zinc-600/60 flex items-center justify-center shadow-inner">
               <Flame className="w-4 h-4 text-orange-400" aria-hidden="true" />
             </div>
