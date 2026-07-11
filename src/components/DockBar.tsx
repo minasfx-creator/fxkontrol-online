@@ -14,6 +14,9 @@ import {
   Clapperboard,
   Crosshair, Rocket,
   Settings,
+  TestTube,
+  Flame,
+  Cpu,
 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -26,10 +29,14 @@ interface DockItem {
   accent?: string;
 }
 
+// Sincronizado com AppSidebar (Simulação + Operação + Sistema)
 const DOCK_MAIN: DockItem[] = [
-  { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
   { icon: Clapperboard, label: 'Editor 3D', path: '/editor', accent: 'hsl(32 100% 50%)' },
   { icon: Rocket, label: 'Show Test', path: '/show-test' },
+  { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
+  { icon: TestTube, label: 'Field Test', path: '/field-test' },
+  { icon: Flame, label: 'Offline Fire', path: '/offline-fire', accent: 'hsl(20 95% 55%)' },
+  { icon: Cpu, label: 'PCB Viewer', path: '/pcb-viewer' },
 ];
 
 const DOCK_SYSTEM: DockItem[] = [
