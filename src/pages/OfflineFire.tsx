@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useProjectStore } from '@/store/useProjectStore';
 import { commandBus } from '@/core/command/CommandBus';
 import { useWorkMode, setWorkMode, getWorkMode, type WorkMode } from '@/lib/workMode';
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, ShieldAlert, Flame,
   Zap, RadioTower, Link2, Link2Off, Settings2,
-  Radio, Battery, Cpu,
+  Radio, Battery, Cpu, ArrowLeft,
 } from 'lucide-react';
 
 
