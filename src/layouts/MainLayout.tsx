@@ -194,9 +194,6 @@ export default function MainLayout() {
         </Suspense>
       )}
 
-      {/* PANIC floating button removed — Editor é zona de criação;
-          E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
-
       {showMobileDock && <DockBar />}
     </SidebarProvider>
   );
