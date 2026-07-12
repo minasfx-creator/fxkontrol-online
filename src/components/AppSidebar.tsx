@@ -99,7 +99,7 @@ export function AppSidebar() {
         </div>
 
         {navGroups.map((group) => {
-          const groupActive = group.items.some(it => location.pathname.startsWith(it.url));
+          const groupActive = group.items.some(it => location.pathname.startsWith(it.url) || (location.pathname === '/' && it.url === '/editor'));
           const GroupIcon = group.icon;
           return (
             <SidebarGroup key={group.id}>
@@ -114,7 +114,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                   <TooltipProvider delayDuration={0}>
                     {group.items.map((item, i) => {
-                      const isActive = location.pathname.startsWith(item.url);
+                      const isActive = location.pathname.startsWith(item.url) || (location.pathname === '/' && item.url === '/editor');
 
                       const navContent = (
                         <SidebarMenuItem key={item.title}>
