@@ -130,9 +130,11 @@ export default function DockBar() {
           )}
 
           {allItems.map((item, i) => {
-            const isActive = item.path === '/'
-              ? location.pathname === '/'
-              : location.pathname.startsWith(item.path);
+            const isActive = item.path === '/editor'
+              ? location.pathname === '/' || location.pathname.startsWith('/editor')
+              : item.path === '/'
+                ? location.pathname === '/'
+                : location.pathname.startsWith(item.path);
             const scale = isMobile ? 1 : getScale(i);
             const translateY = isMobile ? 0 : getTranslateY(i);
             const Icon = item.icon;
