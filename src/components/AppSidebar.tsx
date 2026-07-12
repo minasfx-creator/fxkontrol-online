@@ -114,7 +114,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                   <TooltipProvider delayDuration={0}>
                     {group.items.map((item, i) => {
-                      const isActive = location.pathname.startsWith(item.url);
+                      const isActive = location.pathname.startsWith(item.url) || (location.pathname === '/' && item.url === '/editor');
 
                       const navContent = (
                         <SidebarMenuItem key={item.title}>
