@@ -203,11 +203,6 @@ export default function MainLayout() {
           E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
 
       {showMobileDock && <DockBar />}
-
-      {/* Dev-only render counter overlay */}
-      <Suspense fallback={null}>
-        <RenderCounterOverlay />
-      </Suspense>
     </SidebarProvider>
   );
 }
