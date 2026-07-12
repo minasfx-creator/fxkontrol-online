@@ -126,7 +126,7 @@ export default function Auth() {
               />
             </div>
 
-            <h1 className="text-lg font-bold text-foreground tracking-[0.15em] uppercase">FX KONTROL</h1>
+            <h1 className="text-lg font-bold text-foreground tracking-[0.15em] uppercase">FX KONTROL — Sign in to Show Control</h1>
             <p className="text-[9px] mt-0.5 font-mono tracking-[0.15em] uppercase" style={{ color: 'hsl(32 100% 50% / 0.5)' }}>
               NEXUS AUTHENTICATION
             </p>
