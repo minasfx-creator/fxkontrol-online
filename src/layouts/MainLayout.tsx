@@ -124,9 +124,6 @@ export default function MainLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {/* ARMED banner intentionally removed from editor chrome.
-              Editor is a pure design/composition surface — disparos e hardware vivem só em /command. */}
-
           {/* Header */}
           {!commandImmersive && !isEditor && (
             <header
