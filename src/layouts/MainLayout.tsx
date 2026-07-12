@@ -14,8 +14,6 @@ function EditorTransformShortcuts() {
   return null;
 }
 
-// RenderCounterOverlay (dev) removido — Joi é produto final, sem instrumentação dev.
-const RenderCounterOverlay = () => null;
 
 // Lazy-load heavy components that aren't needed for initial paint
 const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
