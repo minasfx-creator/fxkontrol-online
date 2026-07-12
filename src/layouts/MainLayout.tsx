@@ -14,8 +14,6 @@ function EditorTransformShortcuts() {
   return null;
 }
 
-// RenderCounterOverlay (dev) removido — Joi é produto final, sem instrumentação dev.
-const RenderCounterOverlay = () => null;
 
 // Lazy-load heavy components that aren't needed for initial paint
 const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
@@ -110,8 +108,6 @@ export default function MainLayout() {
     };
   }, [location.pathname]);
 
-  // handlePanic removido com o botão PANIC do editor.
-  // E-STOP físico vive em /command via uiCommandGateway.
 
   return (
     <SidebarProvider defaultOpen={!isMobile}>
@@ -126,9 +122,6 @@ export default function MainLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {/* ARMED banner intentionally removed from editor chrome.
-              Editor is a pure design/composition surface — disparos e hardware vivem só em /command. */}
-
           {/* Header */}
           {!commandImmersive && !isEditor && (
             <header
@@ -201,15 +194,7 @@ export default function MainLayout() {
         </Suspense>
       )}
 
-      {/* PANIC floating button removed — Editor é zona de criação;
-          E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
-
       {showMobileDock && <DockBar />}
-
-      {/* Dev-only render counter overlay */}
-      <Suspense fallback={null}>
-        <RenderCounterOverlay />
-      </Suspense>
     </SidebarProvider>
   );
 }
