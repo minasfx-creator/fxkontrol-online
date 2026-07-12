@@ -99,7 +99,7 @@ export function AppSidebar() {
         </div>
 
         {navGroups.map((group) => {
-          const groupActive = group.items.some(it => location.pathname.startsWith(it.url));
+          const groupActive = group.items.some(it => location.pathname.startsWith(it.url) || (location.pathname === '/' && it.url === '/editor'));
           const GroupIcon = group.icon;
           return (
             <SidebarGroup key={group.id}>
