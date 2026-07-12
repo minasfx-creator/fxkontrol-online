@@ -108,8 +108,6 @@ export default function MainLayout() {
     };
   }, [location.pathname]);
 
-  // handlePanic removido com o botão PANIC do editor.
-  // E-STOP físico vive em /command via uiCommandGateway.
 
   return (
     <SidebarProvider defaultOpen={!isMobile}>
