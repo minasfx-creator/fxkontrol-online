@@ -71,7 +71,7 @@ function App() {
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
                 <Route path="/offline-fire" element={<ProtectedRoute><OfflineFire /></ProtectedRoute>} />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                  <Route path="/" element={<Index />} />
+                  <Route path="/" element={<Navigate to="/editor" replace />} />
                   <Route path="/editor" element={<Index />} />
                   <Route path="/command" element={<CommandCenter />} />
                   <Route path="/show-test" element={<ShowTestSimulator />} />
