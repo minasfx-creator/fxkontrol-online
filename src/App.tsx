@@ -26,6 +26,7 @@ const DevDmxUsbMobile = lazy(() => import("./pages/DevDmxUsbMobile"));
 const DevBenchEStop = lazy(() => import("./pages/DevBenchEStop"));
 const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
 const OfflineFire = lazy(() => import("./pages/OfflineFire"));
+const DevDmxArtNetContinuity = lazy(() => import("./pages/DevDmxArtNetContinuity"));
 
 
 const queryClient = new QueryClient();
@@ -80,6 +81,7 @@ function App() {
                   <Route path="/field-test" element={<FieldTest />} />
                   <Route path="/dev/dmx-usb-mobile" element={<DevDmxUsbMobile />} />
                   <Route path="/dev/bench-e-stop" element={<DevBenchEStop />} />
+                  <Route path="/dev/dmx-artnet-continuity" element={<DevDmxArtNetContinuity />} />
 
                 </Route>
                 <Route path="*" element={<NotFound />} />
