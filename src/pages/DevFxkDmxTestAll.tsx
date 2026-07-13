@@ -64,7 +64,7 @@ export default function DevFxkDmxTestAll() {
 
   const adapter: DMXOutputAdapter = DMX_ADAPTERS.find(a => a.id === adapterId) ?? DMX_ADAPTERS[0];
 
-  async function probeWired(kind: 'web-serial' | 'webusb-ftdi' | 'capacitor-serial') {
+  async function probeWired(kind: 'web-serial' | 'capacitor-usb' | 'webusb-ftdi') {
     const id = kind;
     const available = listAvailableTransports().includes(kind);
     if (!available) {
@@ -74,7 +74,7 @@ export default function DevFxkDmxTestAll() {
     patch(id, { status: 'probing', detail: 'abrindo porta…' });
     const t0 = performance.now();
     try {
-      const stream = await openDMXOutput(adapter, { preferredTransport: kind });
+      const stream = await openDMXOutput(adapter, kind);
       await sendDMXFrame(stream, NULL_FRAME);
       const latency = Math.round(performance.now() - t0);
       await closeDMXOutput(stream);
@@ -87,7 +87,7 @@ export default function DevFxkDmxTestAll() {
     } catch (e: any) {
       const reason = e?.reason ?? e?.message ?? 'unknown';
       const desc = describeTransportFailure(reason);
-      patch(id, { status: 'fail', detail: `${desc.title} — ${desc.hint}` });
+      patch(id, { status: 'fail', detail: `${desc.label} — ${desc.action}` });
       blackbox.record('emergency', `FXK DMX probe ${kind}: FAIL ${reason}`);
     }
   }
@@ -122,10 +122,9 @@ export default function DevFxkDmxTestAll() {
   async function probeAll() {
     setBusy(true);
     setResults(buildInitial(caps));
-    // sequential — several transports demand a user gesture and would race
     await probeWired('web-serial');
     await probeWired('webusb-ftdi');
-    await probeWired('capacitor-serial');
+    await probeWired('capacitor-usb');
     await probeArtNet();
     setBusy(false);
   }
@@ -208,7 +207,7 @@ function buildInitial(caps: ReturnType<typeof getPlatformCapabilities>): Transpo
     { id: 'webusb-ftdi', label: 'WebUSB FTDI (fallback)', category: 'usb', icon: 'usb',
       status: caps.hasWebUsb ? 'idle' : 'unavailable',
       detail: caps.hasWebUsb ? 'pronto para probe' : 'navigator.usb ausente' },
-    { id: 'capacitor-serial', label: 'Capacitor USB-Serial (Android nativo)', category: 'native', icon: 'plug',
+    { id: 'capacitor-usb', label: 'Capacitor USB-Serial (Android nativo)', category: 'native', icon: 'plug',
       status: caps.hasCapacitorSerial ? 'idle' : 'unavailable',
       detail: caps.hasCapacitorSerial ? 'plugin detectado' : 'plugin ausente (rodando como PWA/web)' },
     { id: 'art-net', label: 'Art-Net via WebSocket bridge', category: 'network', icon: 'wifi',
