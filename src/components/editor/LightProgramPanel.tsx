@@ -285,7 +285,10 @@ export default function LightProgramPanel() {
                     <EffectIcon className="w-3 h-3 text-muted-foreground" />
                     <span className="text-[10px] font-medium flex-1">{effect.name}</span>
                     <span className="text-[9px] text-muted-foreground">{effect.startTime.toFixed(1)}s</span>
-                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleRemoveEffect(effect.id); }}>
+                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleDuplicateEffect(effect.id); }} aria-label="Duplicate effect">
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleRemoveEffect(effect.id); }} aria-label="Remove effect">
                       <Trash2 className="w-3 h-3" />
                     </Button>
                   </div>
