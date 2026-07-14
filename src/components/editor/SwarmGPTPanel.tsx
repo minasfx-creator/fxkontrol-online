@@ -1058,7 +1058,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
 
         {/* ── Text mode: render text in any font ─────────────── */}
         {mode === 'text' && (() => {
-          const activeFont = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+          const activeFont = allFonts.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
           return (
             <div className="space-y-2 p-2 rounded-sm border border-primary/20 bg-primary/5">
               <div className="flex items-center gap-1">
@@ -1083,35 +1083,82 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
               </div>
 
               <div className="space-y-1">
-                <span className="text-[8px] text-muted-foreground font-semibold uppercase">Fonte</span>
-                <div className="grid grid-cols-2 gap-1">
-                  {TEXT_FORMATION_FONTS.map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => {
-                        setTextFontId(f.id);
-                        if (!f.weights.includes(textWeight)) setTextWeight(f.defaultWeight);
-                      }}
-                      className={cn(
-                        "flex flex-col items-start gap-0.5 px-1.5 py-1 rounded-sm text-left transition-colors border",
-                        textFontId === f.id
-                          ? "border-primary/40 bg-primary/10"
-                          : "border-border/50 bg-surface-2 hover:bg-surface-3 hover:border-primary/20"
-                      )}
-                    >
-                      <span
-                        className="text-[14px] leading-none"
-                        style={{ fontFamily: f.family, fontWeight: f.defaultWeight, color: textFontId === f.id ? 'hsl(165 80% 70%)' : 'hsl(0 0% 80%)' }}
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-muted-foreground font-semibold uppercase">Fonte ({allFonts.length})</span>
+                  <a
+                    href="https://fonts.google.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[7px] uppercase tracking-wider text-primary/70 hover:text-primary"
+                  >
+                    fonts.google.com ↗
+                  </a>
+                </div>
+                <div className="grid grid-cols-2 gap-1 max-h-64 overflow-y-auto pr-1">
+                  {allFonts.map((f) => (
+                    <div key={f.id} className="relative">
+                      <button
+                        onClick={() => {
+                          setTextFontId(f.id);
+                          if (!f.weights.includes(textWeight)) setTextWeight(f.defaultWeight);
+                        }}
+                        className={cn(
+                          "w-full flex flex-col items-start gap-0.5 px-1.5 py-1 rounded-sm text-left transition-colors border",
+                          textFontId === f.id
+                            ? "border-primary/40 bg-primary/10"
+                            : "border-border/50 bg-surface-2 hover:bg-surface-3 hover:border-primary/20"
+                        )}
                       >
-                        {f.sample}
-                      </span>
-                      <span className="text-[7px] uppercase tracking-wider text-muted-foreground truncate w-full">
-                        {f.label}
-                      </span>
-                    </button>
+                        <span
+                          className="text-[14px] leading-none"
+                          style={{ fontFamily: f.family, fontWeight: f.defaultWeight, color: textFontId === f.id ? 'hsl(165 80% 70%)' : 'hsl(0 0% 80%)' }}
+                        >
+                          {f.sample}
+                        </span>
+                        <span className="text-[7px] uppercase tracking-wider text-muted-foreground truncate w-full">
+                          {f.label}
+                        </span>
+                      </button>
+                      {f.custom && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeCustomFont(f.id);
+                            if (textFontId === f.id) setTextFontId(TEXT_FORMATION_FONTS[0].id);
+                          }}
+                          className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-sm bg-black/50 text-muted-foreground hover:text-destructive hover:bg-black/80 flex items-center justify-center"
+                          title="Remover fonte"
+                          aria-label={`Remover ${f.label}`}
+                        >
+                          <X className="w-2 h-2" />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
+
+                {/* Baixar fonte do Google Fonts */}
+                <div className="flex gap-1 pt-1">
+                  <Input
+                    value={fontDownloadName}
+                    onChange={(e) => setFontDownloadName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddGoogleFont(); } }}
+                    placeholder="Baixar do Google Fonts (ex.: Bebas Neue)"
+                    className="h-7 text-[10px] bg-surface-2 font-mono flex-1"
+                    disabled={fontDownloading}
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleAddGoogleFont}
+                    disabled={!fontDownloadName.trim() || fontDownloading}
+                    className="h-7 px-2 text-[10px]"
+                  >
+                    {fontDownloading ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Baixar'}
+                  </Button>
+                </div>
               </div>
+
 
               <div className="grid grid-cols-2 gap-1.5">
                 <div className="space-y-1">
