@@ -30,6 +30,13 @@ import {
   lightProgramToSkyc,
   type DroneLightProgram,
 } from '@/lib/lightProgramEngine';
+import {
+  LIGHT_EFFECT_TEMPLATES,
+  CATEGORY_LABEL,
+  templatesByCategory,
+  instantiateTemplate,
+  type TemplateCategory,
+} from '@/lib/lightEffectTemplates';
 
 const EFFECT_TYPES = [
   { value: 'solid', label: 'Solid', icon: Lightbulb, description: 'Static color' },
@@ -50,7 +57,29 @@ export default function LightProgramPanel() {
   const [effects, setEffects] = useState<LightEffect[]>([]);
   const [keyframes, setKeyframes] = useState<Color4D[]>([]);
   const [selectedEffectId, setSelectedEffectId] = useState<string | null>(null);
-  const [mode, setMode] = useState<'keyframes' | 'effects'>('effects');
+  const [mode, setMode] = useState<'templates' | 'effects' | 'keyframes'>('effects');
+  const [tplCategory, setTplCategory] = useState<TemplateCategory | 'all'>('all');
+
+  // Apply a template starting at currentTime
+  const handleApplyTemplate = useCallback((tplId: string) => {
+    const tpl = LIGHT_EFFECT_TEMPLATES.find(t => t.id === tplId);
+    if (!tpl) return;
+    const spawned = instantiateTemplate(tpl, currentTime);
+    setEffects(prev => [...prev, ...spawned]);
+    setSelectedEffectId(spawned[0]?.id ?? null);
+    setMode('effects');
+    toast.success(`${tpl.emoji} ${tpl.name} · +${spawned.length} effect${spawned.length > 1 ? 's' : ''} @ ${currentTime.toFixed(1)}s`);
+  }, [currentTime]);
+
+  const handleDuplicateEffect = useCallback((id: string) => {
+    setEffects(prev => {
+      const src = prev.find(e => e.id === id);
+      if (!src) return prev;
+      const dup: LightEffect = { ...src, id: `le-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, name: `${src.name} copy`, startTime: src.startTime + src.duration };
+      return [...prev, dup];
+    });
+    toast.success('Effect duplicated');
+  }, []);
 
   const droneCount = droneFormations.length > 0 ? droneFormations[0].droneCount : 100;
 
@@ -163,6 +192,7 @@ export default function LightProgramPanel() {
           <span className="text-xs font-semibold text-foreground">Light Program</span>
         </div>
         <div className="flex items-center gap-1">
+          <Button size="sm" variant={mode === 'templates' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('templates')}>Templates</Button>
           <Button size="sm" variant={mode === 'effects' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('effects')}>Effects</Button>
           <Button size="sm" variant={mode === 'keyframes' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('keyframes')}>Keyframes</Button>
         </div>
@@ -188,7 +218,52 @@ export default function LightProgramPanel() {
         })}
       </div>
 
-      {mode === 'effects' ? (
+      {mode === 'templates' ? (
+        <ScrollArea className="h-[350px]">
+          <div className="space-y-2 pr-2">
+            {/* Category filter */}
+            <div className="flex flex-wrap gap-1">
+              <Button size="sm" variant={tplCategory === 'all' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setTplCategory('all')}>All</Button>
+              {(Object.keys(CATEGORY_LABEL) as TemplateCategory[]).map(cat => (
+                <Button key={cat} size="sm" variant={tplCategory === cat ? 'default' : 'outline'} className="h-6 text-[10px] px-2 capitalize" onClick={() => setTplCategory(cat)}>{CATEGORY_LABEL[cat]}</Button>
+              ))}
+            </div>
+            <div className="text-[9px] text-muted-foreground px-1">Apply at T={currentTime.toFixed(1)}s — inserts editable effects into your program.</div>
+
+            {(tplCategory === 'all'
+              ? LIGHT_EFFECT_TEMPLATES
+              : templatesByCategory()[tplCategory] ?? []
+            ).map(tpl => (
+              <div
+                key={tpl.id}
+                className="p-2 rounded border border-border/40 bg-surface-1 hover:bg-surface-2 hover:border-primary/40 transition-all cursor-pointer"
+                onClick={() => handleApplyTemplate(tpl.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleApplyTemplate(tpl.id); } }}
+                aria-label={`Apply template ${tpl.name}`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-base leading-none">{tpl.emoji}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-foreground truncate">{tpl.name}</span>
+                      <Badge variant="outline" className="text-[8px] h-4 shrink-0">{tpl.duration}s</Badge>
+                    </div>
+                    <div className="text-[9px] text-muted-foreground truncate">{tpl.description}</div>
+                  </div>
+                  <Plus className="w-3 h-3 text-primary shrink-0" />
+                </div>
+                <div className="flex mt-1.5 h-1.5 rounded overflow-hidden border border-border/40">
+                  {tpl.palette.map((hex, i) => (
+                    <div key={i} className="flex-1" style={{ backgroundColor: hex }} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      ) : mode === 'effects' ? (
         <ScrollArea className="h-[350px]">
           <div className="space-y-2 pr-2">
             {/* Auto-generate */}
@@ -210,7 +285,10 @@ export default function LightProgramPanel() {
                     <EffectIcon className="w-3 h-3 text-muted-foreground" />
                     <span className="text-[10px] font-medium flex-1">{effect.name}</span>
                     <span className="text-[9px] text-muted-foreground">{effect.startTime.toFixed(1)}s</span>
-                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleRemoveEffect(effect.id); }}>
+                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleDuplicateEffect(effect.id); }} aria-label="Duplicate effect">
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); handleRemoveEffect(effect.id); }} aria-label="Remove effect">
                       <Trash2 className="w-3 h-3" />
                     </Button>
                   </div>
