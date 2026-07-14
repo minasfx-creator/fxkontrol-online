@@ -638,7 +638,7 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const generateText = useCallback(async () => {
     const text = textInput.trim();
     if (!text) { toast.error('Digite um texto'); return; }
-    const font = TEXT_FORMATION_FONTS.find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
+    const font = getAllFonts().find(f => f.id === textFontId) ?? TEXT_FORMATION_FONTS[0];
     setLoading(true);
     setLoadingPhase(`Renderizando "${text}" em ${font.label.split(' · ')[0]}...`);
     try {
