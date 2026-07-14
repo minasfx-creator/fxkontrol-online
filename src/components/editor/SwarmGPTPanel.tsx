@@ -23,6 +23,11 @@ import {
 import {
   TEXT_FORMATION_FONTS,
   generateTextFormation,
+  getAllFonts,
+  getCustomFonts,
+  subscribeCustomFonts,
+  addCustomGoogleFont,
+  removeCustomFont,
   type TextFormationFont,
 } from '@/lib/textFormation';
 import { useWorkMode } from '@/lib/workMode';
