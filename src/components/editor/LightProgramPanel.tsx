@@ -192,6 +192,7 @@ export default function LightProgramPanel() {
           <span className="text-xs font-semibold text-foreground">Light Program</span>
         </div>
         <div className="flex items-center gap-1">
+          <Button size="sm" variant={mode === 'templates' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('templates')}>Templates</Button>
           <Button size="sm" variant={mode === 'effects' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('effects')}>Effects</Button>
           <Button size="sm" variant={mode === 'keyframes' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setMode('keyframes')}>Keyframes</Button>
         </div>
