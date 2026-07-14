@@ -213,6 +213,27 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   const [textFlipV, setTextFlipV] = useState(false);
   const [textBaselineAlign, setTextBaselineAlign] = useState<'center' | 'baseline' | 'bottom' | 'top'>('center');
   const [textBaselineOffset, setTextBaselineOffset] = useState(0); // meters
+  const [customFonts, setCustomFonts] = useState<TextFormationFont[]>(() => getCustomFonts());
+  const [fontDownloadName, setFontDownloadName] = useState('');
+  const [fontDownloading, setFontDownloading] = useState(false);
+  useEffect(() => subscribeCustomFonts(setCustomFonts), []);
+  const allFonts = useMemo(() => [...TEXT_FORMATION_FONTS, ...customFonts], [customFonts]);
+  const handleAddGoogleFont = useCallback(async () => {
+    const name = fontDownloadName.trim();
+    if (!name || fontDownloading) return;
+    setFontDownloading(true);
+    try {
+      const f = await addCustomGoogleFont(name);
+      setTextFontId(f.id);
+      setTextWeight(f.defaultWeight);
+      setFontDownloadName('');
+      toast.success(`Fonte "${name}" baixada`, { description: 'Adicionada à sua biblioteca' });
+    } catch (e: any) {
+      toast.error('Falha ao baixar fonte', { description: e?.message ?? 'Verifique o nome no fonts.google.com' });
+    } finally {
+      setFontDownloading(false);
+    }
+  }, [fontDownloadName, fontDownloading]);
 
   const addDroneFormation = useProjectStore((s) => s.addDroneFormation);
   const addTimelineItem = useProjectStore((s) => s.addTimelineItem);
