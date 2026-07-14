@@ -218,7 +218,52 @@ export default function LightProgramPanel() {
         })}
       </div>
 
-      {mode === 'effects' ? (
+      {mode === 'templates' ? (
+        <ScrollArea className="h-[350px]">
+          <div className="space-y-2 pr-2">
+            {/* Category filter */}
+            <div className="flex flex-wrap gap-1">
+              <Button size="sm" variant={tplCategory === 'all' ? 'default' : 'outline'} className="h-6 text-[10px] px-2" onClick={() => setTplCategory('all')}>All</Button>
+              {(Object.keys(CATEGORY_LABEL) as TemplateCategory[]).map(cat => (
+                <Button key={cat} size="sm" variant={tplCategory === cat ? 'default' : 'outline'} className="h-6 text-[10px] px-2 capitalize" onClick={() => setTplCategory(cat)}>{CATEGORY_LABEL[cat]}</Button>
+              ))}
+            </div>
+            <div className="text-[9px] text-muted-foreground px-1">Apply at T={currentTime.toFixed(1)}s — inserts editable effects into your program.</div>
+
+            {(tplCategory === 'all'
+              ? LIGHT_EFFECT_TEMPLATES
+              : templatesByCategory()[tplCategory] ?? []
+            ).map(tpl => (
+              <div
+                key={tpl.id}
+                className="p-2 rounded border border-border/40 bg-surface-1 hover:bg-surface-2 hover:border-primary/40 transition-all cursor-pointer"
+                onClick={() => handleApplyTemplate(tpl.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleApplyTemplate(tpl.id); } }}
+                aria-label={`Apply template ${tpl.name}`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-base leading-none">{tpl.emoji}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-foreground truncate">{tpl.name}</span>
+                      <Badge variant="outline" className="text-[8px] h-4 shrink-0">{tpl.duration}s</Badge>
+                    </div>
+                    <div className="text-[9px] text-muted-foreground truncate">{tpl.description}</div>
+                  </div>
+                  <Plus className="w-3 h-3 text-primary shrink-0" />
+                </div>
+                <div className="flex mt-1.5 h-1.5 rounded overflow-hidden border border-border/40">
+                  {tpl.palette.map((hex, i) => (
+                    <div key={i} className="flex-1" style={{ backgroundColor: hex }} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      ) : mode === 'effects' ? (
         <ScrollArea className="h-[350px]">
           <div className="space-y-2 pr-2">
             {/* Auto-generate */}
