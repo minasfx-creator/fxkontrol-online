@@ -30,6 +30,13 @@ import {
   lightProgramToSkyc,
   type DroneLightProgram,
 } from '@/lib/lightProgramEngine';
+import {
+  LIGHT_EFFECT_TEMPLATES,
+  CATEGORY_LABEL,
+  templatesByCategory,
+  instantiateTemplate,
+  type TemplateCategory,
+} from '@/lib/lightEffectTemplates';
 
 const EFFECT_TYPES = [
   { value: 'solid', label: 'Solid', icon: Lightbulb, description: 'Static color' },
@@ -50,7 +57,29 @@ export default function LightProgramPanel() {
   const [effects, setEffects] = useState<LightEffect[]>([]);
   const [keyframes, setKeyframes] = useState<Color4D[]>([]);
   const [selectedEffectId, setSelectedEffectId] = useState<string | null>(null);
-  const [mode, setMode] = useState<'keyframes' | 'effects'>('effects');
+  const [mode, setMode] = useState<'templates' | 'effects' | 'keyframes'>('effects');
+  const [tplCategory, setTplCategory] = useState<TemplateCategory | 'all'>('all');
+
+  // Apply a template starting at currentTime
+  const handleApplyTemplate = useCallback((tplId: string) => {
+    const tpl = LIGHT_EFFECT_TEMPLATES.find(t => t.id === tplId);
+    if (!tpl) return;
+    const spawned = instantiateTemplate(tpl, currentTime);
+    setEffects(prev => [...prev, ...spawned]);
+    setSelectedEffectId(spawned[0]?.id ?? null);
+    setMode('effects');
+    toast.success(`${tpl.emoji} ${tpl.name} · +${spawned.length} effect${spawned.length > 1 ? 's' : ''} @ ${currentTime.toFixed(1)}s`);
+  }, [currentTime]);
+
+  const handleDuplicateEffect = useCallback((id: string) => {
+    setEffects(prev => {
+      const src = prev.find(e => e.id === id);
+      if (!src) return prev;
+      const dup: LightEffect = { ...src, id: `le-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, name: `${src.name} copy`, startTime: src.startTime + src.duration };
+      return [...prev, dup];
+    });
+    toast.success('Effect duplicated');
+  }, []);
 
   const droneCount = droneFormations.length > 0 ? droneFormations[0].droneCount : 100;
 
