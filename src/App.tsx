@@ -85,6 +85,7 @@ function App() {
                   <Route path="/dev/bench-e-stop" element={<DevBenchEStop />} />
                   <Route path="/dev/dmx-artnet-continuity" element={<DevDmxArtNetContinuity />} />
                   <Route path="/dev/fxk-dmx-test-all" element={<DevFxkDmxTestAll />} />
+                  <Route path="/dev/drone-light-test" element={<DevDroneLightTest />} />
 
                 </Route>
                 <Route path="*" element={<NotFound />} />
