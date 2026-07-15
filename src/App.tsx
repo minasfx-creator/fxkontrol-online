@@ -28,6 +28,7 @@ const PairingFXK32Q = lazy(() => import("./pages/PairingFXK32Q"));
 const OfflineFire = lazy(() => import("./pages/OfflineFire"));
 const DevDmxArtNetContinuity = lazy(() => import("./pages/DevDmxArtNetContinuity"));
 const DevFxkDmxTestAll = lazy(() => import("./pages/DevFxkDmxTestAll"));
+const DevDroneLightTest = lazy(() => import("./pages/DevDroneLightTest"));
 
 
 const queryClient = new QueryClient();
