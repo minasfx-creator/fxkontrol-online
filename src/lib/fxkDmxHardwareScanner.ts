@@ -232,11 +232,11 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
   } catch { /* module missing */ }
 
   // Source C — Supabase edge function relay (Wi-Fi to same VLAN).
-  // Only available in a browser context with fetch — never in Node/tests.
-  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+  // Only piggy-backs onto sources A/B — never marks Art-Net as available on its
+  // own (a remote relay with no local bridge = no honest discovery path).
+  if (anySourceAvailable && typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
       const { supabase } = await import('@/integrations/supabase/client');
-      anySourceAvailable = true;
       sources.push(
         supabase.functions.invoke('artnet-bridge', {
           body: { action: 'poll', timeoutMs: Math.min(1200, timeoutMs) },
