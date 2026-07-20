@@ -232,17 +232,20 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
   } catch { /* module missing */ }
 
   // Source C — Supabase edge function relay (Wi-Fi to same VLAN).
-  try {
-    const { supabase } = await import('@/integrations/supabase/client');
-    anySourceAvailable = true;
-    sources.push(
-      supabase.functions.invoke('artnet-bridge', {
-        body: { action: 'poll', timeoutMs: Math.min(1200, timeoutMs) },
-      }).then(({ data }: any) => {
-        if (Array.isArray(data?.nodes)) pushNodes(data.nodes, 'edge-fn');
-      }).catch(() => { /* offline */ }),
-    );
-  } catch { /* edge fn unavailable */ }
+  // Only piggy-backs onto sources A/B — never marks Art-Net as available on its
+  // own (a remote relay with no local bridge = no honest discovery path).
+  if (anySourceAvailable && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      sources.push(
+        supabase.functions.invoke('artnet-bridge', {
+          body: { action: 'poll', timeoutMs: Math.min(1200, timeoutMs) },
+        }).then(({ data }: any) => {
+          if (Array.isArray(data?.nodes)) pushNodes(data.nodes, 'edge-fn');
+        }).catch(() => { /* offline */ }),
+      );
+    } catch { /* edge fn unavailable */ }
+  }
 
   if (!anySourceAvailable) {
     return {
