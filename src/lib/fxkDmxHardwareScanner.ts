@@ -221,12 +221,18 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
   }
 
   // Source B — Local WebSocket ArtPoll bridge (browser).
+  let wsBridgeConnected = false;
   try {
     const { artNetBridge } = await import('@/core/protocols/ArtNetBridge');
     if (artNetBridge.getState() === 'connected') {
       anySourceAvailable = true;
+      wsBridgeConnected = true;
       artNetBridge.sendPoll();
-      sources.push(new Promise<void>((r) => setTimeout(r, Math.min(900, timeoutMs)))
+      // Aguarda toda a janela do probe (ArtPoll pode chegar até ~1s depois
+      // em redes com múltiplos VLAN hops) — antes usávamos 900ms fixos e
+      // podíamos perder respostas legítimas.
+      const wait = Math.max(150, Math.min(timeoutMs - 100, 1200));
+      sources.push(new Promise<void>((r) => setTimeout(r, wait))
         .then(() => pushNodes(artNetBridge.getNodes() as any[], 'ws-bridge')));
     }
   } catch { /* module missing */ }
@@ -264,7 +270,9 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
       transport: 'artnet',
       status: 'none',
       label: TRANSPORT_LABEL_PT['artnet'],
-      hint: 'Nenhum nó Art-Net respondeu. Verifique se o celular e o nó estão no mesmo Wi-Fi (SSID/VLAN) e se o firewall permite UDP/6454.',
+      hint: wsBridgeConnected
+        ? 'Bridge WebSocket conectado, mas nenhum nó Art-Net respondeu ao ArtPoll. Confirme SSID/VLAN, UDP/6454 liberado no firewall e que o nó está ligado.'
+        : 'Nenhum nó Art-Net respondeu. Verifique se o celular e o nó estão no mesmo Wi-Fi (SSID/VLAN) e se o firewall permite UDP/6454.',
       nodes: [],
       ms: performance.now() - t0,
     };
