@@ -200,16 +200,13 @@ function PositionGizmoInner({
       </TransformControls>
 
       {/* ── Live coordinate overlay while dragging ── */}
-      {dragging && groupRef.current && (
+      {dragging && (
         <Html
-          position={[
-            groupRef.current.position.x,
-            groupRef.current.position.y + 8,
-            groupRef.current.position.z,
-          ]}
+          position={[liveCoords.x, (liveCoords.y ?? 0) + 8, liveCoords.z]}
           center
           style={{ pointerEvents: 'none' }}
         >
+
           <div style={{
             background: 'rgba(0,0,0,0.75)',
             color: '#fff',
