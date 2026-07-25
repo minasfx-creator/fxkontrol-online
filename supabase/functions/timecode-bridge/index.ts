@@ -194,13 +194,28 @@ serve(async (req) => {
 
   const url = new URL(req.url);
 
-  // WebSocket upgrade
+  // WebSocket upgrade — require authenticated user via ?token=<jwt> query param
+  // (browsers can't set Authorization headers on WebSocket connections).
   if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    const token = url.searchParams.get("token");
+    const userId = await verifyToken(token);
+    if (!userId) {
+      return new Response("Unauthorized", { status: 401, headers: tcCorsHeaders });
+    }
     return handleWebSocket(req);
   }
 
-  // HTTP POST — inject timecode from non-WS sources
+  // HTTP POST — inject timecode from non-WS sources; requires bearer token
   if (req.method === "POST") {
+    const authHeader = req.headers.get("Authorization");
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+    const userId = await verifyToken(token);
+    if (!userId) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     try {
       const body = await req.json();
       broadcast(body);
@@ -215,6 +230,7 @@ serve(async (req) => {
       );
     }
   }
+
 
   // GET — status endpoint
   if (req.method === "GET") {
