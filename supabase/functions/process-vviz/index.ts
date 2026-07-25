@@ -97,6 +97,28 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Require auth — this function uses service-role storage; reject anon callers.
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const authClient = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_ANON_KEY')!,
+    { global: { headers: { Authorization: authHeader } } },
+  );
+  const { data: userData, error: userErr } = await authClient.auth.getUser();
+  if (userErr || !userData?.user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const callerId = userData.user.id;
+
   let body: VvizJobRequest;
   try {
     body = await req.json();
@@ -114,6 +136,16 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Enforce per-user path scoping — the first path segment must equal the caller's uid.
+  // Matches the storage RLS convention used elsewhere (e.g. go-live-evidence).
+  const firstSegment = body.storagePath.split('/')[0];
+  if (firstSegment !== callerId) {
+    return new Response(JSON.stringify({ error: 'forbidden: storagePath must be under your user folder' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   const jobId = body.jobId ?? crypto.randomUUID();
 
   // Fire-and-forget: respond 202 immediately, keep processing alive past response.
@@ -124,3 +156,4 @@ Deno.serve(async (req) => {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
 });
+
