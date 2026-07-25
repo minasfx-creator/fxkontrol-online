@@ -1,14 +1,19 @@
 import { handleCors, corsHeaders } from "../_shared/cors.ts";
 import { jsonOk, jsonError } from "../_shared/response.ts";
+import { requireAuth } from "../_shared/auth.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCors(req);
   if (preflight) return preflight;
 
+  const auth = await requireAuth(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const { modelId, format = 'gltf' } = await req.json();
 
     if (!modelId) return jsonError('modelId is required', 400);
+
 
     if (modelId.length < 20 && !/^[0-9a-f]{8}-/.test(modelId)) {
       return jsonError('Invalid model ID', 400, {
