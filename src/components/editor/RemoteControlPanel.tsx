@@ -89,8 +89,11 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
   const [wifiScanning, setWifiScanning] = useState(false);
   const [slavePermissions, setSlavePermissions] = useState<RemotePermissions>(DEFAULT_PERMISSIONS);
   const [masterPermissions, setMasterPermissions] = useState<Map<string, RemotePermissions>>(new Map());
+  const masterPermissionsRef = useRef<Map<string, RemotePermissions>>(new Map());
+  useEffect(() => { masterPermissionsRef.current = masterPermissions; }, [masterPermissions]);
   const [showQR, setShowQR] = useState(false);
   const [actionMirror, setActionMirror] = useState<{ action: string; sender: string; ts: number }[]>([]);
+
 
   // Multi-site
   const [multiManager] = useState(() => new MultiSessionManager());
