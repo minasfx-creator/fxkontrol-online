@@ -157,7 +157,7 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
         const hwPayload = packet.action === 'hardware' ? (packet.payload as any) : null;
         const hwAction = hwPayload?.action as string | undefined;
 
-        if (packet.action === 'panic' && !perms.canEstop) {
+        if (packet.action === 'panic' && !perms.canPanic) {
           toast.warning(`Slave ${packet.senderId?.slice(0, 4) ?? '??'} tentou E-STOP sem permissão`);
           return;
         }
@@ -166,7 +166,7 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
           const isArm = hwAction === 'arm';
           const isDisarm = hwAction === 'disarm';
           const isEstop = hwAction === 'estop' || hwAction === 'panic';
-          if ((isFire && !perms.canFire) || (isArm && !perms.canArm) || (isDisarm && !perms.canArm) || (isEstop && !perms.canEstop)) {
+          if ((isFire && !perms.canFire) || (isArm && !perms.canArm) || (isDisarm && !perms.canArm) || (isEstop && !perms.canPanic)) {
             toast.warning(`Slave ${packet.senderId?.slice(0, 4) ?? '??'} tentou ${hwAction} sem permissão`);
             return;
           }
