@@ -33,7 +33,7 @@ export function useSubscription() {
       return;
     }
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await (supabase as any)
       .from('subscriptions')
       .select('*')
       .eq('user_id', user.id)
