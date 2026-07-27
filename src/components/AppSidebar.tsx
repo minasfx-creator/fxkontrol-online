@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame, Palette, FlaskConical, Radio } from 'lucide-react';
+import { Clapperboard, LogOut, Crosshair, Volume2, VolumeX, Cpu, Rocket, Settings, Shield, TestTube, Flame, Palette, FlaskConical, Radio, Crown } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -181,6 +181,7 @@ export function AppSidebar() {
             <SidebarMenu>
               <TooltipProvider delayDuration={0}>
                 {[
+                  { title: 'Assinatura', url: '/billing', icon: Crown, desc: 'Plano e cobrança' },
                   { title: 'Configurações', url: '/settings', icon: Settings, desc: 'Perfil operador' },
                 ].map(item => {
                   const active = location.pathname === item.url;
