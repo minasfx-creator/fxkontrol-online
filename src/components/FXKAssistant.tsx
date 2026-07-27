@@ -153,13 +153,22 @@ async function streamChat(
       Authorization: `Bearer ${accessToken}`,
       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     },
-    body: JSON.stringify({ messages, projectContext: true }),
+    body: JSON.stringify({
+      messages,
+      projectContext: true,
+      environment: (import.meta.env.VITE_PAYMENTS_CLIENT_TOKEN as string | undefined)?.startsWith('test_') ? 'sandbox' : 'live',
+    }),
     signal,
   });
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
     if (resp.status === 402) {
+      if (err.code === 'SUBSCRIPTION_REQUIRED') {
+        const e = new Error(err.error || 'Assinatura necessária. Ative seu teste grátis em /pricing.');
+        (e as any).code = 'SUBSCRIPTION_REQUIRED';
+        throw e;
+      }
       const e = new Error('Créditos AI esgotados. Adicione créditos no workspace (Settings → Plans & credits) para continuar usando a Joi.');
       (e as any).code = 'AI_CREDITS_EXHAUSTED';
       throw e;
