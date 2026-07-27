@@ -1,96 +1,60 @@
-## Diagnóstico da redundância atual
 
-Levantamento feito nos 4 arquivos-chave (`AppSidebar.tsx`, `DockBar.tsx`, docks do editor, `CommandCenter.tsx`, `Settings.tsx`).
+# Cobrança mensal — Starter $19,90/mês
 
-**Duplicações reais encontradas:**
+Paddle já está habilitado no projeto (chaves sandbox/live + webhook secrets + tabela `subscriptions` + `has_active_subscription` já existem). Vou completar o restante.
 
-1. **Sidebar × DockBar** — os 3 itens principais (Command, Editor 3D, Show Test) + Settings + Admin aparecem literalmente nos dois lugares. E `MainLayout` já esconde o DockBar em `/editor` e `/command`, então a Dock só existe onde a Sidebar também está — dupla navegação para o mesmo destino.
-2. **Sidebar incompleta vs. rotas reais** — `Field Test`, `Offline Fire`, `PCB Viewer` estão na sidebar mas fora da Dock; nenhum agrupamento (tudo em "Módulos" flat).
-3. **Editor 3D** — `TacticalDock`, `RotationDock`, `CommsDock` são três painéis flutuantes independentes, cada um com sua barra de arrastar, título, e sistema de persistência. Ferramentas de transform (Move/Rotate/Scale) aparecem no `TacticalDock` *e* também no gizmo do viewport.
-4. **/command** — `GlobalSafetyBar` (topo global) mostra MODE/STATE/STATUS/DEV/HASH e o cockpit interno do CommandCenter repete vários desses chips (FPS, LINK, STATE) em um LCD próprio.
-5. **Settings** — tabs planas sem agrupamento (Perfil, Hardware, Bridge, Segurança, Aparência, etc. tudo no mesmo nível).
+## 1. Catálogo Paddle (test env, sincroniza no publish)
 
-## O que vou fazer
+- Produto `starter_plan` — "FX Kontrol Starter"
+- Preço `starter_monthly` — USD 19,90/mês, quantidade fixa 1
+- Trial de 14 dias configurado no preço (Paddle `trial_period`)
 
-### 1. Sidebar como fonte única de navegação (`AppSidebar.tsx`)
+## 2. Infra client-side (Paddle.js)
 
-Reagrupar os 6 itens em 3 seções semânticas alinhadas ao WorkMode (Design/Simulação/Operação):
+- `src/lib/paddle.ts` — init SDK, resolver de price ID, `getPaddleEnvironment()`
+- `src/hooks/usePaddleCheckout.ts` — abre overlay com `customData.userId`
+- `src/hooks/useSubscription.ts` — lê `subscriptions` filtrando por `environment`, com realtime
+- `src/components/PaymentTestModeBanner.tsx` — banner só em test mode
 
-```text
-DESIGN         SIMULAÇÃO         OPERAÇÃO
-├ Editor 3D    ├ Show Test       ├ Command
-                                 ├ Field Test
-                                 ├ Offline Fire
-                                 └ PCB Viewer
-```
+## 3. Edge functions
 
-- Cada grupo colapsável (`SidebarGroup` com `defaultOpen` = grupo do rota ativa).
-- Rota ativa continua com dot cyan + glow — sem mudança de paleta.
-- Footer (sound + user + logout) mantido; "Configurações" continua na seção Sistema.
+- `get-paddle-price` — resolve `starter_monthly` → ID interno do Paddle
+- `payments-webhook` — handler já-conhecido do padrão Paddle: cria/atualiza/cancela `subscriptions` via service role, com `?env=sandbox|live`
+- `customer-portal` — abre portal Paddle para o usuário gerenciar/cancelar
 
-### 2. DockBar deixa de ser navegação — vira **atalho contextual** (`DockBar.tsx`)
+## 4. Páginas novas
 
-O DockBar atual replica a sidebar. Vou:
+- `/pricing` — card do Starter com preço + 14 dias grátis + CTA checkout
+- `/billing` — status da assinatura, dias restantes de trial, botão "Gerenciar assinatura" (portal)
+- `/terms`, `/refund`, `/privacy` — páginas legais exigidas pela Paddle (readiness check para go-live). Precisamos do **nome legal da empresa** (razão social ou nome do operador) — vou perguntar antes de gerar.
 
-- **Remover** os itens de navegação (Command / Editor / Show Test / Settings / Admin).
-- **Transformar** em barra flutuante de **ações rápidas por contexto**: E-STOP (só em rotas operacionais), toggle de som, toggle Assistant (JOI), atalho "voltar ao editor" quando estiver em outra página do design domain.
-- Em rotas puramente de leitura (dashboards, settings) o DockBar simplesmente não monta.
-- Isso elimina ~120 linhas duplicadas e libera o rodapé mobile.
+## 5. Gates de assinatura
 
-### 3. Editor — consolidar 3 docks flutuantes em **um só painel modular**
+Bloqueio duplo (UI + server-side):
 
-Criar `EditorToolDock` (novo) que hospeda os três grupos hoje separados como abas verticais:
+- **Criação com IA** — `FXKAssistant`, `SwarmGPTPanel`, `AIShowBuilderPanel`, `fxk-ai-chat` edge function
+- **Disparadores reais** — `/offline-fire`, `PyroControllerCard`, `uiCommandGateway.fire()` e handlers de FIRE/ARM em `real_operation`
 
-```text
-┌─┐
-│T│ Transform (ex-TacticalDock)
-│R│ Rotation  (ex-RotationDock)
-│C│ Comms     (ex-CommsDock)
-└─┘
-```
+Design mode e simulation continuam **livres** (respeita a regra core: safety blocks só em real_operation). Gate mostra CTA "Assine para desbloquear" com link para `/pricing`. `fxk-ai-chat` valida `has_active_subscription(uid, env)` server-side e retorna 402 quando faltar.
 
-- Uma única barra arrastável, uma única persistência de posição.
-- Remove atalhos duplicados (Move/Rotate/Scale que já existem no gizmo aparecem só quando a aba Transform está aberta).
-- `RotationDock`/`CommsDock`/`TacticalDock` viram sub-componentes puros consumidos pelo novo host — **zero mudança de lógica**, só chrome.
+## 6. UI
 
-### 4. `/command` — cockpit sem chips repetidos
+- Item "Assinatura" no `AppSidebar` (ícone Crown) apontando para `/billing`
+- Banner de trial (dias restantes) no MainLayout quando `status='trialing'`
+- Banner test-mode no topo (Paddle sandbox)
 
-- Remover do LCD interno do CommandCenter os chips que o `GlobalSafetyBar` já mostra (MODE, STATE, HASH). Manter só o que é específico do cockpit: FPS, PKT rate, RSSI 433/2.4G, U/CH.
-- Padronizar todos os chips restantes com `.ds-status-*` do design system (hoje há classes ad-hoc misturadas).
+## 7. Go-live checklist
 
-### 5. Settings — 4 grupos, uma coluna de navegação lateral
+Depois de publicado:
+1. Publicar app → produto/preço sincronizam para live
+2. Abrir Payments dashboard → completar readiness (páginas legais) → verificação Paddle
+3. Após aprovação, cobrança real fica ativa automaticamente
 
-Substituir as tabs planas por sidebar interna com 4 grupos:
+## Notas técnicas
 
-```text
-CONTA          HARDWARE         SEGURANÇA        SISTEMA
-├ Perfil       ├ Bridge         ├ Auth 2FA       ├ Aparência
-├ Preferências ├ FXK16 Field    ├ Auditoria      ├ Sound
-                ├ DMX Budget                     └ Diagnóstico
-```
+- Schema atual de `subscriptions` já bate com padrão Paddle (upsert por `paddle_subscription_id`); vou verificar se falta o índice/unique e migrar se necessário.
+- `sync_subscription_features` trigger já mapeia `price_id` → `plan_key` (`starter_monthly` cai em `pro` no ILIKE atual — vou ajustar para reconhecer `starter` explicitamente e alinhar com a entitlement `starter`).
+- Nenhum bloqueio novo em `design`/`simulation` (respeita memory `WorkMode: design/simulation = SEM bloqueios`).
+- Preço USD 19,90 (`amount: 1990` centavos). Se preferir BRL ou EUR como moeda base, me avise.
 
-Cada grupo colapsável; navegação por `?section=` na URL para deep-link.
-
-## O que **NÃO** muda
-
-- Nada do pipeline de safety (uiCommandGateway, GlobalSafetyBar, E-STOP hold-600ms, workMode).
-- Paleta Vantablack + cyan-dessat 190°70%58% (Core memory).
-- Rotas: nenhuma criada/deletada nesta rodada — só reagrupamento visual. (Aplicar o ROUTE_AUDIT.md fica para rodada dedicada.)
-- Lógica de todas as páginas: só chrome de menu.
-- Atalhos de teclado (V/W/E/R/L/A) do editor.
-
-## Detalhes técnicos
-
-- Novo componente: `src/components/editor/EditorToolDock.tsx` — recebe os 3 sub-docks como filhos, gerencia posição via `DraggableFloatingPanel` existente.
-- `TacticalDock`/`RotationDock`/`CommsDock` mantidos mas exportam agora um `<TacticalDockContent />` sem `DraggableFloatingPanel` wrapper (backwards-compat mantida com prop `standalone`).
-- `MainLayout.tsx`: substitui 3 `<Suspense>` por 1 `<EditorToolDock />`.
-- `DockBar.tsx`: rewrite mínimo (~80 linhas) só com ações contextuais; `DOCK_MAIN`/`DOCK_SYSTEM` removidos.
-- `AppSidebar.tsx`: refatorar `navItems` para `navGroups: { label; items }[]` e emitir `<SidebarGroup>` por grupo.
-- `Settings.tsx`: envolver conteúdo em `<SidebarProvider>` interno + `useSearchParams` para `?section=`.
-- Rodar `tsgo` + tests (`vitest run`) para garantir zero regressão.
-
-## Escopo desta rodada
-
-Fases 1, 2, 3, 5 em paralelo (arquivos independentes). Fase 4 (`/command` chip cleanup) por último porque depende de olhar os chips já novos do `GlobalSafetyBar` renderizados.
-
-Aprovar para eu executar?
+**Antes de começar preciso do nome legal** (empresa ou operador individual) para preencher Termos/Refund/Privacidade. Sem isso a Paddle rejeita o readiness check.
