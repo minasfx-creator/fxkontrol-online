@@ -8,6 +8,8 @@ import { ambientSound } from '@/lib/ambientSound';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import DockBar from '@/components/DockBar';
 import { useFormationTransformShortcuts } from '@/hooks/useFormationTransformShortcuts';
+import { PaymentTestModeBanner } from '@/components/PaymentTestModeBanner';
+import { TrialBanner } from '@/components/TrialBanner';
 
 function EditorTransformShortcuts() {
   useFormationTransformShortcuts();
@@ -122,6 +124,8 @@ export default function MainLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          {!commandImmersive && !isEditor && <PaymentTestModeBanner />}
+          {!commandImmersive && !isEditor && <TrialBanner />}
           {/* Header */}
           {!commandImmersive && !isEditor && (
             <header

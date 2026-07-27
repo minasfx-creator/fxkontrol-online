@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { lazy, Suspense } from "react";
 import MainLayout from "@/layouts/MainLayout";
 import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
+import { RequireSubscription } from "@/components/RequireSubscription";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -30,6 +31,11 @@ const DevDmxArtNetContinuity = lazy(() => import("./pages/DevDmxArtNetContinuity
 const DevFxkDmxTestAll = lazy(() => import("./pages/DevFxkDmxTestAll"));
 const DevDroneLightTest = lazy(() => import("./pages/DevDroneLightTest"));
 const DevDroneColorVerify = lazy(() => import("./pages/DevDroneColorVerify"));
+const Pricing = lazy(() => import("./pages/Pricing"));
+const Billing = lazy(() => import("./pages/Billing"));
+const Terms = lazy(() => import("./pages/legal/Terms"));
+const Refund = lazy(() => import("./pages/legal/Refund"));
+const Privacy = lazy(() => import("./pages/legal/Privacy"));
 
 
 const queryClient = new QueryClient();
@@ -73,13 +79,24 @@ function App() {
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
-                <Route path="/offline-fire" element={<ProtectedRoute><OfflineFire /></ProtectedRoute>} />
+                {/* Public legal + pricing */}
+                <Route path="/pricing" element={<Pricing />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/refund" element={<Refund />} />
+                <Route path="/privacy" element={<Privacy />} />
+                {/* Paid: real fire */}
+                <Route path="/offline-fire" element={
+                  <ProtectedRoute>
+                    <RequireSubscription feature="real_fire"><OfflineFire /></RequireSubscription>
+                  </ProtectedRoute>
+                } />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                   <Route path="/" element={<Navigate to="/editor" replace />} />
                   <Route path="/editor" element={<Index />} />
                   <Route path="/command" element={<CommandCenter />} />
                   <Route path="/show-test" element={<ShowTestSimulator />} />
                   <Route path="/settings" element={<Settings />} />
+                  <Route path="/billing" element={<Billing />} />
                   <Route path="/pcb-viewer" element={<PCBViewer />} />
                   <Route path="/field-test" element={<FieldTest />} />
                   <Route path="/dev/dmx-usb-mobile" element={<DevDmxUsbMobile />} />
