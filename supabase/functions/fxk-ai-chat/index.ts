@@ -36,6 +36,30 @@ serve(async (req) => {
       });
     }
 
+    // Consume 1 AI credit (monthly first, then pack). 402 with balance details when empty.
+    const { data: creditResult, error: creditError } = await service.rpc('consume_ai_credit', {
+      uid: auth.userId,
+      env,
+      amount: 1,
+    });
+    if (creditError) {
+      console.error('consume_ai_credit failed', creditError);
+      return new Response(JSON.stringify({ error: 'Falha ao validar créditos IA', code: 'CREDIT_CHECK_FAILED' }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!(creditResult as any)?.allowed) {
+      return new Response(JSON.stringify({
+        error: 'Créditos IA esgotados. Compre um pacote ou faça upgrade em /pricing.',
+        code: 'AI_CREDITS_EXHAUSTED',
+        balance: creditResult,
+      }), {
+        status: 402,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
