@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
       });
     }
     const env = environment as PaddleEnv;
-    const response = await gatewayFetch(env, `/prices?external_id=${encodeURIComponent(priceId)}`);
+    const response = await gatewayFetch(env, `/prices?external_id=${encodeURIComponent(priceId)}&status=active`);
     if (!response.ok) {
       const details = await response.text();
       console.error('paddle price lookup failed', response.status, details);
@@ -24,13 +24,14 @@ Deno.serve(async (req) => {
       });
     }
     const data = await response.json();
-    if (!data.data?.length) {
+    const active = (data.data ?? []).filter((p: any) => p.status === 'active');
+    if (!active.length) {
       return new Response(JSON.stringify({ error: 'Price not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    return new Response(JSON.stringify({ paddleId: data.data[0].id }), {
+    return new Response(JSON.stringify({ paddleId: active[0].id }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {
