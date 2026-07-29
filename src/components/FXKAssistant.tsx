@@ -1335,30 +1335,29 @@ export function FXKAssistant() {
               Créditos de IA esgotados
             </DialogTitle>
             <DialogDescription className="text-muted-foreground pt-2">
-              Os créditos do workspace para a Joi acabaram. Para continuar usando o assistente de IA, adicione mais créditos em <strong>Settings → Plans & credits</strong>.
+              Seus créditos IA do mês acabaram. Compre um pacote avulso ou faça upgrade de plano para continuar usando a Joi, SwarmGPT e o AI Show Builder.
             </DialogDescription>
           </DialogHeader>
-          <div className="text-sm text-muted-foreground space-y-2 py-2">
-            <p>Enquanto isso, todos os outros recursos da plataforma continuam funcionando normalmente.</p>
+          <div className="text-xs text-muted-foreground space-y-1 py-2">
+            <p>• <strong className="text-foreground">Pacotes avulsos</strong> (500, 1.500 ou 5.000 créditos) — compra única, não expiram.</p>
+            <p>• <strong className="text-foreground">Upgrade de plano</strong> (Pro US$ 49,90/mês · Business US$ 149,90/mês) — mais créditos por mês.</p>
+            <p className="pt-1">Editor 3D e simulação continuam livres.</p>
           </div>
           <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
-            <Button variant="ghost" onClick={() => setShowCreditsModal(false)}>
-              Fechar
+            <Button variant="ghost" onClick={() => setShowCreditsModal(false)}>Fechar</Button>
+            <Button
+              variant="outline"
+              onClick={() => { setShowCreditsModal(false); window.location.assign('/pricing#planos'); }}
+            >
+              Ver planos
             </Button>
             <Button
               variant="default"
               className="bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
-              onClick={() => {
-                setShowCreditsModal(false);
-                const projectId = extractLovableProjectId();
-                const url = projectId
-                  ? `https://lovable.dev/projects/${projectId}/settings?tab=plans`
-                  : '/settings';
-                window.open(url, '_blank', 'noopener,noreferrer');
-              }}
+              onClick={() => { setShowCreditsModal(false); window.location.assign('/pricing#creditos'); }}
             >
-              <Settings className="h-4 w-4 mr-1" />
-              Ir para Planos e créditos
+              <Coins className="h-4 w-4 mr-1" />
+              Comprar créditos
             </Button>
           </DialogFooter>
         </DialogContent>
