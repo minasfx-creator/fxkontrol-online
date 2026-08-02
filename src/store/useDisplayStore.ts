@@ -5,11 +5,15 @@ interface DisplayState {
   nightMode: boolean;
   showMode: boolean;
   operationMode: 'design' | 'live';
+  /** Viewport interaction: true enquanto uma seleção por caixa/lasso estiver ativa. */
+  boxSelectActive: boolean;
   setBacklight: (v: number) => void;
   setNightMode: (v: boolean) => void;
   setShowMode: (v: boolean) => void;
   setOperationMode: (v: 'design' | 'live') => void;
+  setBoxSelectActive: (v: boolean) => void;
 }
+
 
 const stored = (key: string, fallback: any) => {
   if (typeof window === 'undefined') return fallback;
