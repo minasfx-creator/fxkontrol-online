@@ -53,6 +53,7 @@ export class FieldBus {
       this._createTransport('wifi'),
       this._createTransport('rs485'),
       this._createTransport('relay'),
+      this._createArtNetTransport(),
     ];
   }
 
@@ -62,7 +63,60 @@ export class FieldBus {
       send: (_msg: TransportMessage) => true, // Simulated: always succeeds
       isAlive: () => true,                     // Simulated: always alive
       lastHeartbeat: Date.now(),
+      failoverEligible: true,
     };
+  }
+
+  /**
+   * Art-Net: driver estrito. Enquanto o firmware fxk32q_artnet não estiver
+   * acoplado, o transporte se declara OFFLINE e recusa graciosamente cada
+   * frame — nunca finge sucesso e nunca pendura a fila do CommandBus.
+   */
+  private _createArtNetTransport(): Transport {
+    return {
+      id: 'artnet',
+      send: (msg: TransportMessage) => {
+        const payload = msg.payload as { universe?: number; data?: number[] } | undefined;
+        const res: ArtNetSendResult = sendArtNet(
+          payload?.universe ?? 0,
+          payload?.data ?? [0],
+        );
+        if (!res.ok) {
+          this._recordFailure('artnet', res.reason ?? res.code ?? 'Art-Net indisponível');
+        }
+        return res.ok;
+      },
+      isAlive: () => isArtNetAvailable(),
+      lastHeartbeat: 0,
+      failoverEligible: false, // nunca vira transporte ativo por failover automático
+    };
+  }
+
+  private _recordFailure(transport: TransportId, reason: string): void {
+    const prev = this._lastFailure;
+    this._lastFailure = { transport, reason, at: Date.now() };
+    // Rate-limit: só registra no black box quando a causa muda.
+    if (!prev || prev.transport !== transport || prev.reason !== reason) {
+      blackbox.record('net', `FieldBus: falha em ${transport} — ${reason}`);
+    }
+  }
+
+  /** Chamada protegida — um transporte que lança nunca derruba o bus. */
+  private _safeSend(t: Transport, msg: TransportMessage): boolean {
+    try {
+      return t.send(msg) === true;
+    } catch (err) {
+      this._recordFailure(t.id, err instanceof Error ? err.message : String(err));
+      return false;
+    }
+  }
+
+  private _safeIsAlive(t: Transport): boolean {
+    try {
+      return t.isAlive() === true;
+    } catch {
+      return false;
+    }
   }
 
   /** Start heartbeat monitoring. */
@@ -84,12 +138,13 @@ export class FieldBus {
     const now = Date.now();
     const active = this._transports[this._activeIdx];
 
-    if (!active.isAlive() || (now - active.lastHeartbeat > HEARTBEAT_TIMEOUT)) {
+    if (!this._safeIsAlive(active) || (now - active.lastHeartbeat > HEARTBEAT_TIMEOUT)) {
       // Try next transport
       for (let i = 0; i < this._transports.length; i++) {
         const idx = (this._activeIdx + 1 + i) % this._transports.length;
         const t = this._transports[idx];
-        if (t.isAlive() && (now - t.lastHeartbeat <= HEARTBEAT_TIMEOUT)) {
+        if (!t.failoverEligible) continue;
+        if (this._safeIsAlive(t) && (now - t.lastHeartbeat <= HEARTBEAT_TIMEOUT)) {
           const from = active.id;
           this._activeIdx = idx;
           this._failoverCount++;
@@ -99,6 +154,7 @@ export class FieldBus {
         }
       }
       // All transports down
+      this._recordFailure(active.id, 'todos os transportes elegíveis offline');
       blackbox.record('emergency', 'FieldBus: ALL TRANSPORTS DOWN');
     }
   }
@@ -108,20 +164,42 @@ export class FieldBus {
     msg.timestamp = Date.now();
     const active = this._transports[this._activeIdx];
 
-    if (active.isAlive()) {
-      const ok = active.send(msg);
-      if (ok) {
+    if (this._safeIsAlive(active)) {
+      if (this._safeSend(active, msg)) {
         this._messagesSent++;
         return true;
       }
+    } else {
+      this._recordFailure(active.id, 'transporte ativo offline');
     }
 
     // Buffer locally
     this._localBuffer.push(msg);
+    if (this._localBuffer.length > MAX_LOCAL_BUFFER) this._localBuffer.shift();
     if (this._localBuffer.length <= 1) {
       blackbox.record('net', 'FieldBus: buffering locally (transport down)');
     }
     return false;
+  }
+
+  /**
+   * Envio explícito por transporte (não altera o transporte ativo).
+   * Devolve falha tipada — usado por camadas que precisam saber a causa.
+   */
+  sendVia(id: TransportId, msg: TransportMessage): { ok: boolean; reason?: string } {
+    const t = this._transports.find(tr => tr.id === id);
+    if (!t) return { ok: false, reason: `Transporte desconhecido: ${id}` };
+    if (!this._safeIsAlive(t)) {
+      const reason = id === 'artnet'
+        ? 'Art-Net indisponível: firmware fxk32q_artnet não acoplado (Fase 3 pendente).'
+        : `Transporte ${id} offline`;
+      this._recordFailure(id, reason);
+      return { ok: false, reason };
+    }
+    msg.timestamp = Date.now();
+    const ok = this._safeSend(t, msg);
+    if (ok) this._messagesSent++;
+    return ok ? { ok } : { ok: false, reason: this._lastFailure?.reason };
   }
 
   private _flushLocalBuffer(): void {
@@ -129,12 +207,12 @@ export class FieldBus {
     const active = this._transports[this._activeIdx];
     const count = this._localBuffer.length;
     for (const msg of this._localBuffer) {
-      active.send(msg);
-      this._messagesSent++;
+      if (this._safeSend(active, msg)) this._messagesSent++;
     }
     this._localBuffer.length = 0;
     blackbox.record('net', `FieldBus: flushed ${count} buffered messages`);
   }
+
 
   /** Record a heartbeat for a transport. */
   heartbeat(id: TransportId): void {
