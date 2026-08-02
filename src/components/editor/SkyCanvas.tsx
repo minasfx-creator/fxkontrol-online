@@ -1181,21 +1181,19 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     }
   }, [controlsRef.current]);
 
-  // Disable OrbitControls while box-select is active
+  // Disable OrbitControls while box-select is active (canonical: useDisplayStore)
   useEffect(() => {
-    const handler = (e: CustomEvent) => {
-      if (controlsRef.current) {
-        controlsRef.current.enabled = !e.detail;
-        if (e.detail) {
-          useViewportStore.getState().setInteractionState('boxSelecting');
-        } else {
-          useViewportStore.getState().setInteractionState('idle');
-        }
-      }
+    const apply = (active: boolean) => {
+      if (!controlsRef.current) return;
+      controlsRef.current.enabled = !active;
+      useViewportStore.getState().setInteractionState(active ? 'boxSelecting' : 'idle');
     };
-    window.addEventListener('box-select-active' as any, handler as any);
-    return () => window.removeEventListener('box-select-active' as any, handler as any);
+    apply(useDisplayStore.getState().boxSelectActive);
+    return useDisplayStore.subscribe((s) => {
+      apply(s.boxSelectActive);
+    });
   }, []);
+
 
   // Double-click focus: fly camera to a 3D point
   useEffect(() => {
