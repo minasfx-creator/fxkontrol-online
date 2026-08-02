@@ -35,7 +35,6 @@ const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop
 const UnifiedConnectPanel = lazy(() => import('@/components/editor/connect/UnifiedConnectPanel'));
 const ReadinessHubPanel = lazy(() => import('@/components/editor/readiness/ReadinessHubPanel'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
-const ShowPlanInspector = lazy(() => import('@/components/editor/ShowPlanInspector'));
 const SystemOverviewConsole = lazy(() => import('@/components/editor/SystemOverviewConsole'));
 const SafetyConsole = lazy(() => import('@/components/editor/SafetyConsole'));
 const FieldDiagnosticsConsole = lazy(() => import('@/components/editor/FieldDiagnosticsConsole'));
