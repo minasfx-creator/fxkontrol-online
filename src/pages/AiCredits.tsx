@@ -1,5 +1,7 @@
-import { Coins, Sparkles, Check, Zap, ArrowRight, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Coins, Sparkles, Check, Zap, ArrowRight, ShieldCheck, Loader2, AlertTriangle, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { usePaddleCheckout } from '@/hooks/usePaddleCheckout';
 import { useAiCredits } from '@/hooks/useAiCredits';
