@@ -517,6 +517,9 @@ function TimelineTrackRow({
     const startTime = item.startTime;
     let dragActivated = false;
 
+    const currentEffect = findEffectById(item.effectId);
+    const currentDuration = item.durationOverride ?? currentEffect?.duration ?? 2;
+
     const handleMove = (me: MouseEvent) => {
       const dx = me.clientX - startX;
 
@@ -528,43 +531,34 @@ function TimelineTrackRow({
       }
 
       const dt = dx / pixelsPerSecond;
-      let newTime = Math.max(0, Math.min(startTime + dt, duration));
-      newTime = snapTimeToBeat(newTime, bpm, snapToBeat, pixelsPerSecond);
+      // Snap unificado: playhead (áudio) > bordas de cues vizinhos > beat/compasso
+      const snap = snapTimelineTime({
+        time: startTime + dt,
+        pixelsPerSecond,
+        duration,
+        bpm,
+        snapToBeat,
+        playhead: useProjectStore.getState().currentTime,
+        items: toSnapItems(useProjectStore.getState().timelineItems),
+        trackIndex: item.trackIndex,
+        ignoreItemId: itemId,
+        movingDuration: currentDuration,
+      });
 
-      // ── Magnetic snap to adjacent items (edge-to-edge) ──
-      const snapThresholdSec = 6 / pixelsPerSecond;
-      const currentEffect = findEffectById(item.effectId);
-      const currentDuration = item.durationOverride ?? currentEffect?.duration ?? 2;
-
-      for (const other of timelineItems) {
-        if (other.id === itemId || other.trackIndex !== item.trackIndex) continue;
-        const otherEffect = findEffectById(other.effectId);
-        const otherDur = other.durationOverride ?? otherEffect?.duration ?? 2;
-        const otherEnd = other.startTime + otherDur;
-
-        // Snap my start to other's end
-        if (Math.abs(newTime - otherEnd) < snapThresholdSec) {
-          newTime = otherEnd;
-          break;
-        }
-        // Snap my end to other's start
-        if (Math.abs((newTime + currentDuration) - other.startTime) < snapThresholdSec) {
-          newTime = other.startTime - currentDuration;
-          break;
-        }
-      }
-
-      updateTimelineItem(itemId, { startTime: newTime });
+      setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+      updateTimelineItem(itemId, { startTime: snap.time });
     };
     const handleUp = () => {
       dragState.current = null;
       dragActivated = false;
+      setDropPreview(null);
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
   }, [timelineItems, pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+
 
   const handleItemSelect = useCallback((e: React.MouseEvent, itemId: string) => {
     e.stopPropagation();
