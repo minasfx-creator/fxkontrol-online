@@ -16,6 +16,7 @@ import { type MobileTab } from '@/components/editor/MobileTabBar';
 // ── Critical-path (static): shell chrome loaded immediately ──
 import Toolbar from '@/components/editor/Toolbar';
 import CrashRecoveryBanner from '@/components/editor/CrashRecoveryBanner';
+import SafetyQuarantineBanner from '@/components/editor/SafetyQuarantineBanner';
 import BoxSelectOverlay from '@/components/editor/BoxSelectOverlay';
 import SelectionModeBar from '@/components/editor/SelectionModeBar';
 import RadialMenu from '@/components/editor/RadialMenu';
@@ -339,7 +340,6 @@ function Index() {
   const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
   const [smartScriptOpen, setSmartScriptOpen] = useState(false);
   const [mobilePanelHeight, setMobilePanelHeight] = useState<'collapsed' | 'half' | 'full'>('collapsed');
-  const [isDragOver, setIsDragOver] = useState(false);
   const [remoteMode, setRemoteMode] = useState<'cloud' | 'wifi-auto'>('cloud');
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const [viewportMaximized, setViewportMaximized] = useState(false);
@@ -375,9 +375,6 @@ function Index() {
     selectedPositionId, activePanel, viewportMaximized,
     setShowPositionEditor, setShowShortcuts, setSmartScriptOpen, setViewportMaximized,
   });
-
-  // Drag-drop (extracted to hook)
-  const { onDragOver, onDragLeave, onDrop } = useViewportDrop(setIsDragOver);
 
   // Deep-link: auto-open panel from ?panel= query param
   useEffect(() => {
@@ -472,6 +469,7 @@ function Index() {
     }
     return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-background">
+        <div className="absolute top-0 left-0 right-0 z-[60] pointer-events-none"><SafetyQuarantineBanner /></div>
         <div className="absolute inset-0 w-full h-full">
           <CanvasErrorBoundary><Suspense fallback={<CanvasLoader />}><SkyCanvas /></Suspense></CanvasErrorBoundary>
           <BoxSelectOverlay />
@@ -536,12 +534,7 @@ function Index() {
       <EngineProvider />
 
       {/* ─── Layer 0: Full-screen 3D Canvas ────────────── */}
-      <div
-        className="absolute inset-0 w-full h-full z-0 br2049-atmosphere"
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-      >
+      <div className="absolute inset-0 w-full h-full z-0 br2049-atmosphere">
         <CanvasErrorBoundary>
           <Suspense fallback={<CanvasLoader />}>
             <SkyCanvas />
@@ -549,18 +542,12 @@ function Index() {
         </CanvasErrorBoundary>
         <BoxSelectOverlay />
         <SelectionModeBar />
-        {isDragOver && (
-          <div className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
-            <div className="flex flex-col items-center gap-2 text-primary">
-              <Upload className="h-10 w-10 animate-bounce" />
-              <p className="text-sm font-semibold">Solte o arquivo para importar</p>
-            </div>
-          </div>
-        )}
+        <DragDropOverlay />
       </div>
 
       {/* ─── Layer 1: Top Bar (z-50) ─────────────────── */}
       <div className="absolute top-0 left-0 right-0 z-50">
+        <SafetyQuarantineBanner />
         <CrashRecoveryBanner />
         <Toolbar onOpenPanel={(id) => handleTogglePanel(id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
       </div>
