@@ -38,6 +38,8 @@ export interface FieldBusState {
 
 const HEARTBEAT_TIMEOUT = 2000;   // 2s no heartbeat → switch
 const FAILOVER_CHECK_MS = 500;
+/** Teto do buffer local — evita crescimento ilimitado com todos os links caídos. */
+const MAX_LOCAL_BUFFER = 500;
 
 export class FieldBus {
   private _transports: Transport[] = [];
@@ -46,6 +48,8 @@ export class FieldBus {
   private _messagesSent = 0;
   private _localBuffer: TransportMessage[] = [];
   private _checkInterval: ReturnType<typeof setInterval> | null = null;
+  private _lastFailure: FieldBusState['lastFailure'] = null;
+
 
   constructor() {
     // Register default transports (simulated — real impl would use WebSocket/Serial)
