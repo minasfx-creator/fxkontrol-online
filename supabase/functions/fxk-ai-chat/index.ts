@@ -71,7 +71,7 @@ serve(async (req) => {
     });
     if (creditError) {
       console.error('consume_ai_credit failed', creditError);
-      return new Response(JSON.stringify({ error: 'Falha ao validar créditos IA', code: 'CREDIT_CHECK_FAILED' }), {
+      return new Response(JSON.stringify({ error: 'Falha ao validar créditos IA', code: 'CREDIT_CHECK_FAILED', detail: creditError.message }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
