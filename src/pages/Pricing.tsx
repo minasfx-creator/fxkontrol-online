@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { usePaddleCheckout } from '@/hooks/usePaddleCheckout';
 import { useSubscription } from '@/hooks/useSubscription';
 import { PaymentTestModeBanner } from '@/components/PaymentTestModeBanner';
+import { Seo } from '@/components/Seo';
 
 type PlanCard = {
   key: string;
