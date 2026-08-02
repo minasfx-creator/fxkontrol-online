@@ -32,6 +32,7 @@ const DevFxkDmxTestAll = lazy(() => import("./pages/DevFxkDmxTestAll"));
 const DevDroneLightTest = lazy(() => import("./pages/DevDroneLightTest"));
 const DevDroneColorVerify = lazy(() => import("./pages/DevDroneColorVerify"));
 const Pricing = lazy(() => import("./pages/Pricing"));
+const AiCredits = lazy(() => import("./pages/AiCredits"));
 const Billing = lazy(() => import("./pages/Billing"));
 const Terms = lazy(() => import("./pages/legal/Terms"));
 const Refund = lazy(() => import("./pages/legal/Refund"));
