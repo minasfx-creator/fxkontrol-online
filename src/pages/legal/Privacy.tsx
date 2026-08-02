@@ -2,7 +2,7 @@ import { LegalLayout, LEGAL_ENTITY, LEGAL_CONTACT_EMAIL } from './LegalLayout';
 
 export default function Privacy() {
   return (
-    <LegalLayout title="Aviso de Privacidade" updated="27 de julho de 2026">
+    <LegalLayout title="Aviso de Privacidade" updated="27 de julho de 2026" path="/privacy" description="Como o FX KONTROL coleta, usa e protege dados pessoais de operadores e clientes da plataforma de shows de drones e pirotecnia.">
       <p>
         <strong>{LEGAL_ENTITY}</strong> ("nós") atua como <strong>controlador de dados</strong>
         dos dados pessoais coletados via plataforma FX Kontrol. Este Aviso descreve quais dados coletamos,
