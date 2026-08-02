@@ -18,14 +18,38 @@ serve(async (req) => {
     const { messages, environment } = requestJson;
     const env = environment === 'live' ? 'live' : 'sandbox';
 
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const service = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      serviceKey ?? Deno.env.get("SUPABASE_ANON_KEY")!,
+      serviceKey ? {} : { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
     );
-    const { data: allowed } = await service.rpc('has_active_subscription', {
+
+    let allowed = false;
+    const { data: rpcAllowed, error: rpcError } = await service.rpc('has_active_subscription', {
       user_uuid: auth.userId,
       check_env: env,
     });
+    if (rpcError) {
+      console.error('has_active_subscription rpc failed', rpcError, 'serviceKey?', !!serviceKey);
+      // Fallback: read the subscription row directly with the caller's own client (RLS-scoped).
+      const { data: sub, error: subError } = await auth.client
+        .from('subscriptions')
+        .select('status, current_period_end')
+        .eq('user_id', auth.userId)
+        .eq('environment', env)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (subError) console.error('subscription fallback failed', subError);
+      const s = sub as { status?: string; current_period_end?: string | null } | null;
+      allowed = !!s
+        && ['active', 'trialing', 'past_due'].includes(s.status ?? '')
+        && (!s.current_period_end || new Date(s.current_period_end) > new Date());
+    } else {
+      allowed = !!rpcAllowed;
+    }
+
     if (!allowed) {
       return new Response(JSON.stringify({
         error: 'Assinatura necessária para usar a IA. Ative seu teste grátis em /pricing.',
@@ -35,6 +59,7 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
 
     // Consume 1 AI credit (monthly first, then pack). 402 with balance details when empty.
     const { data: creditResult, error: creditError } = await service.rpc('consume_ai_credit', {
