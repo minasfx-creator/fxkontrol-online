@@ -366,6 +366,12 @@ export default function ShellBurstRenderer({
   noTrail = false,
 }: ShellBurstRendererProps) {
   const [, setRenderTick] = useState(0);
+
+  // Flags e perfil fisico resolvidos uma vez (usados ja na semeadura das particulas).
+  const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+  const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
+  const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
+  const trailDragFactor = useMemo(() => relativeTrailDragFactor(pattern), [pattern]);
   const pointsRef = useRef<THREE.Points>(null);
   const pistilPointsRef = useRef<THREE.Points>(null);
   const glitterRef = useRef<THREE.Points>(null);
@@ -514,10 +520,6 @@ export default function ShellBurstRenderer({
   const colorChangePoint = colorTransition !== 'none' ? 0.45 : 2.0; // >1 means no change
 
   // Realismo v3 — resolvido uma vez por burst (uniform 0/1 mantem o caminho legado bit-a-bit).
-  const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
-  const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
-  const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
-  const trailDragFactor = useMemo(() => relativeTrailDragFactor(pattern), [pattern]);
 
   // Shader uniforms — updated every frame from store
   const uniforms = useMemo(() => ({
