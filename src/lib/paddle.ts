@@ -51,6 +51,13 @@ export async function initializePaddle(): Promise<void> {
 
 const priceCache = new Map<string, string>();
 
+export class PriceUnavailableError extends Error {
+  constructor(public priceId: string, public environment: 'sandbox' | 'live') {
+    super(`Price unavailable: ${priceId} (${environment})`);
+    this.name = 'PriceUnavailableError';
+  }
+}
+
 export async function getPaddlePriceId(priceId: string): Promise<string> {
   const environment = getPaddleEnvironment();
   const cacheKey = `${environment}:${priceId}`;
@@ -60,8 +67,9 @@ export async function getPaddlePriceId(priceId: string): Promise<string> {
     body: { priceId, environment },
   });
   if (error || !data?.paddleId) {
-    throw new Error(`Failed to resolve price: ${priceId}`);
+    throw new PriceUnavailableError(priceId, environment);
   }
   priceCache.set(cacheKey, data.paddleId);
   return data.paddleId;
 }
+
