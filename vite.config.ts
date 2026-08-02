@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
-    quarantineGuard({ root: __dirname }),
+    quarantineGuard({ root: process.cwd() }),
     react(),
     mode === "development" && componentTagger(),
     VitePWA({
