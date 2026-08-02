@@ -327,18 +327,36 @@ export default function CometEffect({
         const elapsed = (progress - detachT) * 2.8;
         const dragFactor = Math.pow(drag, elapsed * 60);
 
-        const detachPos = getHeadPos(detachT);
+        const detach = getHeadState(detachT);
         const spreadSpeed = 0.3 + hash01(seed) * 1.2;
 
-        const sparkX = detachPos.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
-        // Gravity acts in world -Y; clamp at ground (groundLocalY).
-        let sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
-        const sparkZ = detachPos.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
+        let sparkX: number, sparkY: number, sparkZ: number;
+        if (ballistics) {
+          // A faísca herda a velocidade da cabeça e é ejetada num cone ATRÁS
+          // do vetor velocidade (Ohta et al.) — nunca num plano XZ fixo, que é
+          // o que fazia o rastro parecer de cabeça pra baixo em tubo inclinado.
+          rearwardEjection(
+            { x: detach.vx, y: detach.vy, z: detach.vz },
+            spreadAngle, 0.45, _eject, _perpR, _perpU,
+          );
+          const inherit = 0.28 * dragFactor;
+          sparkX = detach.headX + (detach.vx * inherit + _eject.x * spreadSpeed) * elapsed
+            + windX * elapsed * elapsed * 0.3;
+          sparkY = detach.headY + (detach.vy * inherit + _eject.y * spreadSpeed) * elapsed
+            - 0.5 * G * elapsed * elapsed * 0.8;
+          sparkZ = detach.headZ + (detach.vz * inherit + _eject.z * spreadSpeed) * elapsed
+            + windZ * elapsed * elapsed * 0.3;
+        } else {
+          sparkX = detach.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
+          sparkY = detach.headY + GRAVITY * elapsed * elapsed * 0.4;
+          sparkZ = detach.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
+        }
 
         if (sparkY < groundLocalY) {
           // Rest on ground — never under terrain.
           sparkY = groundLocalY;
         }
+
 
         posArr[i * 3] = sparkX;
         posArr[i * 3 + 1] = sparkY;
