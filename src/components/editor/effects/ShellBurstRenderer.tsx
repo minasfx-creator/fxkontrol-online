@@ -2,6 +2,7 @@ import { useRef, useMemo, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hash01 } from '@/lib/pyroNoise';
+import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
 import {
   createShellBurst,
@@ -450,16 +451,27 @@ export default function ShellBurstRenderer({
     if (fallingLeaves) mainParticles.forEach((p, i) => { p.seed = i / starCount; });
     particlesRef.current = mainParticles;
 
-    // Compute per-particle drag from material properties (sparkSize as density proxy)
-    // Large sparkSize → heavier particles → lower drag (maintain trajectory)
-    // High temperature → more energetic → slightly lower drag
-    const baseSparkSize = realFormulation ? realFormulation.sparkSize : 1.0;
-    const tempFactor = realFormulation ? Math.min(1.0, realFormulation.temperature / 2500) : 0.5;
+    // Arrasto por particula.
+    // Balistica v1: k = 0.5*rho*Cd*A/m derivado do perfil fisico do padrao,
+    // normalizado pelo peony para que o slider de drag da cena continue valendo.
+    // Legado: proxy por sparkSize (mantido literal quando a flag esta OFF).
     const dragCoeffs = particleDragCoeffs.current;
-    for (let i = 0; i < starCount; i++) {
-      const densityVariance = 0.7 + Math.random() * 0.6;
-      const effectiveMass = baseSparkSize * densityVariance * (0.8 + tempFactor * 0.4);
-      dragCoeffs[i] = 1.0 / (0.5 + effectiveMass * 0.3);
+    if (ballisticsOn) {
+      const patternFactor = relativeDragFactor(pattern);
+      // Estrela real nao sai toda igual do cartucho: +/-15% de diametro vira
+      // dispersao de arrasto, que e o que quebra a "casca de bolha" perfeita.
+      for (let i = 0; i < starCount; i++) {
+        const sizeVariance = 0.85 + Math.random() * 0.30;
+        dragCoeffs[i] = patternFactor / sizeVariance;
+      }
+    } else {
+      const baseSparkSize = realFormulation ? realFormulation.sparkSize : 1.0;
+      const tempFactor = realFormulation ? Math.min(1.0, realFormulation.temperature / 2500) : 0.5;
+      for (let i = 0; i < starCount; i++) {
+        const densityVariance = 0.7 + Math.random() * 0.6;
+        const effectiveMass = baseSparkSize * densityVariance * (0.8 + tempFactor * 0.4);
+        dragCoeffs[i] = 1.0 / (0.5 + effectiveMass * 0.3);
+      }
     }
 
     if (hasPistil) {
@@ -469,7 +481,7 @@ export default function ShellBurstRenderer({
     }
     glitterParticlesRef.current = [];
     initTimeRef.current = 0;
-  }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves]);
+  }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves, ballisticsOn, realFormulation]);
 
   // Buffer attributes (reused — no GC pressure)
   const { posBuffer, lifeBuffer, maxLifeBuffer, brightnessBuffer, velocityBuffer } = useMemo(() => ({
@@ -503,6 +515,9 @@ export default function ShellBurstRenderer({
 
   // Realismo v3 — resolvido uma vez por burst (uniform 0/1 mantem o caminho legado bit-a-bit).
   const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+  const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
+  const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
+  const trailDragFactor = useMemo(() => relativeTrailDragFactor(pattern), [pattern]);
 
   // Shader uniforms — updated every frame from store
   const uniforms = useMemo(() => ({
@@ -617,6 +632,9 @@ export default function ShellBurstRenderer({
         tipCurlMods.willowLifeRatio = pattern === 'willow' ? lifeRatio : undefined;
         tipCurlMods.horsetailDroop = pattern === 'horsetail';
         tipCurlMods.horsetailLifeRatio = pattern === 'horsetail' ? lifeRatio : undefined;
+        // Correntes de ar de baixa frequencia — organicidade nos rastros longos.
+        tipCurlMods.airCurrent = ballisticsOn ? starProfile.airCurrent : undefined;
+        tipCurlMods.airTime = ballisticsOn ? time : undefined;
         tipCurlMods.coconutPhase = pattern === 'coconut_tree'
           ? (lifeRatio < 0.3 ? 'ascent' : lifeRatio < 0.6 ? 'spread' : 'droop')
           : undefined;
