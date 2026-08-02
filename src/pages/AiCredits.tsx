@@ -1,5 +1,7 @@
-import { Coins, Sparkles, Check, Zap, ArrowRight, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Coins, Sparkles, Check, Zap, ArrowRight, ShieldCheck, Loader2, AlertTriangle, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { usePaddleCheckout } from '@/hooks/usePaddleCheckout';
 import { useAiCredits } from '@/hooks/useAiCredits';
@@ -50,14 +52,154 @@ const USES = [
   'Coreografia automática e validação de cues',
 ];
 
+type ReturnState = 'idle' | 'pending' | 'confirmed' | 'timeout' | 'canceled';
+
+const CONFIRM_TIMEOUT_MS = 90_000;
+const POLL_INTERVAL_MS = 3_000;
+
 export default function AiCredits() {
   const { openCheckout, loading } = usePaddleCheckout();
   const { user } = useAuth();
-  const { total, monthlyRemaining, packBalance, loading: creditsLoading } = useAiCredits();
+  const { total, monthlyRemaining, packBalance, loading: creditsLoading, refetch } = useAiCredits();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [returnState, setReturnState] = useState<ReturnState>('idle');
+  const [creditsAdded, setCreditsAdded] = useState(0);
+  const baselineRef = useRef<number | null>(null);
+  const startedAtRef = useRef(0);
+
+  // Lê o retorno do Paddle (?checkout=success|cancel) e limpa a URL.
+  useEffect(() => {
+    const checkout = searchParams.get('checkout');
+    if (!checkout) return;
+
+    if (checkout === 'success') {
+      setReturnState('pending');
+      baselineRef.current = null;
+      startedAtRef.current = Date.now();
+      setCreditsAdded(0);
+    } else if (checkout === 'cancel' || checkout === 'canceled') {
+      setReturnState('canceled');
+      toast.info('Compra cancelada. Nenhuma cobrança foi feita.');
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('checkout');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // Aguarda a confirmação do pagamento (webhook) e atualiza o saldo.
+  useEffect(() => {
+    if (returnState !== 'pending') return;
+    if (creditsLoading) return;
+
+    if (baselineRef.current === null) {
+      baselineRef.current = packBalance;
+      return;
+    }
+
+    if (packBalance > baselineRef.current) {
+      const added = packBalance - baselineRef.current;
+      setCreditsAdded(added);
+      setReturnState('confirmed');
+      toast.success(`Compra confirmada · +${added.toLocaleString('pt-BR')} créditos`);
+      return;
+    }
+
+    if (Date.now() - startedAtRef.current > CONFIRM_TIMEOUT_MS) {
+      setReturnState('timeout');
+      return;
+    }
+
+    const t = window.setTimeout(() => { refetch(); }, POLL_INTERVAL_MS);
+    return () => window.clearTimeout(t);
+  }, [returnState, creditsLoading, packBalance, refetch]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-10 pb-14 px-4">
       <PaymentTestModeBanner />
+
+      {returnState !== 'idle' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`relative mx-auto max-w-2xl mt-4 rounded-2xl border p-4 pr-10 flex items-start gap-3 ${
+            returnState === 'confirmed'
+              ? 'border-[hsl(150_70%_45%/0.5)] bg-[hsl(150_70%_45%/0.08)]'
+              : returnState === 'pending'
+                ? 'border-primary/40 bg-primary/5'
+                : 'border-[hsl(38_92%_55%/0.5)] bg-[hsl(38_92%_55%/0.08)]'
+          }`}
+        >
+          {returnState === 'pending' && <Loader2 className="h-4 w-4 mt-0.5 animate-spin text-primary shrink-0" />}
+          {returnState === 'confirmed' && <Check className="h-4 w-4 mt-0.5 shrink-0" style={{ color: 'hsl(150 70% 55%)' }} />}
+          {(returnState === 'timeout' || returnState === 'canceled') && (
+            <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" style={{ color: 'hsl(38 92% 60%)' }} />
+          )}
+
+          <div className="space-y-1 text-sm">
+            {returnState === 'pending' && (
+              <>
+                <p className="font-bold text-foreground">Confirmando seu pagamento…</p>
+                <p className="text-xs text-muted-foreground">
+                  Já recebemos o retorno do checkout. Os créditos entram na conta assim que o pagamento é confirmado — normalmente em alguns segundos.
+                </p>
+              </>
+            )}
+            {returnState === 'confirmed' && (
+              <>
+                <p className="font-bold text-foreground">
+                  Compra confirmada · +{creditsAdded.toLocaleString('pt-BR')} créditos
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Saldo atualizado: {total.toLocaleString('pt-BR')} créditos disponíveis. O recibo foi enviado para o seu e-mail.
+                </p>
+              </>
+            )}
+            {returnState === 'timeout' && (
+              <>
+                <p className="font-bold text-foreground">Ainda não confirmamos os créditos</p>
+                <p className="text-xs text-muted-foreground">
+                  O pagamento pode estar em processamento. Atualize o saldo em instantes; se persistir, verifique o faturamento.
+                </p>
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-[36px]"
+                    onClick={() => {
+                      baselineRef.current = null;
+                      startedAtRef.current = Date.now();
+                      setReturnState('pending');
+                      refetch();
+                    }}
+                  >
+                    Atualizar saldo
+                  </Button>
+                  <Button asChild size="sm" variant="ghost" className="min-h-[36px]">
+                    <Link to="/billing">Ver faturamento</Link>
+                  </Button>
+                </div>
+              </>
+            )}
+            {returnState === 'canceled' && (
+              <>
+                <p className="font-bold text-foreground">Compra cancelada</p>
+                <p className="text-xs text-muted-foreground">Nenhuma cobrança foi realizada. Você pode escolher outro pacote abaixo.</p>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Fechar aviso"
+            onClick={() => setReturnState('idle')}
+            className="absolute top-3 right-3 text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       <header className="text-center space-y-3 pt-6">
         <p className="text-[10px] font-mono uppercase tracking-widest text-primary/70">FX Kontrol · Inteligência artificial</p>
