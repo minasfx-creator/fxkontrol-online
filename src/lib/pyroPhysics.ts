@@ -10,7 +10,10 @@
  */
 
 import { interpolateTable, interpolateTableRound, type LookupTable } from './interpolateTable';
-import { atmosphericCurl, ogiveCount, ringDir } from './starBallistics';
+import {
+  atmosphericCurl, ogiveCount, ringDir,
+  randomShellSpin, spinTangentialVelocity, asymmetryGain,
+} from './starBallistics';
 import { isEnabled } from './featureFlags';
 
 // ── Fibonacci sphere distribution (golden angle) ────────────────────
