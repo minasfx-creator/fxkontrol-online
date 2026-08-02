@@ -25,11 +25,12 @@ import { cn } from '@/lib/utils';
 import {
   Play, Pause, Square, ShieldAlert, Flame,
   Zap, RadioTower, Link2, Link2Off, Settings2,
-  Radio, Battery, Cpu, ArrowLeft,
+  Radio, Battery, Cpu, ArrowLeft, Activity,
 } from 'lucide-react';
 
 
 import ContinuityMatrix from '@/components/editor/ContinuityMatrix';
+import IgniterTelemetryPanel from '@/components/editor/IgniterTelemetryPanel';
 import LiveFiringPanel from '@/components/editor/LiveFiringPanel';
 import { toast } from 'sonner';
 import { artNetBridge, type ArtNetState } from '@/core/protocols/ArtNetBridge';
@@ -727,6 +728,12 @@ export default function OfflineFire() {
         <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3 space-y-2">
           <SectionHeader icon={Cpu} title="Continuity · FXK16 (4×8)" />
           <ContinuityMatrix />
+        </section>
+
+        {/* Telemetria preditiva de impedância */}
+        <section className="rounded-md border border-zinc-800 bg-gradient-to-b from-zinc-900/60 to-zinc-950/60 p-3 space-y-2">
+          <SectionHeader icon={Activity} title="Impedância · Alerta antecipado" />
+          <IgniterTelemetryPanel intervalMs={2000} />
         </section>
 
         {/* Cue Bank — FX Commander 128-cue style */}
