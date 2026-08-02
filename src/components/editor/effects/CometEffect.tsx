@@ -11,6 +11,10 @@ import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMortarVelocity, GRAVITY } from '@/lib/pyroPhysics';
+import {
+  G, apexTime, cometStateAt, perpendicularBasis, rearwardEjection, resolveLaunchAxis,
+  type CometState,
+} from '@/lib/cometBallistics';
 import { getThreeBlending } from '@/lib/niagaraBlenderRules';
 import { combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
 import { RibbonTrail } from '@/render_ultra/fireworks/ribbonTrailRenderer';
@@ -168,50 +172,89 @@ export default function CometEffect({
 
   const lastProgressRef = useRef(0);
 
-  // Launch axis unit vector in WORLD frame, baked from pitch/heading.
-  // pitch=90 (vertical up) → (0,1,0). pitch=45 → tilted forward. heading rotates azimuth.
-  // YXZ Euler convention (heading=Y, pitch=X), matching prior launchRotation semantics.
-  const upVec = useMemo(() => {
-    const headingRad = -(launchHeading || 0) * Math.PI / 180;
-    const pitchRad = (90 - (launchPitch || 85)) * Math.PI / 180;
-    // Rx(pitch) on (0,1,0) → (0, cos p, -sin p). Ry(heading) on that:
-    const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
-    const ch = Math.cos(headingRad), sh = Math.sin(headingRad);
-    // Ry(h) · (0, cp, -sp) = (sh*(-sp)... wait, Ry on x,y,z: (x*ch + z*sh, y, -x*sh + z*ch)
-    // x=0,y=cp,z=-sp → (-sp*sh, cp, -sp*ch). Negate Z so positive pitch leans toward +Z (audience).
-    return { x: -sp * sh, y: cp, z: -sp * ch };
-  }, [launchHeading, launchPitch]);
+  // Eixo de lançamento unitário no frame do MUNDO, canonizado (SHELLCALC):
+  // pitch é interpretado de forma tolerante e clampado, então um cometa que
+  // sobe nunca nasce apontando para baixo. `angleOffset` inclina o tubo no
+  // leque, como em cake/candle.
+  const ballistics = isEnabled('r_comet_ballistics_v1' as any);
+  const axis = useMemo(
+    () => resolveLaunchAxis(launchHeading || 0, launchPitch ?? 85, angleOffset || 0, 45),
+    [launchHeading, launchPitch, angleOffset],
+  );
+  const upVec = axis;
 
   // Waterfall apex height (meters above pad). Used only when mode='waterfall'.
   const waterfallApex = useMemo(() => Math.max(4, caliber * 6), [caliber]);
 
-  // Compute head position in LOCAL frame relative to group (which sits at world `position`).
-  // World Y is preserved (gravity always world -Y); local Y is clamped so head never
-  // goes below the ground plane (world Y = 0 ⇔ local Y = -position[1]).
-  const getHeadPos = (prog: number) => {
-    const maxT = v0 / Math.abs(GRAVITY) * 1.5;
-    const t = prog * maxT * 0.5;
-    let localY: number;
-    let localX: number;
-    let localZ: number;
+  // Estado balístico reaproveitado (zero-GC).
+  const _state = useMemo<CometState>(
+    () => ({ px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, speed: 0 }),
+    [],
+  );
+  const _perpR = useMemo(() => ({ x: 1, y: 0, z: 0 }), []);
+  const _perpU = useMemo(() => ({ x: 0, y: 0, z: 1 }), []);
+  const _eject = useMemo(() => ({ x: 0, y: 0, z: 0 }), []);
+
+  // Duração de voo mapeada em progress ∈ [0,1].
+  const flightTime = useMemo(() => {
+    if (effectiveMode === 'waterfall') return 1.5;
+    // Um pouco além do apogeu — o cometa queima antes de cair de volta.
+    return Math.max(0.8, apexTime(v0 * 0.55, axis) * 1.35);
+  }, [effectiveMode, v0, axis]);
+
+  // Posição + velocidade da cabeça em coordenadas LOCAIS ao grupo (que está em
+  // world `position`). Gravidade é sempre world −Y; o Y local é clampado para
+  // a cabeça nunca furar o solo.
+  const getHeadState = (prog: number) => {
+    const t = Math.max(0, prog) * flightTime;
     if (effectiveMode === 'waterfall') {
-      // Cai do alto: começa em +apex, desce sob gravidade pura (world -Y).
-      const fallT = prog * 1.5; // ~1.5s para atingir o solo de uma boa altura
-      localY = waterfallApex - 0.5 * Math.abs(GRAVITY) * fallT * fallT;
-      localX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
-      localZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
-    } else {
-      // Rising: sobe ao longo do upVec (world frame), gravidade puxa world -Y.
-      const riseDist = Math.max(0, v0 * t * 0.25);
-      const worldDrop = 0.5 * Math.abs(GRAVITY) * t * t * 0.06;
-      localX = upVec.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
-      localY = upVec.y * riseDist - worldDrop;
-      localZ = upVec.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+      const localY = waterfallApex - 0.5 * G * t * t;
+      const localX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
+      const localZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
+      return {
+        headX: localX,
+        headY: Math.max(groundLocalY, localY),
+        headZ: localZ,
+        vx: 0, vy: -G * t, vz: 0,
+      };
     }
-    // Clamp para nunca atravessar o solo absoluto.
-    if (localY < groundLocalY) localY = groundLocalY;
-    return { headX: localX, headY: localY, headZ: localZ, maxT };
+
+    if (!ballistics) {
+      // Legado: subida linear com queda amortecida (mantido para A/B).
+      const riseDist = Math.max(0, v0 * t * 0.25);
+      const worldDrop = 0.5 * G * t * t * 0.06;
+      const lx = axis.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
+      const ly = axis.y * riseDist - worldDrop;
+      const lz = axis.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+      return {
+        headX: lx, headY: Math.max(groundLocalY, ly), headZ: lz,
+        vx: axis.x * v0, vy: axis.y * v0, vz: axis.z * v0,
+      };
+    }
+
+    // Massa pontual com arrasto + consumo do cometa (forma fechada).
+    cometStateAt(t, v0 * 0.55, axis, _state);
+    // Balloting: o cometa chacoalha no tubo e ondula PERPENDICULAR ao eixo,
+    // não em X/Z fixos — por isso a oscilação usa a base perpendicular.
+    perpendicularBasis(axis, _perpR, _perpU);
+    const wx = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
+    const wz = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+    const localX = _state.px + _perpR.x * wx + _perpU.x * wz;
+    const localY = _state.py + _perpR.y * wx + _perpU.y * wz;
+    const localZ = _state.pz + _perpR.z * wx + _perpU.z * wz;
+    return {
+      headX: localX,
+      headY: Math.max(groundLocalY, localY),
+      headZ: localZ,
+      vx: _state.vx, vy: _state.vy, vz: _state.vz,
+    };
   };
+
+  const getHeadPos = (prog: number) => {
+    const s = getHeadState(prog);
+    return { headX: s.headX, headY: s.headY, headZ: s.headZ, maxT: flightTime };
+  };
+
 
   useFrame((_, delta) => {
     const { headX, headY, headZ, maxT } = getHeadPos(progress);
@@ -284,18 +327,36 @@ export default function CometEffect({
         const elapsed = (progress - detachT) * 2.8;
         const dragFactor = Math.pow(drag, elapsed * 60);
 
-        const detachPos = getHeadPos(detachT);
+        const detach = getHeadState(detachT);
         const spreadSpeed = 0.3 + hash01(seed) * 1.2;
 
-        const sparkX = detachPos.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
-        // Gravity acts in world -Y; clamp at ground (groundLocalY).
-        let sparkY = detachPos.headY + GRAVITY * elapsed * elapsed * 0.4;
-        const sparkZ = detachPos.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
+        let sparkX: number, sparkY: number, sparkZ: number;
+        if (ballistics) {
+          // A faísca herda a velocidade da cabeça e é ejetada num cone ATRÁS
+          // do vetor velocidade (Ohta et al.) — nunca num plano XZ fixo, que é
+          // o que fazia o rastro parecer de cabeça pra baixo em tubo inclinado.
+          rearwardEjection(
+            { x: detach.vx, y: detach.vy, z: detach.vz },
+            spreadAngle, 0.45, _eject, _perpR, _perpU,
+          );
+          const inherit = 0.28 * dragFactor;
+          sparkX = detach.headX + (detach.vx * inherit + _eject.x * spreadSpeed) * elapsed
+            + windX * elapsed * elapsed * 0.3;
+          sparkY = detach.headY + (detach.vy * inherit + _eject.y * spreadSpeed) * elapsed
+            - 0.5 * G * elapsed * elapsed * 0.8;
+          sparkZ = detach.headZ + (detach.vz * inherit + _eject.z * spreadSpeed) * elapsed
+            + windZ * elapsed * elapsed * 0.3;
+        } else {
+          sparkX = detach.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
+          sparkY = detach.headY + GRAVITY * elapsed * elapsed * 0.4;
+          sparkZ = detach.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
+        }
 
         if (sparkY < groundLocalY) {
           // Rest on ground — never under terrain.
           sparkY = groundLocalY;
         }
+
 
         posArr[i * 3] = sparkX;
         posArr[i * 3 + 1] = sparkY;

@@ -14,6 +14,7 @@ import { getFwsimSmokeTexture } from '@/render/textures/fwsimSmokeTexture';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
+import { resolveLaunchAxis, alignYToAxis, fanJetDir } from '@/lib/cometBallistics';
 
 /**
  * Mine Effect — Multi-phase ground burst (PyroJam 2026 reference)
@@ -149,6 +150,15 @@ export default function MineEffect({
     [caliber],
   );
 
+  // Eixo real do tubo (mine bag inclinada no rack). Antes TODAS as velocidades
+  // nasciam em torno de +Y, ignorando pitch/heading/angleOffset — por isso
+  // mines em leque de cake saíam sempre retas.
+  const tubeAxis = useMemo(
+    () => resolveLaunchAxis(launchHeading || 0, launchPitch ?? 90, angleOffset || 0, 55),
+    [launchHeading, launchPitch, angleOffset],
+  );
+  const orientTube = isEnabled('r_mine_tube_axis_v1' as any);
+
   const { velocities, lifetimes, sparkleSeeds, particleSizes, smokeSeeds } = useMemo(() => {
     const v = new Float32Array(count * 3);
     const l = new Float32Array(count);
@@ -162,14 +172,32 @@ export default function MineEffect({
       ? Math.floor(count * (COLUMN_FRAC + SPRAY_FRAC * silhouette.crownRatio))
       : -1;
 
+    // Plano do leque: uma mine de saco real abre num PLANO (leque), girado no
+    // azimute do rack. 'v' abre dois planos opostos; 'omni' fica hemisférico.
+    const fanPlaneRot = 0;
+    const dir = { x: 0, y: 0, z: 0 };
+    const rot = { x: 0, y: 0, z: 0 };
+
+    const emit = (i: number, dx: number, dy: number, dz: number, speed: number) => {
+      if (orientTube) {
+        alignYToAxis(dx, dy, dz, tubeAxis, rot);
+        v[i * 3] = rot.x * speed;
+        v[i * 3 + 1] = rot.y * speed;
+        v[i * 3 + 2] = rot.z * speed;
+      } else {
+        v[i * 3] = dx * speed;
+        v[i * 3 + 1] = dy * speed;
+        v[i * 3 + 2] = dz * speed;
+      }
+    };
+
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
 
-      // Pattern-aware azimuth: 'fan' = 360° around vertical (single tight upward cone),
-      // 'v' = two opposite leques (split into 2 lateral cones), 'omni' = original hemisphere.
+      // Pattern-aware azimuth: 'fan' = leque planar, 'v' = dois leques opostos,
+      // 'omni' = hemisfério.
       let azTheta = theta;
       if (pattern === 'v') {
-        // Bias to two opposite arcs ±60° around horizontal axis
         const side = Math.random() < 0.5 ? -1 : 1;
         azTheta = side * (Math.PI / 2) + (Math.random() - 0.5) * (Math.PI / 3);
       }
@@ -178,47 +206,50 @@ export default function MineEffect({
         // Column particles: narrow cone (5-15°), high velocity
         const upAngle = 0.05 + Math.random() * 0.17;
         const speed = (15 + Math.random() * 22 + caliber * 5) * 1.5;
-        v[i * 3] = Math.cos(theta) * Math.sin(upAngle) * speed;
-        v[i * 3 + 1] = Math.cos(upAngle) * speed + 3;
-        v[i * 3 + 2] = Math.sin(theta) * Math.sin(upAngle) * speed;
+        emit(i,
+          Math.cos(theta) * Math.sin(upAngle),
+          Math.cos(upAngle) + 3 / speed,
+          Math.sin(theta) * Math.sin(upAngle),
+          speed);
         l[i] = 0.18 + Math.random() * 0.25;
         ps[i] = 0.55;
       } else if (i < Math.floor(count * (COLUMN_FRAC + SPRAY_FRAC))) {
-        // Spray particles: cone width depends on pattern
-        // fan/v: tight upward cone ~30°±10° (FWsim look — discrete bright stars rising in a leque)
-        // omni:  wide hemisphere 30-80° (legacy ground burst)
-        // Silhouette mode: snap to one of N jet azimuths SIMÉTRICAS em 360°
-        // ao redor do eixo Y (não front-fan unilateral), preservando count+jitter.
         if (silhouette && i < crownEnd) {
           // Crown burst: low + wide, short lifetime
           const upAngle = 0.95 + Math.random() * 0.45; // ~55–80° from vertical
           const speed = 6 + Math.random() * 8 + caliber * 2;
-          v[i * 3] = Math.cos(theta) * Math.sin(upAngle) * speed;
-          v[i * 3 + 1] = Math.cos(upAngle) * speed + 1.4;
-          v[i * 3 + 2] = Math.sin(theta) * Math.sin(upAngle) * speed;
+          emit(i,
+            Math.cos(theta) * Math.sin(upAngle),
+            Math.cos(upAngle) + 1.4 / speed,
+            Math.sin(theta) * Math.sin(upAngle),
+            speed);
           l[i] = silhouette.crownLifetimeS * (0.7 + Math.random() * 0.6);
           ps[i] = 0.6 + Math.random() * 0.4;
-        } else {
-          let jetAzRad: number;
-          if (jets && jets.length > 0) {
-            // Distribui jets simetricamente ao redor de 360° → fan radial vertical
-            // em vez de leque frontal (-50°..+50°), eliminando o "sempre angulado".
-            const N = jets.length;
-            const jetIdx = (i - Math.floor(count * COLUMN_FRAC)) % N;
-            jetAzRad = (jetIdx / N) * Math.PI * 2
-                     + (Math.random() - 0.5) * 2 * jitterRad;
-          } else {
-            jetAzRad = azTheta;
-          }
-          // omni: Lambert-uniform hemisphere (acos(1-u) over [0,1]) → no polar gap
-          // at the top; fan/v keep their tight upward cone.
-          const upAngle = pattern === 'omni'
-            ? Math.acos(1 - Math.random() * 0.95) // 0..~80° from vertical, dense at top
-            : 0.30 + Math.random() * 0.35; // ~17–37° from vertical
+        } else if (jets && jets.length > 0 && pattern !== 'omni') {
+          // Leque PLANAR fiel à silhueta FWsim: cada jato é um desvio angular
+          // dentro do plano do leque (Mine_01/02/03), com jitter próprio.
+          const N = jets.length;
+          const jetIdx = (i - Math.floor(count * COLUMN_FRAC)) % N;
+          const jetDeg = jets[jetIdx] + ((Math.random() - 0.5) * 2 * jitterRad * 180) / Math.PI;
+          const planeRot = pattern === 'v'
+            ? fanPlaneRot + (Math.random() < 0.5 ? 0 : Math.PI)
+            : fanPlaneRot + (Math.random() - 0.5) * 0.18; // leque com pequena espessura
+          fanJetDir(jetDeg * vdlSpread, planeRot, dir);
           const speed = 10 + Math.random() * 18 + caliber * 4;
-          v[i * 3] = Math.cos(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
-          v[i * 3 + 1] = Math.cos(upAngle) * speed + 2;
-          v[i * 3 + 2] = Math.sin(jetAzRad) * Math.sin(upAngle) * speed * vdlSpread;
+          emit(i, dir.x, dir.y, dir.z, speed);
+          l[i] = (0.4 + Math.random() * 1.0) * (0.6 + Math.random() * 0.8);
+          ps[i] = 0.8 + Math.random() * 1.0;
+        } else {
+          // omni: Lambert-uniform hemisphere (acos(1-u)) → sem buraco polar.
+          const upAngle = pattern === 'omni'
+            ? Math.acos(1 - Math.random() * 0.95)
+            : 0.30 + Math.random() * 0.35;
+          const speed = 10 + Math.random() * 18 + caliber * 4;
+          emit(i,
+            Math.cos(azTheta) * Math.sin(upAngle) * vdlSpread,
+            Math.cos(upAngle) + 2 / speed,
+            Math.sin(azTheta) * Math.sin(upAngle) * vdlSpread,
+            speed);
           l[i] = (0.4 + Math.random() * 1.0) * (0.6 + Math.random() * 0.8);
           ps[i] = 0.8 + Math.random() * 1.0;
         }
@@ -226,13 +257,16 @@ export default function MineEffect({
         // Drip particles: low velocity, high drag, fall back
         const upAngle = 0.1 + Math.random() * 0.5;
         const speed = 3 + Math.random() * 3;
-        v[i * 3] = Math.cos(theta) * Math.sin(upAngle) * speed;
-        v[i * 3 + 1] = Math.cos(upAngle) * speed + 1;
-        v[i * 3 + 2] = Math.sin(theta) * Math.sin(upAngle) * speed;
+        emit(i,
+          Math.cos(theta) * Math.sin(upAngle),
+          Math.cos(upAngle) + 1 / speed,
+          Math.sin(theta) * Math.sin(upAngle),
+          speed);
         l[i] = 0.8 + Math.random() * 1.5;
         ps[i] = 1.2;
       } else {
-        // Bounce sparks: lateral spread, low height, delayed spawn
+        // Bounce sparks: espalhamento lateral no solo — sempre no frame do
+        // mundo (não seguem o eixo do tubo).
         const speed = 1 + Math.random() * 2.5;
         v[i * 3] = Math.cos(theta) * speed;
         v[i * 3 + 1] = 0.5 + Math.random() * 1.5;
@@ -250,7 +284,8 @@ export default function MineEffect({
     }
 
     return { velocities: v, lifetimes: l, sparkleSeeds: s, particleSizes: ps, smokeSeeds: ss };
-  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette, vdlSpread]);
+  }, [count, caliber, columnEnd, sprayEnd, pattern, silhouette, vdlSpread, tubeAxis, orientTube]);
+
 
   // Smoke initial velocities (radial expansion)
   const smokeVelocities = useMemo(() => {
