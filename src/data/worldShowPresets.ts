@@ -945,7 +945,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '19 balsas, 35.000 disparos, 23.5 toneladas de fogos ao longo de 4.2km de praia. O maior show de Réveillon do mundo.',
     gps: { lat: -22.9765, lng: -43.1854, heading: 234, altitude: 0 },
     duration: 840,
-    stats: { positions: 19, cues: 650, calibers: '3"-6"' },
+    stats: { positions: 19, cues: 5782, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '6.7 milhões (região metropolitana)',
@@ -970,7 +970,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Waterfall na Harbour Bridge (134m), 9 toneladas de fogos. Barges + Opera House + Bridge em show sincronizado de 12 minutos.',
     gps: { lat: -33.8556, lng: 151.2118, heading: 0, altitude: 0 },
     duration: 720,
-    stats: { positions: 30, cues: 480, calibers: '3"-6"' },
+    stats: { positions: 30, cues: 6979, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 21, google3DTilesEnabled: true },
     intel: {
       population: '5.3 milhões (Greater Sydney)',
@@ -995,7 +995,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Cascata vertical de 828m no prédio mais alto do mundo. Pirotecnia + LED mapping + Dubai Fountain sincronizada.',
     gps: { lat: 25.1972, lng: 55.2744, heading: 0, altitude: 0 },
     duration: 600,
-    stats: { positions: 23, cues: 380, calibers: 'WF + 3"-6"' },
+    stats: { positions: 23, cues: 4485, calibers: 'WF + 3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'lake', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '3.5 milhões (Dubai metro)',
@@ -1020,7 +1020,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '12.000 fogos, barges no Thames + London Eye (135m). Show de 12 min sincronizado com a BBC.',
     gps: { lat: 51.5033, lng: -0.1196, heading: 78, altitude: 0 },
     duration: 720,
-    stats: { positions: 18, cues: 400, calibers: '3"-6"' },
+    stats: { positions: 18, cues: 4110, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'river', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '9.0 milhões (Greater London)',
@@ -1045,7 +1045,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Fogos na Torre Eiffel (330m) + barges no Sena. Cascatas na torre com shells do rio. Festa Nacional Francesa.',
     gps: { lat: 48.8593, lng: 2.2939, heading: 18, altitude: 0 },
     duration: 720,
-    stats: { positions: 18, cues: 350, calibers: 'WF + 3"-6"' },
+    stats: { positions: 18, cues: 4298, calibers: 'WF + 3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'river', timeOfDay: 23, google3DTilesEnabled: true },
     intel: {
       population: '11 milhões (Île-de-France)',
@@ -1070,7 +1070,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '12.000 disparos, show de 15 min. Estilo hanabi clássico japonês com warimono artesanais de grande calibre.',
     gps: { lat: 35.6724, lng: 139.721, heading: 0, altitude: 0 },
     duration: 900,
-    stats: { positions: 12, cues: 420, calibers: '4"-6"' },
+    stats: { positions: 12, cues: 3504, calibers: '4"-6"' },
     sceneOverrides: { timeOfDay: 20, google3DTilesEnabled: true },
     intel: {
       population: '14 milhões (Tokyo metro)',
@@ -1095,7 +1095,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Show de 8 min com barges na baía. Sincronizado com laser show e drones. National Day Parade.',
     gps: { lat: 1.2866, lng: 103.8582, heading: 180, altitude: 0 },
     duration: 480,
-    stats: { positions: 8, cues: 280, calibers: '3"-6"' },
+    stats: { positions: 8, cues: 1337, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 20, google3DTilesEnabled: true },
     intel: {
       population: '5.9 milhões (Singapore)',
@@ -1120,7 +1120,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '7 casinos simultâneos, rooftop launchers ao longo da Strip. Show de 8 min sincronizado.',
     gps: { lat: 36.1147, lng: -115.1728, heading: 0, altitude: 600 },
     duration: 480,
-    stats: { positions: 7, cues: 260, calibers: '3"-6"' },
+    stats: { positions: 7, cues: 1198, calibers: '3"-6"' },
     sceneOverrides: { timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '2.2 milhões (Las Vegas metro)',
@@ -1145,7 +1145,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Guinness Record (2006): 66.326 fogos em 16.5 min. Balsas ao redor da baía + posições nos montes.',
     gps: { lat: 32.643, lng: -16.916, heading: 180, altitude: 0 },
     duration: 990,
-    stats: { positions: 24, cues: 520, calibers: '3"-6"' },
+    stats: { positions: 24, cues: 7528, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '112 mil (Funchal) / 250 mil (ilha toda)',
@@ -1170,7 +1170,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: 'Estilo italiano artesanal, shells 3-12". Waterfront 360° com competição internacional de pirotecnia.',
     gps: { lat: 35.8938, lng: 14.5198, heading: 135, altitude: 0 },
     duration: 600,
-    stats: { positions: 15, cues: 350, calibers: '3"-6"' },
+    stats: { positions: 15, cues: 2980, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 21, google3DTilesEnabled: true },
     intel: {
       population: '516 mil (Malta inteira)',
@@ -1195,7 +1195,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '10 balsas na Baía de Todos os Santos. Show de 10 min com 2M+ de público na orla. Axé e fogos.',
     gps: { lat: -13.0115, lng: -38.533, heading: 160, altitude: 0 },
     duration: 600,
-    stats: { positions: 10, cues: 380, calibers: '3"-6"' },
+    stats: { positions: 10, cues: 2129, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '3.9 milhões (metro Salvador)',
@@ -1220,7 +1220,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '8 balsas na Praia de Iracema. Show de 8 min com vista da Ponte dos Ingleses. 1.5M+ de público.',
     gps: { lat: -3.7185, lng: -38.5105, heading: 0, altitude: 0 },
     duration: 480,
-    stats: { positions: 8, cues: 300, calibers: '3"-6"' },
+    stats: { positions: 8, cues: 1349, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '4.0 milhões (metro Fortaleza)',
@@ -1245,7 +1245,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '6 balsas + FG no emissário. Skyline de arranha-céus como backdrop. Show de 7 min para 1M+ turistas.',
     gps: { lat: -26.99, lng: -48.627, heading: 265, altitude: 0 },
     duration: 420,
-    stats: { positions: 6, cues: 250, calibers: '3"-6"' },
+    stats: { positions: 6, cues: 941, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'ocean', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '150 mil (fixa) / 1M+ turistas no Réveillon',
@@ -1270,7 +1270,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '8 posições terrestres na Esplanada. Congresso Nacional como backdrop. Show de 8 min para 500K+.',
     gps: { lat: -15.7975, lng: -47.867, heading: 346, altitude: 1000 },
     duration: 480,
-    stats: { positions: 8, cues: 280, calibers: '3"-6"' },
+    stats: { positions: 8, cues: 1372, calibers: '3"-6"' },
     sceneOverrides: { timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '4.8 milhões (RIDE — Região Integrada DF)',
@@ -1295,7 +1295,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '6 posições terrestres no maior São João do mundo. Show de 6 min com forró ao vivo e fogos juninos.',
     gps: { lat: -8.2823, lng: -35.9714, heading: 0, altitude: 550 },
     duration: 360,
-    stats: { positions: 6, cues: 220, calibers: '3"-6"' },
+    stats: { positions: 6, cues: 864, calibers: '3"-6"' },
     sceneOverrides: { timeOfDay: 21, google3DTilesEnabled: true },
     intel: {
       population: '370 mil (Caruaru) / 2M+ visitantes no São João',
@@ -1320,7 +1320,7 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
     description: '10 balsas no rio Capibaribe e mar. Show de 9 min no Marco Zero com frevo e maracatu.',
     gps: { lat: -8.0631, lng: -34.8711, heading: 260, altitude: 0 },
     duration: 540,
-    stats: { positions: 10, cues: 340, calibers: '3"-6"' },
+    stats: { positions: 10, cues: 1887, calibers: '3"-6"' },
     sceneOverrides: { waterEnabled: true, waterPreset: 'river', timeOfDay: 0, google3DTilesEnabled: true },
     intel: {
       population: '4.0 milhões (metro Recife)',
