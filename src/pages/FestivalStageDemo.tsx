@@ -14,6 +14,7 @@ import {
   FESTIVAL_DEMO_DURATION_S,
   FESTIVAL_DEMO_MANIFEST,
 } from '@/data/demoShows/festivalMainStageDemo';
+import { Seo } from '@/components/Seo';
 
 export default function FestivalStageDemo() {
   const plan = useMemo(() => buildFestivalMainStageDemo(), []);
