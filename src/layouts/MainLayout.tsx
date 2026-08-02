@@ -135,7 +135,7 @@ export default function MainLayout() {
                 background: 'rgba(8, 10, 14, 0.85)',
                 backdropFilter: 'blur(48px) saturate(1.8)',
                 WebkitBackdropFilter: 'blur(48px) saturate(1.8)',
-                borderColor: 'hsl(32 100% 50% / 0.06)',
+                borderColor: 'hsl(var(--primary) / 0.06)',
               }}
             >
               <div className="absolute inset-0 animate-holographic-scan pointer-events-none opacity-20" />
@@ -145,8 +145,8 @@ export default function MainLayout() {
                 <SidebarToggleButton />
               )}
               <div className="ml-3 flex items-center gap-2 relative z-10">
-                <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(32 100% 50%)', boxShadow: '0 0 6px hsl(32 100% 50% / 0.5)' }} />
-                <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'hsl(32 100% 50% / 0.8)', textShadow: '0 0 8px hsl(32 100% 50% / 0.3)' }}>
+                <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(var(--primary))', boxShadow: '0 0 6px hsl(var(--primary) / 0.5)' }} />
+                <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'hsl(var(--primary) / 0.8)', textShadow: '0 0 8px hsl(var(--primary) / 0.3)' }}>
                   FX KONTROL
                 </span>
               </div>
