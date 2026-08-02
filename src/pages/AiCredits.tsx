@@ -117,7 +117,13 @@ export default function AiCredits() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-10 pb-14 px-4">
+      <Seo
+        path="/ai-credits"
+        title="Créditos de IA — FX KONTROL"
+        description="Compre pacotes de créditos de IA (500, 1.500 ou 5.000) para briefings técnicos, coreografia assistida e revisões de show no FX KONTROL."
+      />
       <PaymentTestModeBanner />
+
 
       {returnState !== 'idle' && (
         <div
