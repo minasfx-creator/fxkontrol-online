@@ -933,7 +933,7 @@ function generateRecife() {
 // ═══════════════════════════════════════════════════════════════
 // PRESET REGISTRY
 // ═══════════════════════════════════════════════════════════════
-export const WORLD_SHOW_PRESETS: WorldShowPreset[] = [
+const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
   {
     id: 'copacabana',
     name: 'Réveillon Copacabana',
