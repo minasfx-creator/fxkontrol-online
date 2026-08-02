@@ -102,3 +102,17 @@ export function isEnabled(flag: FeatureFlag): boolean {
 export function getFlags(): Readonly<typeof FLAGS> {
   return FLAGS;
 }
+
+/**
+ * Override em runtime SOMENTE de flags de render (`r_*`), para benches visuais
+ * A/B (ex.: /dev/burst-lab). Flags de segurança, hardware e modo de operação
+ * não são alcançáveis por aqui — a assinatura rejeita qualquer chave fora de
+ * `r_*` em tempo de compilação e em runtime.
+ */
+export type RenderFlag = Extract<FeatureFlag, `r_${string}`>;
+
+export function setRenderFlagOverride(flag: RenderFlag, value: boolean): boolean {
+  if (!String(flag).startsWith('r_') || !(flag in FLAGS)) return false;
+  (FLAGS as Record<string, boolean>)[flag] = value;
+  return true;
+}
