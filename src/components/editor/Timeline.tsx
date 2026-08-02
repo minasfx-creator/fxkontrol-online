@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import AudioWaveform from './AudioWaveform';
 import PyroTimelineTrack from './PyroTimelineTrack';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
+import { snapTimelineTime, type SnapItem, type SnapResult } from '@/lib/timelineSnap';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -26,6 +27,39 @@ function snapTimeToBeat(time: number, bpm: number | null, snapEnabled: boolean, 
   const threshold = 8 / pixelsPerSecond;
   return Math.abs(time - nearestBeat) < threshold ? nearestBeat : time;
 }
+
+/** Converte timelineItems em candidatos de snap (resolve duração real do efeito). */
+function toSnapItems(items: { id: string; startTime: number; trackIndex: number; effectId: string; durationOverride?: number }[]): SnapItem[] {
+  return items.map((i) => ({
+    id: i.id,
+    startTime: i.startTime,
+    trackIndex: i.trackIndex,
+    duration: i.durationOverride ?? findEffectById(i.effectId)?.duration ?? 2,
+  }));
+}
+
+/** Guia visual do snap durante o arraste da biblioteca para a timeline. */
+function SnapGuide({ time, label, pixelsPerSecond, active }: { time: number; label: string; pixelsPerSecond: number; active: boolean }) {
+  return (
+    <div
+      className="absolute top-0 bottom-0 z-40 pointer-events-none"
+      style={{ left: `${time * pixelsPerSecond}px` }}
+      aria-hidden="true"
+    >
+      <div
+        className="w-[2px] h-full"
+        style={{ background: active ? 'hsl(var(--primary))' : 'hsl(var(--primary) / 0.45)', boxShadow: active ? '0 0 6px hsl(var(--primary) / 0.7)' : 'none' }}
+      />
+      <span
+        className="absolute top-0 left-1 whitespace-nowrap text-[8px] font-mono px-1 rounded-sm"
+        style={{ background: 'hsl(var(--card))', color: active ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))' }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
 
 const BeatGrid = React.forwardRef<HTMLDivElement, { duration: number; pixelsPerSecond: number; bpm: number | null; scrollLeft?: number; viewportWidth?: number }>(function BeatGrid({ duration, pixelsPerSecond, bpm, scrollLeft = 0, viewportWidth = 1200 }, _ref) {
   if (!bpm) return null;
