@@ -7,6 +7,7 @@ import { usePaddleCheckout } from '@/hooks/usePaddleCheckout';
 import { useAiCredits } from '@/hooks/useAiCredits';
 import { useAuth } from '@/hooks/useAuth';
 import { PaymentTestModeBanner } from '@/components/PaymentTestModeBanner';
+import { Seo } from '@/components/Seo';
 
 type Pack = {
   priceId: string;
