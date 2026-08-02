@@ -4,6 +4,8 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 import { visualizer } from "rollup-plugin-visualizer";
+// @ts-expect-error — plugin JS interno (build guard de quarentena de segurança)
+import { quarantineGuard } from "./scripts/vite-plugin-quarantine-guard.mjs";
 
 export default defineConfig(({ mode }) => ({
   server: {
