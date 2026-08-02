@@ -10,6 +10,7 @@
  */
 
 import { interpolateTable, interpolateTableRound, type LookupTable } from './interpolateTable';
+import { atmosphericCurl, ogiveCount, ringDir } from './starBallistics';
 import { isEnabled } from './featureFlags';
 
 // ── Fibonacci sphere distribution (golden angle) ────────────────────
@@ -530,7 +531,14 @@ export interface StepModifiers {
   horsetailDroop?: boolean;   // progressive heavy droop — charcoal weight ramp to 6x
   horsetailLifeRatio?: number;
   coconutPhase?: 'ascent' | 'spread' | 'droop'; // 3-phase coconut tree gravity
+  /** Aceleracao das correntes de ar de baixa frequencia [m/s^2]. 0/undefined = desligado. */
+  airCurrent?: number;
+  /** Relogio do efeito [s] usado para amostrar o campo de correntes de ar. */
+  airTime?: number;
 }
+
+/** Scratch reutilizado pelo campo de correntes de ar (zero-GC). */
+const AIR_SCRATCH: [number, number, number] = [0, 0, 0];
 
 export function stepParticle(
   p: ParticleState,
@@ -578,6 +586,16 @@ export function stepParticle(
     p.vz += Math.cos(p.life * 1.5 + p.seed * 3.14) * 0.3 * dt;
   }
   
+  // Correntes de ar atmosfericas: ruido de baixa frequencia sobreposto ao vento
+  // medio. E o que tira a "queda de laboratorio" dos rastros longos.
+  if (modifiers?.airCurrent) {
+    atmosphericCurl(p.x, p.y, p.z, modifiers.airTime ?? p.life, AIR_SCRATCH);
+    const a = modifiers.airCurrent * windFactor * dt;
+    p.vx += AIR_SCRATCH[0] * a;
+    p.vy += AIR_SCRATCH[1] * a;
+    p.vz += AIR_SCRATCH[2] * a;
+  }
+
   // Apply aerodynamic drag — QUADRATIC model: F_drag = k * v²
   // More physically accurate: high-speed particles decelerate much faster
   const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
@@ -658,6 +676,13 @@ export function createShellBurst(
   const cy = Math.cos(spinYaw),   sy2 = Math.sin(spinYaw);
   const cr = Math.cos(spinRoll),  sr = Math.sin(spinRoll);
   const cp = Math.cos(spinPitch), sp = Math.sin(spinPitch);
+  // Balistica v1: parametros de padrao resolvidos uma vez por burst.
+  const ballistics = isEnabled('r_star_ballistics_v1');
+  const ringTilt = (Math.random() - 0.5) * (Math.PI / 2.2);  // ate ~+/-40 graus
+  const ringRoll = (Math.random() - 0.5) * (Math.PI / 3);
+  const ogives = ogiveCount(count);
+  const ogiveIdx = (i: number) => i % ogives;
+
   const applySpin = pattern !== 'ring' && pattern !== 'palm' && pattern !== 'willow' && pattern !== 'kamuro' && pattern !== 'horsetail';
 
 
@@ -671,16 +696,38 @@ export function createShellBurst(
 
     switch (pattern) {
       case 'ring':
-        vx = Math.cos(theta) * breakSpeed;
-        vy = (Math.random() - 0.5) * breakSpeed * 0.1;
-        vz = Math.sin(theta) * breakSpeed;
+        if (ballistics) {
+          // Quebra planar: espacamento azimutal uniforme + disco inclinado.
+          // Theta aleatorio deixava buracos e grumos no anel.
+          const rd = ringDir(i, count, ringTilt, ringRoll);
+          vx = rd.sx * breakSpeed;
+          vy = rd.sy * breakSpeed;
+          vz = rd.sz * breakSpeed;
+        } else {
+          vx = Math.cos(theta) * breakSpeed;
+          vy = (Math.random() - 0.5) * breakSpeed * 0.1;
+          vz = Math.sin(theta) * breakSpeed;
+        }
         break;
-      case 'willow':
-        vx = sx * breakSpeed * 0.5;
-        vy = sy * breakSpeed * 0.5 + (polish ? 1.2 : 0); // slight upward bias → longer droop arc
-        vz = sz * breakSpeed * 0.5;
+      case 'willow': {
+        // Poucas ogivas pesadas carregando cachos de estrelas: e isso que faz
+        // caudas grossas e separadas em vez de nevoa homogenea.
+        let wsx = sx, wsy = sy, wsz = sz;
+        if (ballistics) {
+          const og = fibonacciSphereDir(ogiveIdx(i), ogives, 0.02);
+          const spreadRad = 0.055; // ~3 graus de abertura dentro do cacho
+          wsx = og.sx + (Math.random() - 0.5) * spreadRad;
+          wsy = og.sy + (Math.random() - 0.5) * spreadRad;
+          wsz = og.sz + (Math.random() - 0.5) * spreadRad;
+          const m = Math.hypot(wsx, wsy, wsz) || 1;
+          wsx /= m; wsy /= m; wsz /= m;
+        }
+        vx = wsx * breakSpeed * 0.5;
+        vy = wsy * breakSpeed * 0.5 + (polish ? 1.2 : 0); // slight upward bias → longer droop arc
+        vz = wsz * breakSpeed * 0.5;
         life = starLifetime * ((polish ? 2.1 : 1.8) + Math.random() * 1.3);
         break;
+      }
       case 'palm': {
         // Palm: 6 symmetric fronds with upward bias
         const FROND_COUNT = 6;

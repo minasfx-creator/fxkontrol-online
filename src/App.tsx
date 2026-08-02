@@ -30,6 +30,7 @@ const OfflineFire = lazy(() => import("./pages/OfflineFire"));
 const DevDmxArtNetContinuity = lazy(() => import("./pages/DevDmxArtNetContinuity"));
 const DevFxkDmxTestAll = lazy(() => import("./pages/DevFxkDmxTestAll"));
 const DevDroneLightTest = lazy(() => import("./pages/DevDroneLightTest"));
+const DevBurstLab = lazy(() => import("./pages/DevBurstLab"));
 const DevDroneColorVerify = lazy(() => import("./pages/DevDroneColorVerify"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const AiCredits = lazy(() => import("./pages/AiCredits"));
@@ -106,6 +107,7 @@ function App() {
                   <Route path="/dev/dmx-artnet-continuity" element={<DevDmxArtNetContinuity />} />
                   <Route path="/dev/fxk-dmx-test-all" element={<DevFxkDmxTestAll />} />
                   <Route path="/dev/drone-light-test" element={<DevDroneLightTest />} />
+                  <Route path="/dev/burst-lab" element={<DevBurstLab />} />
                   <Route path="/dev/drone-color-verify" element={<DevDroneColorVerify />} />
 
                 </Route>
