@@ -740,14 +740,32 @@ export default function ShellBurstRenderer({
       const gp = glitterParticlesRef.current;
       // Remove dead glitter
       let i = gp.length - 1;
+      // Faisca de rastro (carvao/titanio): grao minusculo ⇒ area/massa alta ⇒
+      // freia MUITO antes da ogiva principal. Sem isso o rastro acompanha a
+      // estrela e vira "cometa duplo" em vez de cauda que fica para tras.
+      const gDrag = starDrag * trailDragFactor;
       while (i >= 0) {
-        gp[i].life += dt;
-        gp[i].vy += GRAVITY * dt * 0.5;
-        gp[i].x += gp[i].vx * dt;
-        gp[i].y += gp[i].vy * dt;
-        gp[i].z += gp[i].vz * dt;
-        gp[i].brightness = Math.max(0, 1 - gp[i].life / gp[i].maxLife);
-        if (gp[i].life > gp[i].maxLife) {
+        const g = gp[i];
+        g.life += dt;
+        if (ballisticsOn) {
+          g.vy += GRAVITY * dt * 0.5;
+          const sp2 = Math.sqrt(g.vx * g.vx + g.vy * g.vy + g.vz * g.vz);
+          if (sp2 > 0.01) {
+            const decel = Math.min(gDrag * sp2 * dt, 0.95);
+            g.vx -= g.vx * decel;
+            g.vy -= g.vy * decel;
+            g.vz -= g.vz * decel;
+          }
+          g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+          // Afterglow: brasa nao apaga em degrau — cai exponencial com cauda.
+          const lr = g.life / g.maxLife;
+          g.brightness = Math.max(0, Math.exp(-2.2 * lr) * (1 - lr * lr * 0.85));
+        } else {
+          g.vy += GRAVITY * dt * 0.5;
+          g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+          g.brightness = Math.max(0, 1 - g.life / g.maxLife);
+        }
+        if (g.life > g.maxLife) {
           gp[i] = gp[gp.length - 1]; gp.pop();
           continue; // re-check swapped element at same index
         }
