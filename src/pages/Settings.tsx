@@ -86,7 +86,7 @@ export default function Settings() {
       </nav>
 
       <section id="perfil" className="scroll-mt-16">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</h2>
       </section>
 
 
