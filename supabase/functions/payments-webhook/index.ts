@@ -17,7 +17,11 @@ const PLAN_TIERS: Record<string, { planKey: string; monthly: number }> = {
   starter_monthly: { planKey: 'starter', monthly: 500 },
   pro_monthly: { planKey: 'pro', monthly: 1500 },
   business_monthly: { planKey: 'business', monthly: 5000 },
+  starter_annual: { planKey: 'starter', monthly: 500 },
+  pro_annual: { planKey: 'pro', monthly: 1500 },
+  business_annual: { planKey: 'business', monthly: 5000 },
 };
+
 
 // One-time credit pack IDs → credit amount.
 const CREDIT_PACKS: Record<string, number> = {
