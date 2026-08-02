@@ -829,6 +829,19 @@ export function createShellBurst(
     vx = jVx;
     vz = jVz;
 
+    // ── Momento angular da bomba girando ──
+    // Quebra assimetrica (um lado sai mais rapido) + componente tangencial
+    // omega x r, que varre o buque em vez de deixar tudo radial perfeito.
+    if (shellSpin) {
+      const g = asymmetryGain(spin, sx, sy, sz);
+      vx *= g; vy *= g; vz *= g;
+      spinTangentialVelocity(spin, sx, sy, sz, breakRadius, tangential);
+      vx += tangential[0];
+      vy += tangential[1];
+      vz += tangential[2];
+    }
+
+
     // ── Per-burst random spin (yaw · pitch · roll) ──
     // Rotates the whole star velocity so identical patterns don't align to
     // world axes; makes back-to-back peonies/dahlias look distinct.
