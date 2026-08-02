@@ -168,7 +168,7 @@ export default function Settings() {
       </div>
 
       <section id="bridge" className="scroll-mt-16 space-y-2">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</h2>
         <BridgeSection />
       </section>
 
