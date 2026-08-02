@@ -124,8 +124,8 @@ export function AppSidebar() {
                               onClick={handleNavClick}
                               className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
                                 isActive
-                                  ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-white/[0.04]'
-                                  : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
+                                  ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-foreground/[0.06]'
+                                  : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                               }`}
                               style={{
                                 ...(isActive ? { background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' } : undefined),
@@ -192,7 +192,7 @@ export function AppSidebar() {
                           to={item.url}
                           onClick={handleNavClick}
                           className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
-                            active ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-white/[0.04]' : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
+                            active ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-foreground/[0.06]' : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                           }`}
                           style={active ? { background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' } : undefined}
                           activeClassName=""
