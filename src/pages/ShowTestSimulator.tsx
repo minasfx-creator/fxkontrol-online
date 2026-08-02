@@ -94,7 +94,7 @@ function VenueSection({ result }: { result: VenueResult }) {
       <div className="flex items-center gap-3">
         <span className="text-2xl">{flag}</span>
         <div>
-          <h3 className="text-lg font-bold text-foreground">{v.name}</h3>
+          <h2 className="text-lg font-bold text-foreground">{v.name}</h2>
           <p className="text-xs text-muted-foreground">{v.scenario}</p>
           <p className="text-[10px] text-muted-foreground font-mono">
             GPS: {v.gps.lat}, {v.gps.lng} • Base: {v.baseLatencyMs}ms • EF: {result.edgeFunctionLatency}ms
