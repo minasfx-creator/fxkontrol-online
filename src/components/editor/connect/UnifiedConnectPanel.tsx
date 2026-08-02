@@ -14,7 +14,7 @@
  *    dmx → Art-Net/Waveflamer) para o operador não caçar aba em campo.
  */
 import { lazy, Suspense, useState, useMemo } from 'react';
-import { Cable, Bluetooth, Radio, Usb, Loader2 } from 'lucide-react';
+import { Cable, Bluetooth, Radio, Usb, Gauge, Loader2 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { EasyConnectContext } from '@/components/editor/EasyConnectPanel';
@@ -23,14 +23,17 @@ const EasyConnectPanel = lazy(() => import('@/components/editor/EasyConnectPanel
 const USBConnectionPanel = lazy(() => import('@/components/editor/USBConnectionPanel'));
 const BLEDeviceScanner = lazy(() => import('@/components/editor/BLEDeviceScanner'));
 const WaveflamerPairingWizard = lazy(() => import('@/components/editor/dmx/WaveflamerPairingWizard'));
+const QuickHardwarePanel = lazy(() => import('@/components/editor/QuickHardwarePanel'));
 
-export type ConnectTabId = 'discover' | 'usb' | 'ble' | 'dmx';
+export type ConnectTabId = 'discover' | 'usb' | 'ble' | 'dmx' | 'quick';
 
 export interface UnifiedConnectPanelProps {
   /** Contexto operacional — define a aba inicial e filtra a descoberta. */
   context?: EasyConnectContext;
   /** Abas permitidas (default: todas). */
   tabs?: ConnectTabId[];
+  /** Aba inicial explícita (sobrepõe a derivada do contexto). */
+  initialTab?: ConnectTabId;
   compact?: boolean;
   className?: string;
   onClose?: () => void;
@@ -41,9 +44,10 @@ const TAB_META: Record<ConnectTabId, { label: string; icon: typeof Cable }> = {
   usb: { label: 'USB / SERIAL', icon: Usb },
   ble: { label: 'BLUETOOTH', icon: Bluetooth },
   dmx: { label: 'DMX / ART-NET', icon: Cable },
+  quick: { label: 'CONTROLE RÁPIDO', icon: Gauge },
 };
 
-const ALL_TABS: ConnectTabId[] = ['discover', 'usb', 'ble', 'dmx'];
+const ALL_TABS: ConnectTabId[] = ['discover', 'usb', 'ble', 'dmx', 'quick'];
 
 function defaultTabFor(context: EasyConnectContext): ConnectTabId {
   if (context === 'dmx' || context === 'light') return 'dmx';
@@ -66,6 +70,7 @@ function TabFallback() {
 export default function UnifiedConnectPanel({
   context = 'all',
   tabs = ALL_TABS,
+  initialTab,
   compact = false,
   className,
   onClose,
@@ -75,7 +80,7 @@ export default function UnifiedConnectPanel({
     [tabs],
   );
   const [active, setActive] = useState<ConnectTabId>(() => {
-    const preferred = defaultTabFor(context);
+    const preferred = initialTab ?? defaultTabFor(context);
     return visibleTabs.includes(preferred) ? preferred : visibleTabs[0] ?? 'discover';
   });
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -128,7 +133,7 @@ export default function UnifiedConnectPanel({
           <TabsContent value="ble" className="mt-2 h-full">
             {active === 'ble' && (
               <Suspense fallback={<TabFallback />}>
-                <BLEDeviceScanner context={context === 'all' ? 'pyro' : context} compact={compact} />
+                <BLEDeviceScanner context={context === 'all' ? 'general' : context} compact={compact} />
               </Suspense>
             )}
           </TabsContent>
@@ -150,6 +155,14 @@ export default function UnifiedConnectPanel({
                   </button>
                   <WaveflamerPairingWizard open={wizardOpen} onOpenChange={setWizardOpen} />
                 </div>
+              </Suspense>
+            )}
+          </TabsContent>
+
+          <TabsContent value="quick" className="mt-2 h-full">
+            {active === 'quick' && (
+              <Suspense fallback={<TabFallback />}>
+                <QuickHardwarePanel fs open onClose={() => onClose?.()} />
               </Suspense>
             )}
           </TabsContent>
