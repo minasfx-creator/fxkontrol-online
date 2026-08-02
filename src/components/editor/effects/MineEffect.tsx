@@ -14,6 +14,7 @@ import { getFwsimSmokeTexture } from '@/render/textures/fwsimSmokeTexture';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
+import { resolveLaunchAxis, alignYToAxis, fanJetDir } from '@/lib/cometBallistics';
 
 /**
  * Mine Effect — Multi-phase ground burst (PyroJam 2026 reference)
