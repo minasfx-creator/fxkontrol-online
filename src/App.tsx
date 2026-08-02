@@ -84,7 +84,6 @@ function App() {
                 {/* Public legal + pricing */}
                 <Route path="/pricing" element={<Pricing />} />
                 <Route path="/ai-credits" element={<AiCredits />} />
-                <Route path="/__tmp-burst-lab" element={<DevBurstLab />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/refund" element={<Refund />} />
                 <Route path="/privacy" element={<Privacy />} />
