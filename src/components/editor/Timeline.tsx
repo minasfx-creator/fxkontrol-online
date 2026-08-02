@@ -828,43 +828,121 @@ const FORMATION_PRESETS_MAP: Record<string, string> = {
   wave: '🌊', spiral: '🌀', line: '➖', 'v-shape': '✌️',
 };
 
+/**
+ * Drag&drop + reposicionamento com snap por timestamp para tracks secundárias
+ * (Drone FX, Laser). Mesma semântica de snap da track principal.
+ */
+function useTrackDropAndMove(opts: {
+  trackIndex: number;
+  pixelsPerSecond: number;
+  duration: number;
+  bpm: number | null;
+  snapToBeat: boolean;
+  acceptType: string;
+  defaultPosition: { x: number; y: number; z: number };
+}) {
+  const { trackIndex, pixelsPerSecond, duration, bpm, snapToBeat, acceptType, defaultPosition } = opts;
+  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
+  const updateTimelineItem = useProjectStore(s => s.updateTimelineItem);
+  const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
+  const [dropPreview, setDropPreview] = useState<{ time: number; label: string; snapped: boolean } | null>(null);
+
+  const resolve = useCallback((clientX: number, rect: DOMRect, movingDuration: number, ignoreItemId?: string): SnapResult => {
+    const state = useProjectStore.getState();
+    return snapTimelineTime({
+      time: (clientX - rect.left) / pixelsPerSecond,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: state.currentTime,
+      items: toSnapItems(state.timelineItems),
+      trackIndex,
+      ignoreItemId,
+      movingDuration,
+    });
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, trackIndex]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('application/effect-id')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    const snap = resolve(e.clientX, e.currentTarget.getBoundingClientRect(), 0);
+    setDropPreview((prev) => (prev && Math.abs(prev.time - snap.time) < 0.001 && prev.snapped === snap.snapped
+      ? prev : { time: snap.time, label: snap.label, snapped: snap.snapped }));
+  }, [resolve]);
+
+  const handleDragLeave = useCallback(() => setDropPreview(null), []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDropPreview(null);
+    const effectId = e.dataTransfer.getData('application/effect-id');
+    if (!effectId) return;
+    const effect = findEffectById(effectId);
+    if (!effect || effect.type !== acceptType) return;
+    const time = resolve(e.clientX, e.currentTarget.getBoundingClientRect(), effect.duration ?? 0).time;
+    const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    addTimelineItem({ id, effectId: effect.id, startTime: time, trackIndex, position: { ...defaultPosition } });
+    selectTimelineItem(id);
+  }, [resolve, acceptType, addTimelineItem, selectTimelineItem, trackIndex, defaultPosition]);
+
+  /** Reposiciona um cue existente mantendo o snap (áudio/vizinhos/beat). */
+  const handleItemMoveStart = useCallback((e: React.MouseEvent, itemId: string) => {
+    const item = useProjectStore.getState().timelineItems.find(i => i.id === itemId);
+    if (!item) return;
+    const startX = e.clientX;
+    const startTime = item.startTime;
+    const movingDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
+    let activated = false;
+
+    const onMove = (me: MouseEvent) => {
+      const dx = me.clientX - startX;
+      if (!activated) {
+        if (Math.abs(dx) < 4) return; // dead zone
+        activated = true;
+      }
+      const state = useProjectStore.getState();
+      const snap = snapTimelineTime({
+        time: startTime + dx / pixelsPerSecond,
+        pixelsPerSecond, duration, bpm, snapToBeat,
+        playhead: state.currentTime,
+        items: toSnapItems(state.timelineItems),
+        trackIndex: item.trackIndex,
+        ignoreItemId: itemId,
+        movingDuration,
+      });
+      setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+      updateTimelineItem(itemId, { startTime: snap.time });
+    };
+    const onUp = () => {
+      setDropPreview(null);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+
+  return { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart };
+}
+
 // ── DRONE FX Track — only visible when formations exist ──
 function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number; duration: number }) {
     const droneFormations = useProjectStore(s => s.droneFormations);
   const timelineItems = useProjectStore(s => s.timelineItems);
   const selectedTimelineItemId = useProjectStore(s => s.selectedTimelineItemId);
   const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
-  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
   const bpm = useProjectStore(s => s.bpm);
   const snapToBeat = useProjectStore(s => s.snapToBeat);
-  
+
   const droneFxItems = useMemo(() => timelineItems.filter((i) => i.trackIndex === 3), [timelineItems]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    const hasEffect = e.dataTransfer.types.includes('application/effect-id');
-    if (!hasEffect) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart } = useTrackDropAndMove({
+    trackIndex: 3, pixelsPerSecond, duration, bpm, snapToBeat,
+    acceptType: 'drone', defaultPosition: { x: 0, y: 20, z: 0 },
+  });
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const effectId = e.dataTransfer.getData('application/effect-id');
-    if (!effectId) return;
-    const effect = findEffectById(effectId);
-    if (!effect || effect.type !== 'drone') return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
-
-    addTimelineItem({
-      id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      effectId: effect.id, startTime: time, trackIndex: 3,
-      position: { x: 0, y: 20, z: 0 },
-    });
-  }, [pixelsPerSecond, duration, addTimelineItem, bpm, snapToBeat]);
 
   if (droneFormations.length === 0) return null;
 
