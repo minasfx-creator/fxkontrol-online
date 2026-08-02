@@ -418,12 +418,34 @@ function TimelineTrackRow({
     return SECTION_COLORS[pos.section] || undefined;
   }, [positions]);
 
+  /** Resolve o instante do drop com snap por timestamp (playhead > cues vizinhos > beat). */
+  const resolveDropTime = useCallback((clientX: number, rect: DOMRect, movingDuration: number): SnapResult => {
+    const x = clientX - rect.left;
+    return snapTimelineTime({
+      time: x / pixelsPerSecond,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: useProjectStore.getState().currentTime,
+      items: toSnapItems(useProjectStore.getState().timelineItems),
+      trackIndex,
+      movingDuration,
+    });
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, trackIndex]);
+
   const handleDragOver = useCallback((e: React.DragEvent) => {
     const effectId = e.dataTransfer.types.includes('application/effect-id');
     if (!effectId) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-  }, []);
+    const snap = resolveDropTime(e.clientX, e.currentTarget.getBoundingClientRect(), 0);
+    setDropPreview((prev) =>
+      prev && Math.abs(prev.time - snap.time) < 0.001 && prev.snapped === snap.snapped
+        ? prev
+        : { time: snap.time, label: snap.label, snapped: snap.snapped }
+    );
+  }, [resolveDropTime]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('application/effect-id')) return;
@@ -432,12 +454,16 @@ function TimelineTrackRow({
   }, [trackIndex]);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragOver(false);
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDragOver(false);
+      setDropPreview(null);
+    }
   }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
+    setDropPreview(null);
     const effectId = e.dataTransfer.getData('application/effect-id');
     if (!effectId) return;
     const effect = findEffectById(effectId);
@@ -448,9 +474,7 @@ function TimelineTrackRow({
     if (effect.type === 'laser' && trackIndex !== 0 && trackIndex !== 2) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
+    const time = resolveDropTime(e.clientX, rect, effect.duration ?? 0).time;
 
     const targetIds = selectedPositionIds.length > 0
       ? selectedPositionIds.filter(id => positions.find(p => p.id === id)?.type === 'pyro')
@@ -458,25 +482,33 @@ function TimelineTrackRow({
         ? [selectedPositionId]
         : [];
 
+    const createdIds: string[] = [];
     if (targetIds.length > 0) {
       targetIds.forEach((posId, i) => {
         const pos = positions.find(p => p.id === posId);
         if (!pos) return;
+        const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`;
+        createdIds.push(id);
         addTimelineItem({
-          id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`,
+          id,
           effectId: effect.id, startTime: time, trackIndex,
           position: { x: pos.x, y: pos.y, z: pos.z },
           positionId: posId, positionIds: targetIds.length > 1 ? targetIds : undefined, positionName: pos.name,
         });
       });
     } else {
+      const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      createdIds.push(id);
       addTimelineItem({
-        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id,
         effectId: effect.id, startTime: time, trackIndex,
         position: { x: (Math.random() - 0.5) * 16, y: effect.type === 'firework' ? 0 : 5 + Math.random() * 10, z: (Math.random() - 0.5) * 8 },
       });
     }
-  }, [pixelsPerSecond, duration, trackIndex, addTimelineItem, bpm, snapToBeat, positions, selectedPositionId, selectedPositionIds]);
+    // Seleciona o cue recém-criado para edição imediata
+    if (createdIds.length > 0) selectTimelineItem(createdIds[0]);
+  }, [resolveDropTime, trackIndex, addTimelineItem, selectTimelineItem, positions, selectedPositionId, selectedPositionIds]);
+
 
   const handleItemDragStart = useCallback((e: React.MouseEvent, itemId: string) => {
     const item = timelineItems.find(i => i.id === itemId);
