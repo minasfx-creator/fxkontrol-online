@@ -50,6 +50,8 @@ import ARCompassHUD from './ARCompassHUD';
 import ARScanEffect from './ARScanEffect';
 import ViewportBar from './ViewportBar';
 import { useViewportStore } from '@/store/useViewportStore';
+import { useDisplayStore } from '@/store/useDisplayStore';
+
 
 import { cn } from '@/lib/utils';
 import {
