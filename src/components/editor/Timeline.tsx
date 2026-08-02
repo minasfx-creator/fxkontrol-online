@@ -955,8 +955,11 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
       <div
         className="flex-1 relative h-8"
         style={{ background: 'hsl(var(--background) / 0.4)' }}
-        onDragOver={handleDragOver} onDrop={handleDrop}
+        onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
       >
+        {dropPreview && (
+          <SnapGuide time={dropPreview.time} label={dropPreview.label} pixelsPerSecond={pixelsPerSecond} active={dropPreview.snapped} />
+        )}
         {droneFormations.map((f) => {
           const totalDuration = f.transitionDuration + f.holdDuration;
           const widthPx = Math.max(totalDuration * pixelsPerSecond, 20);
@@ -973,8 +976,10 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
             <button
               key={item.id}
               onClick={(e) => { e.stopPropagation(); selectTimelineItem(item.id); }}
+              onMouseDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
+              title={`${effect.name} · arraste para reposicionar`}
               className={cn(
-                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-pointer border",
+                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing border",
                 isSelected ? "border-primary/50 shadow-[0_0_6px_hsl(var(--primary)/0.15)] z-10" : "border-white/[0.04] hover:border-white/[0.08]"
               )}
               style={{ left: `${item.startTime * pixelsPerSecond}px`, width: `${Math.max(effect.duration * pixelsPerSecond, 20)}px`, backgroundColor: `${effect.color}15` }}
@@ -984,6 +989,7 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
             </button>
           );
         })}
+
       </div>
     </div>
   );
