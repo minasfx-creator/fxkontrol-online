@@ -26,6 +26,8 @@ serve(async (req) => {
     );
 
     let allowed = false;
+    console.log('gate check', { userId: auth.userId, env, hasServiceKey: !!serviceKey });
+
     const { data: rpcAllowed, error: rpcError } = await service.rpc('has_active_subscription', {
       user_uuid: auth.userId,
       check_env: env,
