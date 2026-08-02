@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Square, Trash2, ZoomIn, ZoomOut, Magnet, Copy, GripVertical, Zap, Sparkles, ChevronDown, ChevronRight, Clock, Move, Crosshair, Link2, Unlink, Scissors, ClipboardPaste, Eye, EyeOff, Headphones } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Square, Trash2, ZoomIn, ZoomOut, Magnet, Copy, GripVertical, Zap, Sparkles, ChevronDown, ChevronRight, Clock, Move, Crosshair, Link2, Unlink, Scissors, ClipboardPaste, Eye, EyeOff, Headphones, Undo2, Redo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useTimelineHistory, recordTimelineHistory } from '@/store/useTimelineHistory';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
@@ -483,6 +484,7 @@ function TimelineTrackRow({
         : [];
 
     const createdIds: string[] = [];
+    recordTimelineHistory('Criar cue');
     if (targetIds.length > 0) {
       targetIds.forEach((posId, i) => {
         const pos = positions.find(p => p.id === posId);
@@ -527,6 +529,7 @@ function TimelineTrackRow({
       if (!dragActivated) {
         if (Math.abs(dx) < 4) return;
         dragActivated = true;
+        recordTimelineHistory('Mover cue');
         dragState.current = { itemId, startX, startTime };
       }
 
@@ -883,6 +886,7 @@ function useTrackDropAndMove(opts: {
     if (!effect || effect.type !== acceptType) return;
     const time = resolve(e.clientX, e.currentTarget.getBoundingClientRect(), effect.duration ?? 0).time;
     const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    recordTimelineHistory('Criar cue');
     addTimelineItem({ id, effectId: effect.id, startTime: time, trackIndex, position: { ...defaultPosition } });
     selectTimelineItem(id);
   }, [resolve, acceptType, addTimelineItem, selectTimelineItem, trackIndex, defaultPosition]);
@@ -901,6 +905,7 @@ function useTrackDropAndMove(opts: {
       if (!activated) {
         if (Math.abs(dx) < 4) return; // dead zone
         activated = true;
+        recordTimelineHistory('Mover cue');
       }
       const state = useProjectStore.getState();
       const snap = snapTimelineTime({
@@ -1227,6 +1232,17 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
         if (selectedTimelineItemIds.length > 0) { removeMultipleTimelineItems(selectedTimelineItemIds); }
         else if (selectedTimelineItemId) { removeTimelineItem(selectedTimelineItemId); }
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) useTimelineHistory.getState().redo();
+        else useTimelineHistory.getState().undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        useTimelineHistory.getState().redo();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
         e.preventDefault();
         const ids = selectedTimelineItemIds.length > 0 ? selectedTimelineItemIds : selectedTimelineItemId ? [selectedTimelineItemId] : [];
@@ -1320,6 +1336,28 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
               onClick={() => setPlaybackSpeed(s)}
             >{s}x</button>
           ))}
+        </div>
+
+        <div className="w-px h-4 bg-white/[0.04] mx-0.5" />
+
+        {/* Undo / Redo */}
+        <div className="flex items-center gap-0 rounded-lg p-px" style={{ background: 'hsl(var(--muted) / 0.1)' }}>
+          <Button
+            variant="ghost" size="icon"
+            className="h-6 w-6 rounded-md hover:bg-white/[0.06] disabled:opacity-25"
+            disabled={undoCount === 0}
+            title="Desfazer (Ctrl+Z)"
+            aria-label="Desfazer última alteração na timeline"
+            onClick={() => useTimelineHistory.getState().undo()}
+          ><Undo2 className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
+          <Button
+            variant="ghost" size="icon"
+            className="h-6 w-6 rounded-md hover:bg-white/[0.06] disabled:opacity-25"
+            disabled={redoCount === 0}
+            title="Refazer (Ctrl+Shift+Z)"
+            aria-label="Refazer alteração na timeline"
+            onClick={() => useTimelineHistory.getState().redo()}
+          ><Redo2 className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
         </div>
 
         <div className="w-px h-4 bg-white/[0.04] mx-0.5" />
