@@ -783,6 +783,8 @@ function TimelineTrackRow({
               onDragStart={handleItemDragStart}
               onContextMenu={handleContextMenu}
               onResize={handleResize}
+              onResizeStart={handleResizeStart}
+              onResizeEnd={handleResizeEnd}
               sectionColor={getItemSectionColor(item)}
             />
           );
