@@ -173,7 +173,7 @@ export default function Settings() {
       </section>
 
       <section id="sistema" className="scroll-mt-16 space-y-2">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ Sistema</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ Sistema</h2>
         <div className="rounded-xl border p-4 space-y-2" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.08)' }}>
           <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Sessão Ativa</p>
           <div className="grid grid-cols-2 gap-2 text-xs">
