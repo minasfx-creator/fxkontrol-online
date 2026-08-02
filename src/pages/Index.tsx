@@ -570,8 +570,11 @@ function Index() {
                 key={item.id}
                 onClick={() => { const next = leftDockOpen === item.id ? null : item.id; setLeftDockOpen(next); if (next && SHARED_PANEL_IDS.has(next as PanelId)) setActivePanel(null); }}
                 title={item.label}
+                aria-label={item.label}
+                aria-pressed={leftDockOpen === item.id}
                 className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${leftDockOpen === item.id ? 'bg-muted/30 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/20'}`}
               >
+
                 <Icon className="w-4 h-4" />
               </button>
             );
