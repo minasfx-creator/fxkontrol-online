@@ -1354,7 +1354,7 @@ export function FXKAssistant() {
             <Button
               variant="default"
               className="bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
-              onClick={() => { setShowCreditsModal(false); window.location.assign('/pricing#creditos'); }}
+              onClick={() => { setShowCreditsModal(false); window.location.assign('/ai-credits'); }}
             >
               <Coins className="h-4 w-4 mr-1" />
               Comprar créditos
