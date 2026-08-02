@@ -30,7 +30,7 @@ Disallow: /billing
 Disallow: /show-test
 Disallow: /offline-fire
 Disallow: /pcb-viewer
-Disallow: /pairing/
+Disallow: /dev/
 Disallow: /dev/
 
 
