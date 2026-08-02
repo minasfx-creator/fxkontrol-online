@@ -544,9 +544,11 @@ function Index() {
           {/* Close button */}
           <button
             onClick={() => setActivePanel(null)}
+            aria-label="Fechar painel"
             className="absolute top-2 right-2 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
           >
             <X className="w-3 h-3 text-muted-foreground" />
+
           </button>
           <div className="h-full overflow-hidden flex flex-col">
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
