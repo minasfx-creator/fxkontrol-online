@@ -1000,7 +1000,6 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
     const timelineItems = useProjectStore(s => s.timelineItems);
   const selectedTimelineItemId = useProjectStore(s => s.selectedTimelineItemId);
   const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
-  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
   const bpm = useProjectStore(s => s.bpm);
   const snapToBeat = useProjectStore(s => s.snapToBeat);
   const laserEnabled = useLaserPreviewStore((s) => s.globalEnabled);
@@ -1011,29 +1010,11 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
     return effect?.type === 'laser';
   }), [timelineItems]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    const hasEffect = e.dataTransfer.types.includes('application/effect-id');
-    if (!hasEffect) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart } = useTrackDropAndMove({
+    trackIndex: 4, pixelsPerSecond, duration, bpm, snapToBeat,
+    acceptType: 'laser', defaultPosition: { x: 0, y: 0.5, z: 0 },
+  });
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const effectId = e.dataTransfer.getData('application/effect-id');
-    if (!effectId) return;
-    const effect = findEffectById(effectId);
-    if (!effect || effect.type !== 'laser') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
-    addTimelineItem({
-      id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      effectId: effect.id, startTime: time, trackIndex: 4,
-      position: { x: 0, y: 0.5, z: 0 },
-    });
-  }, [pixelsPerSecond, duration, addTimelineItem, bpm, snapToBeat]);
 
   return (
     <div className="flex border-b border-white/[0.03]">
