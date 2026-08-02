@@ -512,6 +512,7 @@ export default function ShellBurstRenderer({
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
+    uRealism: { value: realismOn ? 1 : 0 },
   }), []);
 
   // Pre-compute blend configs (Screen for secondary elements)
@@ -528,6 +529,7 @@ export default function ShellBurstRenderer({
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
+    uRealism: { value: realismOn ? 1 : 0 },
   }), []);
 
   const afterglowUniforms = useMemo(() => ({
@@ -542,6 +544,8 @@ export default function ShellBurstRenderer({
     uSmokeColor: { value: new THREE.Color(color) },
     uSmokeOpacity: { value: 0.06 },
     uTime: { value: 0 },
+    uBurstLight: { value: new THREE.Color(color) },
+    uBurstLightEnergy: { value: 0 },
   }), []);
 
   // Pre-allocated per-smoke uniform objects to avoid spread allocation per render
@@ -551,6 +555,8 @@ export default function ShellBurstRenderer({
       uSmokeColor: smokeUniforms.uSmokeColor,
       uSmokeOpacity: smokeUniforms.uSmokeOpacity,
       uTime: smokeUniforms.uTime,
+      uBurstLight: smokeUniforms.uBurstLight,
+      uBurstLightEnergy: smokeUniforms.uBurstLightEnergy,
       aAge: { value: 0 },
       aMaxAge: { value: 1 },
       aScale: { value: 1 },
