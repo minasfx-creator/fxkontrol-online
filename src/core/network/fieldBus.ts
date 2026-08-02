@@ -233,10 +233,15 @@ export class FieldBus {
     return this._transports[this._activeIdx].id;
   }
 
+  /** Última causa de falha conhecida (para UI/diagnóstico). */
+  getLastFailure(): FieldBusState['lastFailure'] {
+    return this._lastFailure ? { ...this._lastFailure } : null;
+  }
+
   getState(): FieldBusState {
     const transports = {} as FieldBusState['transports'];
     for (const t of this._transports) {
-      transports[t.id] = { alive: t.isAlive(), lastHeartbeat: t.lastHeartbeat };
+      transports[t.id] = { alive: this._safeIsAlive(t), lastHeartbeat: t.lastHeartbeat };
     }
     return {
       activeTransport: this._transports[this._activeIdx].id,
@@ -244,8 +249,10 @@ export class FieldBus {
       failoverCount: this._failoverCount,
       messagesSent: this._messagesSent,
       localBufferSize: this._localBuffer.length,
+      lastFailure: this.getLastFailure(),
     };
   }
+
 }
 
 export const fieldBus = new FieldBus();
