@@ -17,7 +17,7 @@ import { OrbitControls, Stats } from '@react-three/drei';
 import ShellBurstRenderer from '@/components/editor/effects/ShellBurstRenderer';
 import type { BurstPattern } from '@/lib/pyroPhysics';
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor, grainMass } from '@/lib/starBallistics';
-import { isEnabled, setFlag } from '@/lib/featureFlags';
+import { isEnabled, setRenderFlagOverride } from '@/lib/featureFlags';
 import { Button } from '@/components/ui/button';
 
 const PATTERNS: BurstPattern[] = [
@@ -91,7 +91,7 @@ export default function DevBurstLab() {
 
   const toggleBallistics = () => {
     const next = !ballistics;
-    setFlag('r_star_ballistics_v1', next);
+    setRenderFlagOverride('r_star_ballistics_v1', next);
     setBallistics(next);
     setRemount(v => v + 1); // perfis são resolvidos no mount do burst
   };
