@@ -613,13 +613,50 @@ function TimelineTrackRow({
     setContextMenu({ x: e.clientX, y: e.clientY, item });
   }, []);
 
-  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', value: number) => {
+  const MIN_CUE_DURATION = 0.2;
+
+  /** Registra o histórico uma única vez no início do resize. */
+  const handleResizeStart = useCallback(() => {
+    recordTimelineHistory('Ajustar duração do cue');
+  }, []);
+
+  const handleResizeEnd = useCallback(() => setDropPreview(null), []);
+
+  /**
+   * Ajuste de duração por alça, com o MESMO snap do drop/move
+   * (playhead do áudio > bordas de cues vizinhos > beat/compasso > limites do show).
+   * Alça direita: move o fim (duração). Alça esquerda: move o início mantendo o fim.
+   */
+  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => {
+    const state = useProjectStore.getState();
+    const item = state.timelineItems.find(i => i.id === itemId);
+    if (!item) return;
+    const currentDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
+
+    const snap = snapTimelineTime({
+      time: rawEdgeTime,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: state.currentTime,
+      items: toSnapItems(state.timelineItems),
+      trackIndex: item.trackIndex,
+      ignoreItemId: itemId,
+      movingDuration: 0, // a borda em si é o ponto de snap
+    });
+
     if (edge === 'right') {
-      updateTimelineItem(itemId, { durationOverride: value });
+      const newDuration = Math.max(MIN_CUE_DURATION, snap.time - item.startTime);
+      updateTimelineItem(itemId, { durationOverride: newDuration });
     } else {
-      updateTimelineItem(itemId, { startTime: value });
+      const end = item.startTime + currentDuration;
+      const newStart = Math.max(0, Math.min(snap.time, end - MIN_CUE_DURATION));
+      updateTimelineItem(itemId, { startTime: newStart, durationOverride: end - newStart });
     }
-  }, [updateTimelineItem]);
+
+    setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+  }, [updateTimelineItem, pixelsPerSecond, duration, bpm, snapToBeat]);
 
   // Marquee selection
   const handleMarqueeStart = useCallback((e: React.MouseEvent) => {
