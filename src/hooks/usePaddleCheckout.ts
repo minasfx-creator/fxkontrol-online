@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { initializePaddle, getPaddlePriceId } from '@/lib/paddle';
+import { initializePaddle, getPaddlePriceId, PriceUnavailableError, getPaddleEnvironment } from '@/lib/paddle';
 import { toast } from 'sonner';
 
 export function usePaddleCheckout() {
@@ -33,11 +33,20 @@ export function usePaddleCheckout() {
       });
     } catch (e) {
       console.error('Paddle checkout error', e);
-      toast.error('Não foi possível abrir o checkout. Tente novamente.');
+      if (e instanceof PriceUnavailableError) {
+        toast.error(
+          getPaddleEnvironment() === 'live'
+            ? 'Este plano ainda não está disponível para cobrança real. Publique o app e conclua a verificação da conta de pagamentos.'
+            : 'Plano indisponível no ambiente de teste.',
+        );
+      } else {
+        toast.error('Não foi possível abrir o checkout. Tente novamente.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  return { openCheckout, loading };
+  return { openCheckout, loading, environment: getPaddleEnvironment() };
 }
+
