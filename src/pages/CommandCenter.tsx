@@ -33,7 +33,7 @@ const FXKNetPanel = lazy(() => import('@/components/editor/live-firing/FXKNetPan
 const DMXMonitorPanel = lazy(() => import('@/components/editor/dmx/DMXMonitorPanel'));
 const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop'));
 const UnifiedConnectPanel = lazy(() => import('@/components/editor/connect/UnifiedConnectPanel'));
-const VerificationConsole = lazy(() => import('@/components/editor/VerificationBar'));
+const ReadinessHubPanel = lazy(() => import('@/components/editor/readiness/ReadinessHubPanel'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
 const ShowPlanInspector = lazy(() => import('@/components/editor/ShowPlanInspector'));
 const SystemOverviewConsole = lazy(() => import('@/components/editor/SystemOverviewConsole'));
@@ -45,14 +45,12 @@ const AuditBlackBoxConsole = lazy(() => import('@/components/editor/AuditBlackBo
 const CueValidationConsole = lazy(() => import('@/components/editor/CueValidationConsole'));
 const AddressingConsole = lazy(() => import('@/components/editor/AddressingConsole'));
 const ExecutionStatusConsole = lazy(() => import('@/components/editor/ExecutionStatusConsole'));
-const ExportReadinessPanel = lazy(() => import('@/components/editor/ExportReadinessPanel'));
 const CurrentStateMatrix = lazy(() => import('@/components/editor/CurrentStateMatrix'));
 const HardwareOverview = lazy(() => import('@/components/editor/HardwareOverview'));
 const RelayBankMonitor = lazy(() => import('@/components/editor/RelayBankMonitor'));
 const BatteryPowerMonitor = lazy(() => import('@/components/editor/BatteryPowerMonitor'));
 const MuxContinuityMonitor = lazy(() => import('@/components/editor/MuxContinuityMonitor'));
 const ArtNetDMXMonitor = lazy(() => import('@/components/editor/ArtNetDMXMonitor'));
-const ReadinessDashboard = lazy(() => import('@/components/editor/ReadinessDashboard'));
 const SafetySummaryBar = lazy(() => import('@/components/editor/SafetySummaryBar'));
 const ManualComplianceMatrix = lazy(() => import('@/components/editor/ManualComplianceMatrix'));
 const UnrealIntegrationConsole = lazy(() => import('@/components/editor/UnrealIntegrationConsole'));
@@ -130,7 +128,6 @@ const MODE_SECTIONS = [
       { key: 'pyro_fire' as CommandMode, label: 'FXK-PYRO', icon: Flame },
       { key: 'super_dmx' as CommandMode, label: 'FXK-DMX', icon: Zap },
       { key: 'fireone_export' as CommandMode, label: 'FIREONE', icon: FileOutput },
-      { key: 'export_readiness' as CommandMode, label: 'EXPORT', icon: FileOutput },
       { key: 'execution_status' as CommandMode, label: 'EXEC STATUS', icon: Activity },
     ],
   },
@@ -160,7 +157,7 @@ const MODE_SECTIONS = [
     icon: Shield,
     modes: [
       { key: 'safety_console' as CommandMode, label: 'SAFETY', icon: Shield },
-      { key: 'verification' as CommandMode, label: 'VERIFY', icon: Shield },
+      { key: 'verification' as CommandMode, label: 'READINESS', icon: Shield },
       { key: 'continuity' as CommandMode, label: 'CONTINUITY', icon: Zap },
       { key: 'audit_blackbox' as CommandMode, label: 'AUDIT', icon: FileText },
     ],
@@ -175,7 +172,6 @@ const MODE_SECTIONS = [
       { key: 'battery_power' as CommandMode, label: 'BATTERY', icon: Zap },
       { key: 'mux_continuity' as CommandMode, label: 'MUX/CONT', icon: Radio },
       { key: 'artnet_monitor' as CommandMode, label: 'ART-NET', icon: Wifi },
-      { key: 'readiness' as CommandMode, label: 'READINESS', icon: Shield },
       { key: 'module' as CommandMode, label: 'MODULE', icon: Cpu },
       { key: 'hardware' as CommandMode, label: 'CONNECT', icon: Radio },
       { key: 'field_diag' as CommandMode, label: 'FIELD DIAG', icon: Cpu },
@@ -295,7 +291,7 @@ export default function CommandCenter() {
       case 'hardware': return <UnifiedConnectPanel />;
       case 'dmx_monitor': return <DMXMonitorPanel fs />;
       case 'field_test': return <FieldTestDesktop />;
-      case 'verification': return <div className="flex flex-col h-full"><VerificationConsole /><div className="flex-1 overflow-auto"><ShowPlanInspector /></div></div>;
+      case 'verification': return <ReadinessHubPanel initialTab="verify" />;
       case 'continuity': return <ContinuityMatrix />;
       case 'sys_overview': return <SystemOverviewConsole />;
       case 'safety_console': return <SafetyConsole />;
@@ -306,14 +302,14 @@ export default function CommandCenter() {
       case 'cue_validation': return <CueValidationConsole />;
       case 'addressing': return <AddressingConsole />;
       case 'execution_status': return <ExecutionStatusConsole />;
-      case 'export_readiness': return <ExportReadinessPanel />;
+      case 'export_readiness': return <ReadinessHubPanel initialTab="export" />;
       case 'state_matrix': return <CurrentStateMatrix />;
       case 'hw_overview': return <HardwareOverview />;
       case 'relay_bank': return <RelayBankMonitor />;
       case 'battery_power': return <BatteryPowerMonitor />;
       case 'mux_continuity': return <MuxContinuityMonitor />;
       case 'artnet_monitor': return <ArtNetDMXMonitor />;
-      case 'readiness': return <ReadinessDashboard />;
+      case 'readiness': return <ReadinessHubPanel initialTab="system" />;
       case 'manual_compliance': return <ManualComplianceMatrix />;
       case 'unreal_status': return <UnrealIntegrationConsole />;
       case 'swarm_contract': return <SwarmContractInspector />;
