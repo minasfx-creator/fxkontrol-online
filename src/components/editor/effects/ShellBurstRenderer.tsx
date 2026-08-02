@@ -501,6 +501,9 @@ export default function ShellBurstRenderer({
   // Color change point: where in life (0-1) the color switches
   const colorChangePoint = colorTransition !== 'none' ? 0.45 : 2.0; // >1 means no change
 
+  // Realismo v3 — resolvido uma vez por burst (uniform 0/1 mantem o caminho legado bit-a-bit).
+  const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+
   // Shader uniforms — updated every frame from store
   const uniforms = useMemo(() => ({
     uColor: { value: new THREE.Color(color) },
@@ -576,6 +579,8 @@ export default function ShellBurstRenderer({
     crossetteRef.current = [];
     crossetteIdCounter.current = 0;
   }, [pattern, color]);
+
+  const burstEnergyRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!pointsRef.current || !particlesRef.current || progress <= 0) return;
@@ -777,6 +782,16 @@ export default function ShellBurstRenderer({
     mat.uniforms.uBaseSize.value = baseSize;
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
     mat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+    mat.uniforms.uRealism.value = realismOn ? 1 : 0;
+
+    // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
+    // Sai do MESMO relogio do show (progress), entao acompanha audio e fisica.
+    const burstEnergy = realismOn
+      ? Math.max(0, starRadiance(Math.min(1, progress)) * burstFlashIntensity)
+      : 0;
+    smokeUniforms.uBurstLight.value.copy(baseColor);
+    smokeUniforms.uBurstLightEnergy.value = burstEnergy * 0.5;
+    burstEnergyRef.current = burstEnergy;
 
     // ── Afterglow cloud (duration + intensity from store) ──
     if (afterglowRef.current) {
@@ -1037,7 +1052,11 @@ export default function ShellBurstRenderer({
       {progress < 0.5 && (
         <pointLight
           color={color}
-          intensity={Math.max(0, (1 - progress * 2)) * caliber * 1.0 * burstFlashIntensity * GROUND_LIGHT_SCALE}
+          intensity={(realismOn
+            // Stefan-Boltzmann: pico no break, queda ^4 — em vez da rampa linear.
+            ? Math.max(0, starRadiance(Math.min(1, progress * 2)))
+            : Math.max(0, 1 - progress * 2)
+          ) * caliber * 1.0 * burstFlashIntensity * GROUND_LIGHT_SCALE}
           distance={burstSpread * 3}
           decay={2}
         />
