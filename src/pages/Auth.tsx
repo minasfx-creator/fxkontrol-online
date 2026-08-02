@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { ambientSound } from '@/lib/ambientSound';
 import minasfxLogo from '@/assets/minasfx-logo-tactical.png';
 import fxkLogo from '@/assets/fxk-logo-tactical.png';
+import { Seo } from '@/components/Seo';
 
 const BOOT_LINES = [
   'NEXUS AUTH v4.2 · SECURE CHANNEL',
@@ -66,6 +67,12 @@ export default function Auth() {
 
   return (
     <div className="min-h-[100dvh] w-full flex items-center justify-center bg-background relative overflow-hidden br2049-rain">
+      <Seo
+        path="/auth"
+        title="Entrar — FX KONTROL"
+        description="Acesse sua conta FX KONTROL para projetar, simular e operar shows de drones e pirotecnia com controle em tempo real."
+      />
+
       {/* Scanline sweep */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-[2]">
         <div className="absolute w-full h-[2px] animate-scanline-sweep" style={{

@@ -86,7 +86,7 @@ export default function Settings() {
       </nav>
 
       <section id="perfil" className="scroll-mt-16">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-2 px-1">§ Perfil</h2>
       </section>
 
 
@@ -168,12 +168,12 @@ export default function Settings() {
       </div>
 
       <section id="bridge" className="scroll-mt-16 space-y-2">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</h2>
         <BridgeSection />
       </section>
 
       <section id="sistema" className="scroll-mt-16 space-y-2">
-        <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ Sistema</p>
+        <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ Sistema</h2>
         <div className="rounded-xl border p-4 space-y-2" style={{ background: 'hsl(var(--surface-0))', borderColor: 'hsl(32 100% 50% / 0.08)' }}>
           <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Sessão Ativa</p>
           <div className="grid grid-cols-2 gap-2 text-xs">

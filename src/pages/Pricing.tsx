@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { usePaddleCheckout } from '@/hooks/usePaddleCheckout';
 import { useSubscription } from '@/hooks/useSubscription';
 import { PaymentTestModeBanner } from '@/components/PaymentTestModeBanner';
+import { Seo } from '@/components/Seo';
 
 type PlanCard = {
   key: string;
@@ -63,7 +64,13 @@ export default function Pricing() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-10 pb-10">
+      <Seo
+        path="/pricing"
+        title="Planos e créditos — FX KONTROL"
+        description="Compare os planos do FX KONTROL para design e controle de shows de drones e pirotecnia, com créditos de IA inclusos e opções para equipes profissionais."
+      />
       <PaymentTestModeBanner />
+
 
       <header className="text-center space-y-2 pt-4">
         <p className="text-[10px] font-mono uppercase tracking-widest text-primary/70">Planos & créditos FX Kontrol</p>

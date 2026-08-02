@@ -2,7 +2,7 @@ import { LegalLayout, LEGAL_ENTITY, LEGAL_CONTACT_EMAIL } from './LegalLayout';
 
 export default function Terms() {
   return (
-    <LegalLayout title="Termos e Condições" updated="27 de julho de 2026">
+    <LegalLayout title="Termos e Condições" updated="27 de julho de 2026" path="/terms" description="Termos de uso do FX KONTROL: licenciamento, responsabilidades operacionais de pirotecnia, assinaturas e limites de uso da plataforma.">
       <h2>1. Aceitação</h2>
       <p>
         Estes Termos regulam o uso da plataforma FX Kontrol, operada por <strong>{LEGAL_ENTITY}</strong>

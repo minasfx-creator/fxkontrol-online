@@ -488,7 +488,9 @@ function Index() {
   // ═══ DESKTOP LAYOUT — Full Immersive Viewport ═══
   return (
     <div className="absolute inset-0 overflow-hidden bg-background">
+      <h1 className="sr-only">Editor 3D de shows profissionais de pirotecnia e drones — FX KONTROL</h1>
       <EngineProvider />
+
       {/* ─── Layer 0: Full-screen 3D Canvas ────────────── */}
       <div
         className="absolute inset-0 w-full h-full z-0 br2049-atmosphere"
@@ -542,9 +544,11 @@ function Index() {
           {/* Close button */}
           <button
             onClick={() => setActivePanel(null)}
+            aria-label="Fechar painel"
             className="absolute top-2 right-2 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
           >
             <X className="w-3 h-3 text-muted-foreground" />
+
           </button>
           <div className="h-full overflow-hidden flex flex-col">
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
@@ -566,8 +570,11 @@ function Index() {
                 key={item.id}
                 onClick={() => { const next = leftDockOpen === item.id ? null : item.id; setLeftDockOpen(next); if (next && SHARED_PANEL_IDS.has(next as PanelId)) setActivePanel(null); }}
                 title={item.label}
+                aria-label={item.label}
+                aria-pressed={leftDockOpen === item.id}
                 className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${leftDockOpen === item.id ? 'bg-muted/30 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/20'}`}
               >
+
                 <Icon className="w-4 h-4" />
               </button>
             );
