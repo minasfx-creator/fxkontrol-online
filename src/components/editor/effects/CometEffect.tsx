@@ -11,6 +11,10 @@ import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMortarVelocity, GRAVITY } from '@/lib/pyroPhysics';
+import {
+  G, apexTime, cometStateAt, perpendicularBasis, rearwardEjection, resolveLaunchAxis,
+  type CometState,
+} from '@/lib/cometBallistics';
 import { getThreeBlending } from '@/lib/niagaraBlenderRules';
 import { combustionFlicker, hash01, thermalColorRamp } from '@/lib/pyroNoise';
 import { RibbonTrail } from '@/render_ultra/fireworks/ribbonTrailRenderer';
