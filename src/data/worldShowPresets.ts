@@ -4,6 +4,7 @@
  * Each preset generates positions + timeline items compatible with EFFECT_LIBRARY.
  */
 import type { Position, TimelineItem } from '@/types/projectTypes';
+import { densifyShow } from './worldShowDensify';
 
 export interface VenueIntel {
   population: string;
