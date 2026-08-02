@@ -2,7 +2,7 @@ import { LegalLayout, LEGAL_CONTACT_EMAIL } from './LegalLayout';
 
 export default function Refund() {
   return (
-    <LegalLayout title="Política de Reembolso" updated="27 de julho de 2026">
+    <LegalLayout title="Política de Reembolso" updated="27 de julho de 2026" path="/refund" description="Regras de reembolso, cancelamento e estorno para assinaturas e pacotes de créditos de IA do FX KONTROL.">
       <p>
         Oferecemos uma <strong>garantia de reembolso de 30 dias</strong>. Se você não estiver satisfeito
         com sua assinatura FX Kontrol Starter, pode solicitar reembolso integral dentro dos 30 dias
