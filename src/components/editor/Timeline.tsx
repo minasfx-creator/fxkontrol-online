@@ -291,11 +291,19 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           title={`Pre-Fire: ${pft.toFixed(1)}s`}
         />
       )}
-      {/* Left resize handle */}
+      {/* Alça esquerda — ajusta início mantendo o fim */}
       <div
-        className="absolute top-0 left-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar início de ${effect.name}`}
+        title="Arraste para ajustar o início (snap ativo)"
+        className={cn(
+          "absolute top-0 -left-1 w-2 h-7 cursor-col-resize z-20 rounded-l-md transition-colors",
+          resizing === 'left' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
         onMouseDown={(e) => handleResizeStart(e, 'left')}
       />
+
       <button
         ref={ref}
         onClick={onSelect}
