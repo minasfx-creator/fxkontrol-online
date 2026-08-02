@@ -230,10 +230,13 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
   onSelect: (e: React.MouseEvent) => void;
   onDragStart: (e: React.MouseEvent, itemId: string) => void;
   onContextMenu: (e: React.MouseEvent, item: any) => void;
-  onResize: (itemId: string, edge: 'left' | 'right', deltaTime: number) => void;
+  /** Recebe o tempo CRU da borda arrastada (left: novo início | right: novo fim). O snap é aplicado pelo parent. */
+  onResize: (itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => void;
+  onResizeStart?: (itemId: string, edge: 'left' | 'right') => void;
+  onResizeEnd?: () => void;
   sectionColor?: string;
 }>(function DraggableTimelineItem({
-  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, sectionColor,
+  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, onResizeStart, onResizeEnd, sectionColor,
 }, ref) {
   const pft = effect.type === 'firework' ? getPreFireTime(effect.name) : 0;
   const pftPx = pft * pixelsPerSecond;
