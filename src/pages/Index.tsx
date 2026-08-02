@@ -113,7 +113,7 @@ const FlightCheckTab = lz(() => import('@/components/editor/safety/FlightCheckTa
 const TakeoffGridPanel = lz(() => import('@/components/editor/TakeoffGridPanel'));
 const TransitionPlannerPanel = lz(() => import('@/components/editor/TransitionPlannerPanel'));
 const LaserControlPanel = lz(() => import('@/components/editor/LaserControlPanel'));
-const USBConnectionPanel = lz(() => import('@/components/editor/USBConnectionPanel'));
+const UnifiedConnectPanel = lz(() => import('@/components/editor/connect/UnifiedConnectPanel'));
 const VideoChoreoPanel = lz(() => import('@/components/editor/VideoChoreoPanel'));
 const ShowvenEquipmentPanel = lz(() => import('@/components/editor/ShowvenEquipmentPanel'));
 const GenerativeEffectsPanel = lz(() => import('@/components/editor/GenerativeEffectsPanel'));
@@ -135,7 +135,6 @@ const ConnectionManagerPanel = lz(() => import('@/components/editor/ConnectionMa
 const RadioControlPanel = lz(() => import('@/components/editor/RadioControlPanel'));
 const MA3ControlPanel = lz(() => import('@/components/editor/MA3ControlPanel'));
 const SACNMonitorPanel = lz(() => import('@/components/editor/SACNMonitorPanel'));
-const EasyConnectPanel = lz(() => import('@/components/editor/EasyConnectPanel'));
 const VenueQuickSelector = lz(() => import('@/components/editor/VenueQuickSelector'));
 const VenueShowOverlay = lz(() => import('@/components/editor/VenueShowOverlay'));
 
@@ -376,7 +375,7 @@ function Index() {
         {activePanel === 'takeoffgrid' && <TakeoffGridPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'transitions' && <TransitionPlannerPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'lasercontrol' && <LaserControlPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'usb' && <USBConnectionPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'usb' && <UnifiedConnectPanel initialTab="usb" onClose={() => setActivePanel(null)} />}
         {activePanel === 'videochoreo' && <VideoChoreoPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'showven' && <ShowvenEquipmentPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'generative' && <GenerativeEffectsPanel onClose={() => setActivePanel(null)} />}
@@ -398,7 +397,7 @@ function Index() {
         {activePanel === 'radio' && <RadioControlPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'ma3' && <MA3ControlPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'sacnmonitor' && <SACNMonitorPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'easyconnect' && <EasyConnectPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'easyconnect' && <UnifiedConnectPanel initialTab="discover" onClose={() => setActivePanel(null)} />}
         {activePanel === 'qastudio' && <QAStudioPanel onClose={() => setActivePanel(null)} />}
         
       </>
