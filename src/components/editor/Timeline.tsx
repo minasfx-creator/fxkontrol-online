@@ -230,10 +230,13 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
   onSelect: (e: React.MouseEvent) => void;
   onDragStart: (e: React.MouseEvent, itemId: string) => void;
   onContextMenu: (e: React.MouseEvent, item: any) => void;
-  onResize: (itemId: string, edge: 'left' | 'right', deltaTime: number) => void;
+  /** Recebe o tempo CRU da borda arrastada (left: novo início | right: novo fim). O snap é aplicado pelo parent. */
+  onResize: (itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => void;
+  onResizeStart?: (itemId: string, edge: 'left' | 'right') => void;
+  onResizeEnd?: () => void;
   sectionColor?: string;
 }>(function DraggableTimelineItem({
-  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, sectionColor,
+  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, onResizeStart, onResizeEnd, sectionColor,
 }, ref) {
   const pft = effect.type === 'firework' ? getPreFireTime(effect.name) : 0;
   const pftPx = pft * pixelsPerSecond;
@@ -248,26 +251,32 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
     const startX = e.clientX;
     const startTime = item.startTime;
     const startDuration = effectDuration;
+    let activated = false;
 
     const handleMove = (me: MouseEvent) => {
       const dx = me.clientX - startX;
+      // Dead zone de 4px evita micro-ajustes acidentais ao clicar na alça
+      if (!activated) {
+        if (Math.abs(dx) < 4) return;
+        activated = true;
+        onResizeStart?.(item.id, edge);
+      }
       const dt = dx / pixelsPerSecond;
       if (edge === 'right') {
-        const newDur = Math.max(0.2, startDuration + dt);
-        onResize(item.id, 'right', newDur);
+        onResize(item.id, 'right', startTime + startDuration + dt);
       } else {
-        const newStart = Math.max(0, startTime + dt);
-        onResize(item.id, 'left', newStart);
+        onResize(item.id, 'left', startTime + dt);
       }
     };
     const handleUp = () => {
       setResizing(null);
+      if (activated) onResizeEnd?.();
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
-  }, [item, pixelsPerSecond, effectDuration, onResize]);
+  }, [item, pixelsPerSecond, effectDuration, onResize, onResizeStart, onResizeEnd]);
 
   // Angle indicator
   const pan = item.pan ?? 0;
@@ -282,11 +291,19 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           title={`Pre-Fire: ${pft.toFixed(1)}s`}
         />
       )}
-      {/* Left resize handle */}
+      {/* Alça esquerda — ajusta início mantendo o fim */}
       <div
-        className="absolute top-0 left-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar início de ${effect.name}`}
+        title="Arraste para ajustar o início (snap ativo)"
+        className={cn(
+          "absolute top-0 -left-1 w-2 h-7 cursor-col-resize z-20 rounded-l-md transition-colors",
+          resizing === 'left' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
         onMouseDown={(e) => handleResizeStart(e, 'left')}
       />
+
       <button
         ref={ref}
         onClick={onSelect}
@@ -329,12 +346,24 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           </svg>
         )}
       </button>
-      {/* Right resize handle */}
+      {/* Alça direita — ajusta duração */}
       <div
-        className="absolute top-0 right-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
-        style={{ left: `${widthPx - 3}px` }}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar duração de ${effect.name}`}
+        title={`Duração ${effectDuration.toFixed(2)}s — arraste para ajustar (snap ativo)`}
+        className={cn(
+          "absolute top-0 w-2 h-7 cursor-col-resize z-20 rounded-r-md transition-colors",
+          resizing === 'right' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
+        style={{ left: `${widthPx - 4}px` }}
         onMouseDown={(e) => handleResizeStart(e, 'right')}
       />
+      {resizing && (
+        <div className="absolute -top-4 left-0 px-1 rounded bg-primary/85 text-[8px] font-mono text-primary-foreground whitespace-nowrap pointer-events-none z-30">
+          {effectDuration.toFixed(2)}s
+        </div>
+      )}
     </div>
   );
 }));
@@ -584,13 +613,50 @@ function TimelineTrackRow({
     setContextMenu({ x: e.clientX, y: e.clientY, item });
   }, []);
 
-  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', value: number) => {
+  const MIN_CUE_DURATION = 0.2;
+
+  /** Registra o histórico uma única vez no início do resize. */
+  const handleResizeStart = useCallback(() => {
+    recordTimelineHistory('Ajustar duração do cue');
+  }, []);
+
+  const handleResizeEnd = useCallback(() => setDropPreview(null), []);
+
+  /**
+   * Ajuste de duração por alça, com o MESMO snap do drop/move
+   * (playhead do áudio > bordas de cues vizinhos > beat/compasso > limites do show).
+   * Alça direita: move o fim (duração). Alça esquerda: move o início mantendo o fim.
+   */
+  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => {
+    const state = useProjectStore.getState();
+    const item = state.timelineItems.find(i => i.id === itemId);
+    if (!item) return;
+    const currentDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
+
+    const snap = snapTimelineTime({
+      time: rawEdgeTime,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: state.currentTime,
+      items: toSnapItems(state.timelineItems),
+      trackIndex: item.trackIndex,
+      ignoreItemId: itemId,
+      movingDuration: 0, // a borda em si é o ponto de snap
+    });
+
     if (edge === 'right') {
-      updateTimelineItem(itemId, { durationOverride: value });
+      const newDuration = Math.max(MIN_CUE_DURATION, snap.time - item.startTime);
+      updateTimelineItem(itemId, { durationOverride: newDuration });
     } else {
-      updateTimelineItem(itemId, { startTime: value });
+      const end = item.startTime + currentDuration;
+      const newStart = Math.max(0, Math.min(snap.time, end - MIN_CUE_DURATION));
+      updateTimelineItem(itemId, { startTime: newStart, durationOverride: end - newStart });
     }
-  }, [updateTimelineItem]);
+
+    setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+  }, [updateTimelineItem, pixelsPerSecond, duration, bpm, snapToBeat]);
 
   // Marquee selection
   const handleMarqueeStart = useCallback((e: React.MouseEvent) => {
@@ -717,6 +783,8 @@ function TimelineTrackRow({
               onDragStart={handleItemDragStart}
               onContextMenu={handleContextMenu}
               onResize={handleResize}
+              onResizeStart={handleResizeStart}
+              onResizeEnd={handleResizeEnd}
               sectionColor={getItemSectionColor(item)}
             />
           );
