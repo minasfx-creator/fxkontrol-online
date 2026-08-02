@@ -27,6 +27,9 @@ export const useDisplayStore = create<DisplayState>((set) => ({
   nightMode: stored('fxk-nightmode', false),
   showMode: stored('fxk-showmode', false),
   operationMode: stored('fxk-opmode', 'design') as 'design' | 'live',
+  boxSelectActive: false,
+  setBoxSelectActive: (v) => set({ boxSelectActive: v }),
+
   setBacklight: (v) => {
     localStorage.setItem('fxk-backlight', JSON.stringify(v));
     set({ backlight: v });
