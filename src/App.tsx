@@ -32,6 +32,7 @@ const DevFxkDmxTestAll = lazy(() => import("./pages/DevFxkDmxTestAll"));
 const DevDroneLightTest = lazy(() => import("./pages/DevDroneLightTest"));
 const DevDroneColorVerify = lazy(() => import("./pages/DevDroneColorVerify"));
 const Pricing = lazy(() => import("./pages/Pricing"));
+const AiCredits = lazy(() => import("./pages/AiCredits"));
 const Billing = lazy(() => import("./pages/Billing"));
 const Terms = lazy(() => import("./pages/legal/Terms"));
 const Refund = lazy(() => import("./pages/legal/Refund"));
@@ -81,6 +82,7 @@ function App() {
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
                 {/* Public legal + pricing */}
                 <Route path="/pricing" element={<Pricing />} />
+                <Route path="/ai-credits" element={<AiCredits />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/refund" element={<Refund />} />
                 <Route path="/privacy" element={<Privacy />} />
