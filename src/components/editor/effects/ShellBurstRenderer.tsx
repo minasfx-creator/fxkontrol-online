@@ -714,6 +714,7 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uBaseSize.value = baseSize * 0.7;
       pMat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
       pMat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+      pMat.uniforms.uRealism.value = realismOn ? 1 : 0;
     }
 
     // Step glitter trail particles
