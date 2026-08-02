@@ -82,6 +82,7 @@ function App() {
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />
                 {/* Public legal + pricing */}
                 <Route path="/pricing" element={<Pricing />} />
+                <Route path="/ai-credits" element={<AiCredits />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/refund" element={<Refund />} />
                 <Route path="/privacy" element={<Privacy />} />
