@@ -673,7 +673,12 @@ function TimelineTrackRow({
         onDragOver={handleDragOver} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave} onDrop={handleDrop}
         onMouseDown={handleMarqueeStart}
       >
+        {/* Guia de snap (drop da biblioteca / reposicionamento) */}
+        {dropPreview && (
+          <SnapGuide time={dropPreview.time} label={dropPreview.label} pixelsPerSecond={pixelsPerSecond} active={dropPreview.snapped} />
+        )}
         {/* Marquee selection rectangle */}
+
         {marquee && (
           <div
             className="absolute pointer-events-none z-30 border border-dashed border-primary/50 rounded-sm"
