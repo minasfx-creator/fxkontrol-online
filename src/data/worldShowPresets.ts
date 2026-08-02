@@ -110,11 +110,13 @@ function alternating(
 // 1. COPACABANA — Rio de Janeiro
 // ═══════════════════════════════════════════════════════════════
 function generateCopacabana() {
-  // 19 barges in offshore arc over 4.2km — center barges farther out, edges closer
+  // 19 barges following the Copacabana crescent (~3.6km chord).
+  // The beach is concave: edge barges must sit FARTHER offshore than the centre
+  // ones, otherwise the straight chord walks onto Leme / Forte de Copacabana.
   const barges: Position[] = Array.from({ length: 19 }, (_, i) => {
-    const spread = (i - 9) * 220; // centered, -1980 to +1980
+    const spread = (i - 9) * 190; // centered, -1710 to +1710
     const t = (i - 9) / 9; // -1 to 1
-    const zDepth = -80 - (1 - t * t) * 40; // arc: center at -120, edges at -80
+    const zDepth = -90 - t * t * 260; // arc: centre at -90, edges at -350
     return pos(uid(), `Balsa ${i + 1}`, spread, 0, zDepth, 0);
   });
 
