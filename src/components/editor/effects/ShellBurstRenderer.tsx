@@ -768,8 +768,11 @@ export default function ShellBurstRenderer({
           g.brightness = Math.max(0, 1 - g.life / g.maxLife);
         }
         if (g.life > g.maxLife) {
-          gp[i] = gp[gp.length - 1]; gp.pop();
-          continue; // re-check swapped element at same index
+          gp[i] = gp[gp.length - 1];
+          gp.pop();
+          // Se removemos o ultimo, o indice atual ficou fora do array: recua.
+          if (i >= gp.length) i--;
+          continue; // senao, re-checa o elemento trocado no mesmo indice
         }
         i--;
       }
