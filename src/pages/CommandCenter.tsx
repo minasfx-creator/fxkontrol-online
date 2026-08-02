@@ -32,7 +32,7 @@ const ShowCommanderPanel = lazy(() => import('@/components/editor/ShowCommanderP
 const FXKNetPanel = lazy(() => import('@/components/editor/live-firing/FXKNetPanel'));
 const DMXMonitorPanel = lazy(() => import('@/components/editor/dmx/DMXMonitorPanel'));
 const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop'));
-const QuickHardwarePanel = lazy(() => import('@/components/editor/QuickHardwarePanel'));
+const UnifiedConnectPanel = lazy(() => import('@/components/editor/connect/UnifiedConnectPanel'));
 const VerificationConsole = lazy(() => import('@/components/editor/VerificationBar'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
 const ShowPlanInspector = lazy(() => import('@/components/editor/ShowPlanInspector'));
@@ -292,7 +292,7 @@ export default function CommandCenter() {
       case 'drone_ops': return <DroneCommandPanel fs />;
       case 'show_control': return <ShowCommanderPanel fs />;
       case 'module': return <FXKNetPanel fs />;
-      case 'hardware': return <QuickHardwarePanel fs />;
+      case 'hardware': return <UnifiedConnectPanel />;
       case 'dmx_monitor': return <DMXMonitorPanel fs />;
       case 'field_test': return <FieldTestDesktop />;
       case 'verification': return <div className="flex flex-col h-full"><VerificationConsole /><div className="flex-1 overflow-auto"><ShowPlanInspector /></div></div>;
