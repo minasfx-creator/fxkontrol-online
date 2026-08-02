@@ -302,7 +302,14 @@ const SMOKE_FRAGMENT = `
     
     // Warm gray tinted by burst color, darkening over time
     vec3 col = mix(uSmokeColor * 0.4 + vec3(0.15), vec3(0.08, 0.06, 0.05), lifeRatio * 0.7);
-    
+
+    // Espalhamento: a fumaca e ILUMINADA pelo burst enquanto ele queima.
+    // uBurstLightEnergy segue a mesma curva de radiancia das estrelas, entao
+    // o brilho da nuvem cai junto com o efeito (sincronizado com o relogio do show).
+    float inscatter = uBurstLightEnergy * (0.55 + 0.45 * wisps) * (1.0 - lifeRatio * 0.6);
+    col += uBurstLight * inscatter;
+    alpha *= 1.0 + inscatter * 0.35;
+
     gl_FragColor = vec4(col, alpha);
   }
 `;
