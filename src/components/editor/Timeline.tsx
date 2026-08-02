@@ -1285,6 +1285,8 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
   const zoomIn = () => setPixelsPerSecond((p) => Math.min(MAX_PPS, p * 1.3));
   const zoomOut = () => setPixelsPerSecond((p) => Math.max(MIN_PPS, p / 1.3));
   const zoomPercent = Math.round((pixelsPerSecond / 12) * 100);
+  const undoCount = useTimelineHistory(s => s.past.length);
+  const redoCount = useTimelineHistory(s => s.future.length);
 
   // Progress percentage for the scrubber
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
