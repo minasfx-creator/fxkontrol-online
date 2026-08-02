@@ -37,6 +37,8 @@ const FLAGS = {
   /** Realismo v3: corpo negro (Planckian) + resfriamento de Newton + silhueta alinhada a velocidade em tela + fumaca iluminada pelo burst. */
   r_star_realism_v3: true,
   r_star_ballistics_v1: true,
+  /** Giro residual do morteiro: eixo inclinado + tangencial (omega x r) + quebra assimetrica. */
+  r_shell_spin_v1: true,
   /** Pass 1: velocity-stretched stars + HDR break flash + ember temperature ramp */
   r_star_stretch_v2: true,
   /** Pass 2: per-star spark trails wired from sparkTrailsGPU (desktop only) */
