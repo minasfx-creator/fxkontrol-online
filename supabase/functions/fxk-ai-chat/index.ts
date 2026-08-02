@@ -18,41 +18,24 @@ serve(async (req) => {
     const { messages, environment } = requestJson;
     const env = environment === 'live' ? 'live' : 'sandbox';
 
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const service = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      serviceKey ?? Deno.env.get("SUPABASE_ANON_KEY")!,
-      serviceKey ? {} : { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
-    );
+    // Both RPCs are SECURITY DEFINER with EXECUTE granted to `authenticated`, so we call
+    // them with the caller's own validated client. The legacy service-role key is not usable
+    // on this project (signing-keys migration) and silently failed the gate before.
+    const db = auth.client;
 
-    let allowed = false;
-    console.log('gate check', { userId: auth.userId, env, hasServiceKey: !!serviceKey });
-
-    const { data: rpcAllowed, error: rpcError } = await service.rpc('has_active_subscription', {
+    const { data: rpcAllowed, error: rpcError } = await db.rpc('has_active_subscription', {
       user_uuid: auth.userId,
       check_env: env,
     });
     if (rpcError) {
-      console.error('has_active_subscription rpc failed', rpcError, 'serviceKey?', !!serviceKey);
-      // Fallback: read the subscription row directly with the caller's own client (RLS-scoped).
-      const { data: sub, error: subError } = await auth.client
-        .from('subscriptions')
-        .select('status, current_period_end')
-        .eq('user_id', auth.userId)
-        .eq('environment', env)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (subError) console.error('subscription fallback failed', subError);
-      const s = sub as { status?: string; current_period_end?: string | null } | null;
-      allowed = !!s
-        && ['active', 'trialing', 'past_due'].includes(s.status ?? '')
-        && (!s.current_period_end || new Date(s.current_period_end) > new Date());
-    } else {
-      allowed = !!rpcAllowed;
+      console.error('has_active_subscription rpc failed', rpcError);
+      return new Response(JSON.stringify({ error: 'Falha ao validar assinatura', code: 'SUBSCRIPTION_CHECK_FAILED', detail: rpcError.message }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    if (!allowed) {
+    if (!rpcAllowed) {
       return new Response(JSON.stringify({
         error: 'Assinatura necessária para usar a IA. Ative seu teste grátis em /pricing.',
         code: 'SUBSCRIPTION_REQUIRED',
@@ -62,13 +45,13 @@ serve(async (req) => {
       });
     }
 
-
     // Consume 1 AI credit (monthly first, then pack). 402 with balance details when empty.
-    const { data: creditResult, error: creditError } = await service.rpc('consume_ai_credit', {
+    const { data: creditResult, error: creditError } = await db.rpc('consume_ai_credit', {
       uid: auth.userId,
       env,
       amount: 1,
     });
+
     if (creditError) {
       console.error('consume_ai_credit failed', creditError);
       return new Response(JSON.stringify({ error: 'Falha ao validar créditos IA', code: 'CREDIT_CHECK_FAILED', detail: creditError.message }), {
