@@ -10,7 +10,10 @@
  */
 
 import { interpolateTable, interpolateTableRound, type LookupTable } from './interpolateTable';
-import { atmosphericCurl, ogiveCount, ringDir } from './starBallistics';
+import {
+  atmosphericCurl, ogiveCount, ringDir,
+  randomShellSpin, spinTangentialVelocity, asymmetryGain,
+} from './starBallistics';
 import { isEnabled } from './featureFlags';
 
 // ── Fibonacci sphere distribution (golden angle) ────────────────────
@@ -666,24 +669,41 @@ export function createShellBurst(
     horsetail: true, coconut_tree: true,
   };
 
-  // ── Random shell spin (per-burst) ─────────────────────────────────
-  // Real mortar-launched shells arrive at apex with residual spin, so the
-  // burst pattern is rotated at a random orientation instead of always
-  // aligning to world axes. Skips ring/palm which have visual "up" cues.
-  const spinYaw   = (Math.random() - 0.5) * Math.PI * 2;      // full 360° yaw
-  const spinRoll  = (Math.random() - 0.5) * (Math.PI / 3);    // ±30° roll
-  const spinPitch = (Math.random() - 0.5) * (Math.PI / 4);    // ±22.5° pitch tilt
+  // ── Giro residual do morteiro (per-burst) ─────────────────────────
+  // A bomba sobe girando: o padrao nasce inclinado, ganha componente
+  // tangencial (omega x r) e a quebra e assimetrica. Padroes "com topo"
+  // (willow/kamuro/horsetail/palm) recebem inclinacao reduzida para nao
+  // perder a leitura de gravidade, mas nunca ficam alinhados ao eixo do mundo.
+  const shellSpin = isEnabled('r_shell_spin_v1');
+  const spin = randomShellSpin();
+  const gravityOriented = pattern === 'willow' || pattern === 'kamuro'
+    || pattern === 'horsetail' || pattern === 'palm' || pattern === 'coconut_tree';
+  const tiltScale = shellSpin ? (gravityOriented ? 0.35 : 1) : 1;
+
+  const spinYaw   = shellSpin ? spin.yaw   : (Math.random() - 0.5) * Math.PI * 2;
+  const spinRoll  = (shellSpin ? spin.roll  : (Math.random() - 0.5) * (Math.PI / 3)) * tiltScale;
+  const spinPitch = (shellSpin ? spin.pitch : (Math.random() - 0.5) * (Math.PI / 4)) * tiltScale;
   const cy = Math.cos(spinYaw),   sy2 = Math.sin(spinYaw);
   const cr = Math.cos(spinRoll),  sr = Math.sin(spinRoll);
   const cp = Math.cos(spinPitch), sp = Math.sin(spinPitch);
+
+  // Raio efetivo da esfera de estrelas na quebra [m] e escala do tangencial.
+  const breakRadius = 0.07;
+  const tangential: [number, number, number] = [0, 0, 0];
+
   // Balistica v1: parametros de padrao resolvidos uma vez por burst.
   const ballistics = isEnabled('r_star_ballistics_v1');
-  const ringTilt = (Math.random() - 0.5) * (Math.PI / 2.2);  // ate ~+/-40 graus
-  const ringRoll = (Math.random() - 0.5) * (Math.PI / 3);
+  const ringTilt = shellSpin
+    ? spin.pitch * 1.6
+    : (Math.random() - 0.5) * (Math.PI / 2.2);  // ate ~+/-40 graus
+  const ringRoll = shellSpin ? spin.roll : (Math.random() - 0.5) * (Math.PI / 3);
   const ogives = ogiveCount(count);
   const ogiveIdx = (i: number) => i % ogives;
 
-  const applySpin = pattern !== 'ring' && pattern !== 'palm' && pattern !== 'willow' && pattern !== 'kamuro' && pattern !== 'horsetail';
+  const applySpin = shellSpin
+    ? pattern !== 'ring'   // o anel ja nasce inclinado via ringTilt/ringRoll
+    : pattern !== 'ring' && pattern !== 'palm' && pattern !== 'willow' && pattern !== 'kamuro' && pattern !== 'horsetail';
+
 
 
   for (let i = 0; i < count; i++) {
@@ -808,6 +828,19 @@ export function createShellBurst(
     const jVz = vx * sinJ + vz * cosJ;
     vx = jVx;
     vz = jVz;
+
+    // ── Momento angular da bomba girando ──
+    // Quebra assimetrica (um lado sai mais rapido) + componente tangencial
+    // omega x r, que varre o buque em vez de deixar tudo radial perfeito.
+    if (shellSpin) {
+      const g = asymmetryGain(spin, sx, sy, sz);
+      vx *= g; vy *= g; vz *= g;
+      spinTangentialVelocity(spin, sx, sy, sz, breakRadius, tangential);
+      vx += tangential[0];
+      vy += tangential[1];
+      vz += tangential[2];
+    }
+
 
     // ── Per-burst random spin (yaw · pitch · roll) ──
     // Rotates the whole star velocity so identical patterns don't align to

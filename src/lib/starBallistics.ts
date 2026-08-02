@@ -189,3 +189,75 @@ export function atmosphericCurl(
   out[1] = Math.sin(z * F * 0.8 + t * T * 0.5) * Math.cos(x * F - t * T * 0.4) * 0.35;
   out[2] = Math.sin(x * F * 0.9 - t * T * 0.7) * Math.cos(y * F * 1.1 + t * T * 0.3);
 }
+
+// ── Spin residual do morteiro (shell spin) ──────────────────────────
+
+/**
+ * Uma bomba lançada por morteiro chega ao apogeu girando: o tubo imprime
+ * rotação (assimetria de carga de elevação + atrito na parede) e nada no voo
+ * a remove por completo. Consequências visuais reais:
+ *
+ *  1. O eixo do padrão não é o eixo do mundo — o buquê nasce inclinado.
+ *  2. A quebra transfere momento angular às estrelas: cada estrela ganha uma
+ *     componente tangencial ω × r, o que "varre" o buquê (efeito espiral leve).
+ *  3. A carga de rompimento nunca é simétrica: um lado sai mais rápido que o
+ *     outro (gradiente ao longo do eixo de giro), o que quebra a esfera perfeita.
+ */
+export interface ShellSpinState {
+  /** Eixo unitário de rotação (herdado do tubo). */
+  ax: number; ay: number; az: number;
+  /** Velocidade angular residual [rad/s] — ordem de 3–12 rad/s em campo. */
+  omega: number;
+  /** Orientação do padrão no apogeu. */
+  yaw: number; pitch: number; roll: number;
+  /** Assimetria da quebra, 0–1 (0 = simétrica ideal). */
+  asymmetry: number;
+}
+
+/** Sorteia um estado de giro plausível para um disparo. */
+export function randomShellSpin(rand: () => number = Math.random): ShellSpinState {
+  // Eixo próximo da vertical (o tubo aponta pra cima) com desvio realista.
+  const tiltAz = rand() * Math.PI * 2;
+  const tiltAmt = (0.10 + rand() * 0.35);   // ~6°..26° fora da vertical
+  const st = Math.sin(tiltAmt), ct = Math.cos(tiltAmt);
+  return {
+    ax: st * Math.cos(tiltAz),
+    ay: ct,
+    az: st * Math.sin(tiltAz),
+    omega: (3 + rand() * 9) * (rand() < 0.5 ? -1 : 1),
+    yaw: (rand() - 0.5) * Math.PI * 2,
+    pitch: (rand() - 0.5) * (Math.PI / 4),
+    roll: (rand() - 0.5) * (Math.PI / 3),
+    asymmetry: 0.06 + rand() * 0.14,
+  };
+}
+
+/**
+ * Componente tangencial v_t = ω × r, com r = direção da estrela × raio efetivo.
+ * `radius` é o raio da esfera de estrelas na quebra [m] (~0.05–0.12 m).
+ * Escreve em `out` (sem alocação).
+ */
+export function spinTangentialVelocity(
+  spin: ShellSpinState,
+  sx: number, sy: number, sz: number,
+  radius: number,
+  out: [number, number, number],
+): void {
+  const rx = sx * radius, ry = sy * radius, rz = sz * radius;
+  const wx = spin.ax * spin.omega, wy = spin.ay * spin.omega, wz = spin.az * spin.omega;
+  out[0] = wy * rz - wz * ry;
+  out[1] = wz * rx - wx * rz;
+  out[2] = wx * ry - wy * rx;
+}
+
+/**
+ * Ganho de velocidade por assimetria de quebra: estrelas do lado "para onde a
+ * carga empurrou" saem mais rápidas. Projeção no eixo de giro dá o gradiente.
+ */
+export function asymmetryGain(
+  spin: ShellSpinState,
+  sx: number, sy: number, sz: number,
+): number {
+  const dot = sx * spin.ax + sy * spin.ay + sz * spin.az;
+  return 1 + spin.asymmetry * dot;
+}
