@@ -292,25 +292,36 @@ const SPECIAL_PANELS: Partial<Record<PanelId, React.ComponentType<any>>> = {
 function DragDropOverlay() {
   const [isDragOver, setIsDragOver] = useState(false);
   const { onDragOver, onDragLeave, onDrop } = useViewportDrop(setIsDragOver);
+
+  useEffect(() => {
+    const over = (e: DragEvent) => onDragOver(e as any);
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setIsDragOver(false);
+      else onDragLeave({ ...(e as any), currentTarget: document.body } as any);
+    };
+    const drop = (e: DragEvent) => onDrop(e as any);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [onDragOver, onDragLeave, onDrop]);
+
+  if (!isDragOver) return null;
+
   return (
-    <div
-      className="absolute inset-0 z-40"
-      style={{ pointerEvents: isDragOver ? 'auto' : 'none' }}
-      onDragOver={(e) => { (onDragOver as any)(e); setIsDragOver(true); }}
-      onDragLeave={onDragLeave as any}
-      onDrop={onDrop as any}
-    >
-      {isDragOver && (
-        <div className="absolute inset-0 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
-          <div className="flex flex-col items-center gap-2 text-primary">
-            <Upload className="h-10 w-10 animate-bounce" />
-            <p className="text-sm font-semibold">Solte o arquivo para importar</p>
-          </div>
-        </div>
-      )}
+    <div className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
+      <div className="flex flex-col items-center gap-2 text-primary">
+        <Upload className="h-10 w-10 animate-bounce" />
+        <p className="text-sm font-semibold">Solte o arquivo para importar</p>
+      </div>
     </div>
   );
 }
+
 
 /* ══════════════════════════════════════════════════════════════════
    INDEX — Immersive Full-Viewport Layout
