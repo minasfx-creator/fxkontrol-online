@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { ambientSound } from '@/lib/ambientSound';
 import minasfxLogo from '@/assets/minasfx-logo-tactical.png';
 import fxkLogo from '@/assets/fxk-logo-tactical.png';
+import { Seo } from '@/components/Seo';
 
 const BOOT_LINES = [
   'NEXUS AUTH v4.2 · SECURE CHANNEL',
