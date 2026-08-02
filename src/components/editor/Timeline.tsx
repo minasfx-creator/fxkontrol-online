@@ -346,12 +346,24 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           </svg>
         )}
       </button>
-      {/* Right resize handle */}
+      {/* Alça direita — ajusta duração */}
       <div
-        className="absolute top-0 right-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
-        style={{ left: `${widthPx - 3}px` }}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar duração de ${effect.name}`}
+        title={`Duração ${effectDuration.toFixed(2)}s — arraste para ajustar (snap ativo)`}
+        className={cn(
+          "absolute top-0 w-2 h-7 cursor-col-resize z-20 rounded-r-md transition-colors",
+          resizing === 'right' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
+        style={{ left: `${widthPx - 4}px` }}
         onMouseDown={(e) => handleResizeStart(e, 'right')}
       />
+      {resizing && (
+        <div className="absolute -top-4 left-0 px-1 rounded bg-primary/85 text-[8px] font-mono text-primary-foreground whitespace-nowrap pointer-events-none z-30">
+          {effectDuration.toFixed(2)}s
+        </div>
+      )}
     </div>
   );
 }));
