@@ -62,17 +62,13 @@ export function resolveLaunchAxis(
   const fan = (angleOffsetDeg * Math.PI) / 180;
   const h = -(headingDeg || 0) * Math.PI / 180;
 
-  // Vertical inclinada por `tilt` no plano do heading, depois `fan` lateral.
+  // Tubo vertical inclinado: `fan` no plano XY (lateral), `tilt` no plano ZY.
   const st = Math.sin(tilt), ct = Math.cos(tilt);
   const sf = Math.sin(fan), cf = Math.cos(fan);
-  // Base local: forward = -Z (plano do heading), right = +X.
-  let x = st * sf * ct + sf * ct;   // componente lateral do leque
-  let y = ct * cf;
-  let z = -st * cf;
-  // Reescreve de forma limpa: tilt no plano ZY, fan no plano XY.
-  x = sf * ct;
-  y = cf * ct;
-  z = -st;
+  const x = sf * ct;
+  const y = cf * ct;
+  const z = -st;
+
   // Rotação de heading em torno de Y.
   const ch = Math.cos(h), sh = Math.sin(h);
   const rx = x * ch + z * sh;
