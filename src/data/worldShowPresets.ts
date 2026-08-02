@@ -1336,6 +1336,19 @@ const RAW_WORLD_SHOW_PRESETS: WorldShowPreset[] = [
   },
 ];
 
+/**
+ * Todos os presets passam pelo densificador: os geradores escritos à mão
+ * definem os marcos (aberturas, transições, finale) e o densificador
+ * preenche o corpo do show com material contínuo — determinístico por id.
+ */
+export const WORLD_SHOW_PRESETS: WorldShowPreset[] = RAW_WORLD_SHOW_PRESETS.map((preset) => ({
+  ...preset,
+  generate: () =>
+    densifyShow(preset.generate(), { duration: preset.duration, seed: preset.id }),
+}));
+
+
+
 export const CONTINENT_LABELS: Record<string, string> = {
   americas: '🌎 Américas',
   europe: '🌍 Europa',
