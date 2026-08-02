@@ -6,6 +6,7 @@
  */
 
 import { blackbox } from '@/core/reliability/blackBoxRecorder';
+import { isArtNetAvailable, sendArtNet, type ArtNetSendResult } from './artnetMockDriver';
 
 export interface TransportMessage {
   type: 'pyro' | 'drone' | 'dmx' | 'heartbeat' | 'estop';
@@ -13,13 +14,15 @@ export interface TransportMessage {
   timestamp?: number;
 }
 
-export type TransportId = 'wifi' | 'rs485' | 'relay';
+export type TransportId = 'wifi' | 'rs485' | 'relay' | 'artnet';
 
 interface Transport {
   id: TransportId;
   send(msg: TransportMessage): boolean;
   isAlive(): boolean;
   lastHeartbeat: number;
+  /** Transportes excluídos do anel de failover automático. */
+  failoverEligible: boolean;
 }
 
 export interface FieldBusState {
@@ -28,7 +31,10 @@ export interface FieldBusState {
   failoverCount: number;
   messagesSent: number;
   localBufferSize: number;
+  /** Última causa de falha registrada (transporte + motivo). */
+  lastFailure: { transport: TransportId; reason: string; at: number } | null;
 }
+
 
 const HEARTBEAT_TIMEOUT = 2000;   // 2s no heartbeat → switch
 const FAILOVER_CHECK_MS = 500;
