@@ -25,6 +25,12 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { getThreeBlending, getMaxEnergy, GROUND_LIGHT_SCALE } from '@/lib/niagaraBlenderRules';
 import { getRealFormulation, formulationToCompound } from '@/render_ultra/fireworks/particleChemistry';
 import { readDensityAt, type FluidGrid } from '@/render_ultra/fireworks/niagaraFluids';
+import {
+  GLSL_BLACKBODY,
+  GLSL_STAR_COOLING,
+  GLSL_MOTION_STRETCH,
+  starRadiance,
+} from '@/render/shaders/starRealism';
 
 // ── Pre-allocated singletons (Zero-GC) ──────────────────────────────
 const _warmSmokeColor = new THREE.Color(0.47, 0.40, 0.33);
@@ -44,11 +50,13 @@ const BURST_VERTEX = `
   varying float vMaxLife;
   varying float vBrightness;
   varying float vSpeed;
+  varying vec2 vScreenDir;
   
   uniform float uTime;
   uniform float uBaseSize;
   uniform float uHDRMultiplier;
   uniform float uCaliberScale;
+  uniform float uRealism;
   
   void main() {
     vLife = aLife;
@@ -57,6 +65,15 @@ const BURST_VERTEX = `
     vSpeed = length(aVelocity);
     
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+
+    // Direcao da velocidade projetada em tela: base da silhueta correta.
+    vec4 pHead = projectionMatrix * (modelViewMatrix * vec4(position + aVelocity, 1.0));
+    vec4 pTail = projectionMatrix * mvPosition;
+    vec2 sHead = pHead.xy / max(abs(pHead.w), 1e-4);
+    vec2 sTail = pTail.xy / max(abs(pTail.w), 1e-4);
+    vec2 dirScreen = sHead - sTail;
+    vec2 dirNorm = length(dirScreen) > 1e-5 ? normalize(dirScreen) : vec2(0.0, 1.0);
+    vScreenDir = mix(vec2(0.0, 1.0), dirNorm, uRealism);
     
     // Size: larger at birth, shrinking as star burns out
     float rawRatio = clamp(aLife / aMaxLife, 0.0, 1.0);
@@ -83,7 +100,9 @@ const BURST_FRAGMENT = `
   varying float vMaxLife;
   varying float vBrightness;
   varying float vSpeed;
+  varying vec2 vScreenDir;
   
+  uniform float uRealism;
   uniform vec3 uColor;
   uniform vec3 uColor2;
   uniform float uColorChangePoint;
@@ -92,11 +111,18 @@ const BURST_FRAGMENT = `
   uniform float uThermalSpeed;
   uniform float uMaxEnergy;
 
+  ${GLSL_BLACKBODY}
+  ${GLSL_STAR_COOLING}
+  ${GLSL_MOTION_STRETCH}
+
   void main() {
     // Velocity-based sprite elongation (Niagara Sprite Alignment → Velocity)
     float speedFactor = clamp(vSpeed * 0.05, 0.0, 3.0);
-    vec2 stretchedCoord = gl_PointCoord;
-    stretchedCoord.y = (stretchedCoord.y - 0.5) / (1.0 + speedFactor) + 0.5;
+    vec2 legacyCoord = gl_PointCoord;
+    legacyCoord.y = (legacyCoord.y - 0.5) / (1.0 + speedFactor) + 0.5;
+    // Realismo: estica ao longo da velocidade em tela (silhueta fiel).
+    vec2 realCoord = fxkMotionStretch(gl_PointCoord, vScreenDir, 1.0 + speedFactor);
+    vec2 stretchedCoord = mix(legacyCoord, realCoord, uRealism);
     
     float dist = length(stretchedCoord - vec2(0.5));
     if (dist > 0.5) discard;
@@ -113,6 +139,12 @@ const BURST_FRAGMENT = `
     vec3 ember = vec3(baseHue.r * 0.5 + 0.25, baseHue.g * 0.15 + 0.05, baseHue.b * 0.05);
     vec3 charcoal = vec3(0.12, 0.06, 0.02);
     
+    // Corpo negro: T(t) por resfriamento de Newton; cor quimica preservada.
+    float bbTemp = fxkStarTemp(lifeRatio, 2600.0, 900.0, 2.35);
+    vec3 bbRgb = fxkBlackbody(bbTemp);
+    float bbRad = fxkStarRadiance(lifeRatio, 2600.0, 900.0, 2.35);
+    vec3 physicalColor = mix(baseHue, baseHue * bbRgb * 1.35 + bbRgb * 0.18, 0.62) * (0.35 + bbRad * 0.9);
+
     vec3 thermalColor;
     if (lifeRatio < 0.04) {
       thermalColor = mix(whiteHot, saturated, lifeRatio / 0.04);
@@ -124,6 +156,8 @@ const BURST_FRAGMENT = `
       thermalColor = mix(ember, charcoal, (lifeRatio - 0.80) / 0.20);
     }
     
+    thermalColor = mix(thermalColor, physicalColor, uRealism);
+
     // Soft particle edge — Gaussian with speed-dependent tightness
     float coreRadius = mix(28.0, 15.0, clamp(speedFactor * 0.3, 0.0, 1.0));
     float coreGlow = exp(-dist * dist * coreRadius);
@@ -138,7 +172,10 @@ const BURST_FRAGMENT = `
     // Opacity fade
     float fadeIn = smoothstep(0.0, 0.03, rawRatio);
     float fadeOut = 1.0 - pow(rawRatio, 1.8);
-    float alpha = fadeIn * fadeOut * vBrightness * glow * flicker;
+    // Radiancia ^4 substitui o fade linear: flash forte, apagar rapido.
+    float fadeOutPhysical = clamp(fxkStarRadiance(rawRatio, 2600.0, 900.0, 2.35), 0.0, 1.0);
+    float fade = mix(fadeOut, fadeOut * (0.35 + 0.65 * fadeOutPhysical), uRealism);
+    float alpha = fadeIn * fade * vBrightness * glow * flicker;
 
     vec3 finalColor = min(thermalColor * glow, vec3(uMaxEnergy));
     gl_FragColor = vec4(finalColor, alpha);
@@ -213,6 +250,8 @@ const SMOKE_FRAGMENT = `
   uniform vec3 uSmokeColor;
   uniform float uSmokeOpacity;
   uniform float uTime;
+  uniform vec3 uBurstLight;
+  uniform float uBurstLightEnergy;
   
   // Procedural turbulence noise (GPU-friendly)
   float hash(vec2 p) {
@@ -263,7 +302,14 @@ const SMOKE_FRAGMENT = `
     
     // Warm gray tinted by burst color, darkening over time
     vec3 col = mix(uSmokeColor * 0.4 + vec3(0.15), vec3(0.08, 0.06, 0.05), lifeRatio * 0.7);
-    
+
+    // Espalhamento: a fumaca e ILUMINADA pelo burst enquanto ele queima.
+    // uBurstLightEnergy segue a mesma curva de radiancia das estrelas, entao
+    // o brilho da nuvem cai junto com o efeito (sincronizado com o relogio do show).
+    float inscatter = uBurstLightEnergy * (0.55 + 0.45 * wisps) * (1.0 - lifeRatio * 0.6);
+    col += uBurstLight * inscatter;
+    alpha *= 1.0 + inscatter * 0.35;
+
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -455,6 +501,9 @@ export default function ShellBurstRenderer({
   // Color change point: where in life (0-1) the color switches
   const colorChangePoint = colorTransition !== 'none' ? 0.45 : 2.0; // >1 means no change
 
+  // Realismo v3 — resolvido uma vez por burst (uniform 0/1 mantem o caminho legado bit-a-bit).
+  const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+
   // Shader uniforms — updated every frame from store
   const uniforms = useMemo(() => ({
     uColor: { value: new THREE.Color(color) },
@@ -466,6 +515,7 @@ export default function ShellBurstRenderer({
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
+    uRealism: { value: realismOn ? 1 : 0 },
   }), []);
 
   // Pre-compute blend configs (Screen for secondary elements)
@@ -482,6 +532,7 @@ export default function ShellBurstRenderer({
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
+    uRealism: { value: realismOn ? 1 : 0 },
   }), []);
 
   const afterglowUniforms = useMemo(() => ({
@@ -496,6 +547,8 @@ export default function ShellBurstRenderer({
     uSmokeColor: { value: new THREE.Color(color) },
     uSmokeOpacity: { value: 0.06 },
     uTime: { value: 0 },
+    uBurstLight: { value: new THREE.Color(color) },
+    uBurstLightEnergy: { value: 0 },
   }), []);
 
   // Pre-allocated per-smoke uniform objects to avoid spread allocation per render
@@ -505,6 +558,8 @@ export default function ShellBurstRenderer({
       uSmokeColor: smokeUniforms.uSmokeColor,
       uSmokeOpacity: smokeUniforms.uSmokeOpacity,
       uTime: smokeUniforms.uTime,
+      uBurstLight: smokeUniforms.uBurstLight,
+      uBurstLightEnergy: smokeUniforms.uBurstLightEnergy,
       aAge: { value: 0 },
       aMaxAge: { value: 1 },
       aScale: { value: 1 },
@@ -524,6 +579,8 @@ export default function ShellBurstRenderer({
     crossetteRef.current = [];
     crossetteIdCounter.current = 0;
   }, [pattern, color]);
+
+  const burstEnergyRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!pointsRef.current || !particlesRef.current || progress <= 0) return;
@@ -657,6 +714,7 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uBaseSize.value = baseSize * 0.7;
       pMat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
       pMat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+      pMat.uniforms.uRealism.value = realismOn ? 1 : 0;
     }
 
     // Step glitter trail particles
@@ -725,6 +783,16 @@ export default function ShellBurstRenderer({
     mat.uniforms.uBaseSize.value = baseSize;
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
     mat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+    mat.uniforms.uRealism.value = realismOn ? 1 : 0;
+
+    // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
+    // Sai do MESMO relogio do show (progress), entao acompanha audio e fisica.
+    const burstEnergy = realismOn
+      ? Math.max(0, starRadiance(Math.min(1, progress)) * burstFlashIntensity)
+      : 0;
+    smokeUniforms.uBurstLight.value.copy(baseColor);
+    smokeUniforms.uBurstLightEnergy.value = burstEnergy * 0.5;
+    burstEnergyRef.current = burstEnergy;
 
     // ── Afterglow cloud (duration + intensity from store) ──
     if (afterglowRef.current) {
@@ -985,7 +1053,11 @@ export default function ShellBurstRenderer({
       {progress < 0.5 && (
         <pointLight
           color={color}
-          intensity={Math.max(0, (1 - progress * 2)) * caliber * 1.0 * burstFlashIntensity * GROUND_LIGHT_SCALE}
+          intensity={(realismOn
+            // Stefan-Boltzmann: pico no break, queda ^4 — em vez da rampa linear.
+            ? Math.max(0, starRadiance(Math.min(1, progress * 2)))
+            : Math.max(0, 1 - progress * 2)
+          ) * caliber * 1.0 * burstFlashIntensity * GROUND_LIGHT_SCALE}
           distance={burstSpread * 3}
           decay={2}
         />

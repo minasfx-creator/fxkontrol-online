@@ -34,6 +34,8 @@ const FLAGS = {
   r_hdr_ember_tail: true,
   /** Ambient LightProbe driven by top-N luminous bursts */
   r_lightprobe_from_bursts: false,
+  /** Realismo v3: corpo negro (Planckian) + resfriamento de Newton + silhueta alinhada a velocidade em tela + fumaca iluminada pelo burst. */
+  r_star_realism_v3: true,
   /** Pass 1: velocity-stretched stars + HDR break flash + ember temperature ramp */
   r_star_stretch_v2: true,
   /** Pass 2: per-star spark trails wired from sparkTrailsGPU (desktop only) */
