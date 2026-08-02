@@ -221,21 +221,28 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
   }
 
   // Source B — Local WebSocket ArtPoll bridge (browser).
+  // Só importamos o módulo se o marcador global indicar bridge conectado: o
+  // `import()` dinâmico pode custar centenas de ms na primeira resolução e
+  // consumiria toda a janela de timeout do probe, fazendo o scanner reportar
+  // 'timeout' onde a resposta honesta é 'unavailable'.
   let wsBridgeConnected = false;
-  try {
-    const { artNetBridge } = await import('@/core/protocols/ArtNetBridge');
-    if (artNetBridge.getState() === 'connected') {
-      anySourceAvailable = true;
-      wsBridgeConnected = true;
-      artNetBridge.sendPoll();
-      // Aguarda toda a janela do probe (ArtPoll pode chegar até ~1s depois
-      // em redes com múltiplos VLAN hops) — antes usávamos 900ms fixos e
-      // podíamos perder respostas legítimas.
-      const wait = Math.max(150, Math.min(timeoutMs - 100, 1200));
-      sources.push(new Promise<void>((r) => setTimeout(r, wait))
-        .then(() => pushNodes(artNetBridge.getNodes() as any[], 'ws-bridge')));
-    }
-  } catch { /* module missing */ }
+  if (g.__fxkArtNetBridgeConnected === true) {
+    try {
+      const { artNetBridge } = await import('@/core/protocols/ArtNetBridge');
+      if (artNetBridge.getState() === 'connected') {
+        anySourceAvailable = true;
+        wsBridgeConnected = true;
+        artNetBridge.sendPoll();
+        // Aguarda toda a janela do probe (ArtPoll pode chegar até ~1s depois
+        // em redes com múltiplos VLAN hops) — antes usávamos 900ms fixos e
+        // podíamos perder respostas legítimas.
+        const wait = Math.max(150, Math.min(timeoutMs - 100, 1200));
+        sources.push(new Promise<void>((r) => setTimeout(r, wait))
+          .then(() => pushNodes(artNetBridge.getNodes() as any[], 'ws-bridge')));
+      }
+    } catch { /* module missing */ }
+  }
+
 
   // Source C — Supabase edge function relay (Wi-Fi to same VLAN).
   // Only piggy-backs onto sources A/B — never marks Art-Net as available on its
