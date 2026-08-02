@@ -31,7 +31,7 @@ interface DockItem {
 
 // Sincronizado com AppSidebar (Simulação + Operação + Sistema)
 const DOCK_MAIN: DockItem[] = [
-  { icon: Clapperboard, label: 'Editor 3D', path: '/editor', accent: 'hsl(32 100% 50%)' },
+  { icon: Clapperboard, label: 'Editor 3D', path: '/editor', accent: 'hsl(var(--primary))' },
   { icon: Rocket, label: 'Show Test', path: '/show-test' },
   { icon: Crosshair, label: 'Command', path: '/command', accent: 'hsl(0 85% 48%)' },
   { icon: TestTube, label: 'Field Test', path: '/field-test' },

@@ -83,19 +83,19 @@ export function AppSidebar() {
         {/* Brand with MinasFX logo */}
         <div className={`px-3 pt-4 pb-2 ${!showLabels ? 'flex justify-center' : ''} animate-holo-materialize`}>
           {!showLabels ? (
-            <div className="h-8 w-8 rounded-lg flex items-center justify-center overflow-hidden" style={{ background: 'hsl(32 100% 50% / 0.15)' }}>
+            <div className="h-8 w-8 rounded-lg flex items-center justify-center overflow-hidden" style={{ background: 'hsl(var(--primary) / 0.15)' }}>
               <img src={minasfxLogo} alt="MinasFX" className="h-5 object-contain" />
             </div>
           ) : (
             <div className="flex items-center gap-2.5">
-              <img src={minasfxLogo} alt="MinasFX" className="h-7 object-contain shrink-0" style={{ filter: 'drop-shadow(0 0 6px hsl(32 100% 50% / 0.3))' }} />
+              <img src={minasfxLogo} alt="MinasFX" className="h-7 object-contain shrink-0" style={{ filter: 'drop-shadow(0 0 6px hsl(var(--primary) / 0.3))' }} />
               <div>
-                <p className="text-xs font-bold text-foreground tracking-wide" style={{ textShadow: '0 0 8px hsl(32 100% 50% / 0.2)' }}>FX KONTROL</p>
-                <p className="text-[9px] font-mono-code" style={{ color: 'hsl(32 100% 50% / 0.5)' }}>by MinasFX</p>
+                <p className="text-xs font-bold text-foreground tracking-wide" style={{ textShadow: '0 0 8px hsl(var(--primary) / 0.2)' }}>FX KONTROL</p>
+                <p className="text-[9px] font-mono-code" style={{ color: 'hsl(var(--primary) / 0.5)' }}>by MinasFX</p>
               </div>
             </div>
           )}
-          {showLabels && <div className="mt-2 h-[1px]" style={{ background: 'linear-gradient(90deg, hsl(32 100% 50% / 0.2), transparent)' }} />}
+          {showLabels && <div className="mt-2 h-[1px]" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.2), transparent)' }} />}
         </div>
 
         {navGroups.map((group) => {
@@ -105,7 +105,7 @@ export function AppSidebar() {
             <SidebarGroup key={group.id}>
               <SidebarGroupLabel
                 className="text-[9px] uppercase tracking-[0.2em] px-3 flex items-center gap-1.5"
-                style={{ color: groupActive ? 'hsl(32 100% 50% / 0.7)' : 'hsl(32 100% 50% / 0.35)' }}
+                style={{ color: groupActive ? 'hsl(var(--primary) / 0.7)' : 'hsl(var(--primary) / 0.35)' }}
               >
                 <GroupIcon className="h-2.5 w-2.5 shrink-0" />
                 {showLabels && group.label}
@@ -124,16 +124,16 @@ export function AppSidebar() {
                               onClick={handleNavClick}
                               className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
                                 isActive
-                                  ? 'shadow-[inset_0_0_0_1px_hsl(32_100%_50%/0.15)] bg-white/[0.04]'
-                                  : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
+                                  ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-foreground/[0.06]'
+                                  : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                               }`}
                               style={{
-                                ...(isActive ? { background: 'hsl(32 100% 50% / 0.1)', color: 'hsl(32 100% 50%)' } : undefined),
+                                ...(isActive ? { background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' } : undefined),
                                 animationDelay: `${0.05 * i}s`,
                               }}
                               activeClassName=""
                             >
-                              <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} style={isActive ? { color: 'hsl(32 100% 50%)', filter: 'drop-shadow(0 0 4px hsl(32 100% 50% / 0.4))' } : undefined} />
+                              <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} style={isActive ? { color: 'hsl(var(--primary))', filter: 'drop-shadow(0 0 4px hsl(var(--primary) / 0.4))' } : undefined} />
                               {showLabels && (
                                 <div className="flex flex-col">
                                   <span className="text-xs font-medium">{item.title}</span>
@@ -141,7 +141,7 @@ export function AppSidebar() {
                                 </div>
                               )}
                               {isActive && showLabels && (
-                                <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(32 100% 50%)', boxShadow: '0 0 6px hsl(32 100% 50% / 0.5)' }} />
+                                <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(var(--primary))', boxShadow: '0 0 6px hsl(var(--primary) / 0.5)' }} />
                               )}
                             </NavLink>
                           </SidebarMenuButton>
@@ -174,7 +174,7 @@ export function AppSidebar() {
       {/* Settings & Admin links */}
       <SidebarContent className="mt-auto pb-0">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-[9px] uppercase tracking-[0.2em] px-3" style={{ color: 'hsl(32 100% 50% / 0.4)' }}>
+          <SidebarGroupLabel className="text-[9px] uppercase tracking-[0.2em] px-3" style={{ color: 'hsl(var(--primary) / 0.4)' }}>
             {showLabels && 'Sistema'}
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -192,12 +192,12 @@ export function AppSidebar() {
                           to={item.url}
                           onClick={handleNavClick}
                           className={`dock-item gap-3 rounded-2xl mx-1 transition-all duration-300 ease-spring ${
-                            active ? 'shadow-[inset_0_0_0_1px_hsl(32_100%_50%/0.15)] bg-white/[0.04]' : 'text-muted-foreground hover:bg-white/[0.03] hover:text-foreground'
+                            active ? 'shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)] bg-foreground/[0.06]' : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                           }`}
-                          style={active ? { background: 'hsl(32 100% 50% / 0.1)', color: 'hsl(32 100% 50%)' } : undefined}
+                          style={active ? { background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' } : undefined}
                           activeClassName=""
                         >
-                          <item.icon className={`h-4 w-4 shrink-0 ${active ? 'scale-110' : ''}`} style={active ? { color: 'hsl(32 100% 50%)', filter: 'drop-shadow(0 0 4px hsl(32 100% 50% / 0.4))' } : undefined} />
+                          <item.icon className={`h-4 w-4 shrink-0 ${active ? 'scale-110' : ''}`} style={active ? { color: 'hsl(var(--primary))', filter: 'drop-shadow(0 0 4px hsl(var(--primary) / 0.4))' } : undefined} />
                           {showLabels && <span className="text-xs font-medium">{item.title}</span>}
                         </NavLink>
                       </SidebarMenuButton>
@@ -236,9 +236,9 @@ export function AppSidebar() {
         </Button>
 
         {showLabels && (
-          <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl animate-holo-materialize" style={{ background: 'hsl(32 100% 50% / 0.05)', animationDelay: '0.3s' }}>
-            <div className="h-7 w-7 rounded-full flex items-center justify-center shrink-0 relative" style={{ background: 'hsl(32 100% 50% / 0.15)' }}>
-              <span className="text-[9px] font-bold" style={{ color: 'hsl(32 100% 50%)' }}>{initials}</span>
+          <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl animate-holo-materialize" style={{ background: 'hsl(var(--primary) / 0.05)', animationDelay: '0.3s' }}>
+            <div className="h-7 w-7 rounded-full flex items-center justify-center shrink-0 relative" style={{ background: 'hsl(var(--primary) / 0.15)' }}>
+              <span className="text-[9px] font-bold" style={{ color: 'hsl(var(--primary))' }}>{initials}</span>
               {/* Online status dot */}
               <div className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: 'hsl(var(--surface-0))', background: 'hsl(120 70% 45%)', boxShadow: '0 0 4px hsl(120 70% 45% / 0.5)' }} />
             </div>
