@@ -251,26 +251,32 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
     const startX = e.clientX;
     const startTime = item.startTime;
     const startDuration = effectDuration;
+    let activated = false;
 
     const handleMove = (me: MouseEvent) => {
       const dx = me.clientX - startX;
+      // Dead zone de 4px evita micro-ajustes acidentais ao clicar na alça
+      if (!activated) {
+        if (Math.abs(dx) < 4) return;
+        activated = true;
+        onResizeStart?.(item.id, edge);
+      }
       const dt = dx / pixelsPerSecond;
       if (edge === 'right') {
-        const newDur = Math.max(0.2, startDuration + dt);
-        onResize(item.id, 'right', newDur);
+        onResize(item.id, 'right', startTime + startDuration + dt);
       } else {
-        const newStart = Math.max(0, startTime + dt);
-        onResize(item.id, 'left', newStart);
+        onResize(item.id, 'left', startTime + dt);
       }
     };
     const handleUp = () => {
       setResizing(null);
+      if (activated) onResizeEnd?.();
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
-  }, [item, pixelsPerSecond, effectDuration, onResize]);
+  }, [item, pixelsPerSecond, effectDuration, onResize, onResizeStart, onResizeEnd]);
 
   // Angle indicator
   const pan = item.pan ?? 0;
