@@ -35,6 +35,7 @@ export function useRealFireAuthorization(): RealFireAuthorization {
     }
     if (!user) {
       setAuthorized(false);
+      setRealFireAuthorization(false);
       setLoading(false);
       setError(null);
       return;
@@ -45,13 +46,10 @@ export function useRealFireAuthorization(): RealFireAuthorization {
       .rpc('is_real_fire_authorized', { uid: user.id })
       .then(({ data, error }: { data: boolean | null; error: { message: string } | null }) => {
         if (cancelled) return;
-        if (error) {
-          setAuthorized(false);
-          setError(error.message);
-        } else {
-          setAuthorized(data === true);
-          setError(null);
-        }
+        const ok = !error && data === true;
+        setAuthorized(ok);
+        setRealFireAuthorization(ok);
+        setError(error ? error.message : null);
         setLoading(false);
       });
 
