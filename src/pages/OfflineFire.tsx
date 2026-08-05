@@ -452,6 +452,13 @@ export default function OfflineFire() {
   const { authorized: realFireAuthorized, loading: authorizationLoading } = useRealFireAuthorization();
   const { user } = useAuth();
 
+  // Black box ativo enquanto a página de disparo estiver montada (auditoria).
+  useEffect(() => {
+    blackbox.start();
+    return () => blackbox.stop();
+  }, []);
+
+
   const enterRealMode = useCallback(() => {
     if (getWorkMode() === 'real_operation') return;
     if (!realFireAuthorized) {
