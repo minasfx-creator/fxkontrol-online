@@ -1,11 +1,16 @@
 import { ShieldAlert } from 'lucide-react';
 import { isSafetyQuarantineActive, SAFETY_QUARANTINE_MESSAGE } from '@/lib/safetyQuarantine';
+import { useRealFireAuthorization } from '@/hooks/useRealFireAuthorization';
 
 /**
  * Tarja persistente de quarentena de segurança (Fase 3 pendente).
- * Somente leitura — desaparece quando a quarentena for desativada.
+ * Somente leitura — some quando a quarentena for desativada ou quando a
+ * conta autenticada tiver autorização de disparo real.
  */
 export default function SafetyQuarantineBanner() {
+  const { authorized } = useRealFireAuthorization();
+
+  if (authorized) return null;
   if (!isSafetyQuarantineActive()) return null;
 
   return (
