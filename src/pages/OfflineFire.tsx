@@ -448,16 +448,39 @@ export default function OfflineFire() {
     toast.error('E-STOP · DMX zerado + broadcast');
   }, [cfg.universe, setPlaying]);
 
-  // ── Explicit real-mode gate ─────────────────────────────────────────
+  // ── Explicit real-mode gate (autorizado por conta) ───────────────────
+  const { authorized: realFireAuthorized, loading: authorizationLoading } = useRealFireAuthorization();
+  const { user } = useAuth();
+
   const enterRealMode = useCallback(() => {
     if (getWorkMode() === 'real_operation') return;
+    if (!realFireAuthorized) {
+      toast.error(
+        authorizationLoading
+          ? 'Verificando autorização da conta…'
+          : 'Conta sem autorização de disparo real. Fale com o administrador.',
+        { duration: 4000 },
+      );
+      blackbox.record('emergency', 'REAL_MODE_DENIED', {
+        userId: user?.id ?? null,
+        reason: authorizationLoading ? 'authorization-pending' : 'not-authorized',
+        ts: Date.now(),
+      });
+      return;
+    }
     setWorkMode('real_operation');
+    blackbox.record('state', 'REAL_MODE_ENTERED', {
+      userId: user?.id ?? null,
+      authorization: 'operator_authorizations.real_fire_enabled',
+      ts: Date.now(),
+    });
     toast.warning('MODO REAL ativado — interlocks físicos ligados.', { duration: 4000 });
-  }, []);
+  }, [realFireAuthorized, authorizationLoading, user]);
   const exitRealMode = useCallback(() => {
     setWorkMode('simulation');
+    blackbox.record('state', 'REAL_MODE_EXITED', { userId: user?.id ?? null, ts: Date.now() });
     toast.success('Voltou para SIMULAÇÃO — modo seguro.');
-  }, []);
+  }, [user]);
 
   // ── Transport ───────────────────────────────────────────────────────
   const handlePlay = useCallback(() => {
