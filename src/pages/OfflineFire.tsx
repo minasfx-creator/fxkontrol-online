@@ -19,6 +19,9 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { commandBus } from '@/core/command/CommandBus';
 import { useWorkMode, setWorkMode, getWorkMode, type WorkMode } from '@/lib/workMode';
 import { useHoldToConfirm } from '@/hooks/useHoldToConfirm';
+import { useRealFireAuthorization } from '@/hooks/useRealFireAuthorization';
+import { blackbox } from '@/core/reliability/blackBoxRecorder';
+import { useAuth } from '@/hooks/useAuth';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -445,16 +448,46 @@ export default function OfflineFire() {
     toast.error('E-STOP · DMX zerado + broadcast');
   }, [cfg.universe, setPlaying]);
 
-  // ── Explicit real-mode gate ─────────────────────────────────────────
+  // ── Explicit real-mode gate (autorizado por conta) ───────────────────
+  const { authorized: realFireAuthorized, loading: authorizationLoading } = useRealFireAuthorization();
+  const { user } = useAuth();
+
+  // Black box ativo enquanto a página de disparo estiver montada (auditoria).
+  useEffect(() => {
+    blackbox.start();
+    return () => blackbox.stop();
+  }, []);
+
+
   const enterRealMode = useCallback(() => {
     if (getWorkMode() === 'real_operation') return;
+    if (!realFireAuthorized) {
+      toast.error(
+        authorizationLoading
+          ? 'Verificando autorização da conta…'
+          : 'Conta sem autorização de disparo real. Fale com o administrador.',
+        { duration: 4000 },
+      );
+      blackbox.record('emergency', 'REAL_MODE_DENIED', {
+        userId: user?.id ?? null,
+        reason: authorizationLoading ? 'authorization-pending' : 'not-authorized',
+        ts: Date.now(),
+      });
+      return;
+    }
     setWorkMode('real_operation');
+    blackbox.record('state', 'REAL_MODE_ENTERED', {
+      userId: user?.id ?? null,
+      authorization: 'operator_authorizations.real_fire_enabled',
+      ts: Date.now(),
+    });
     toast.warning('MODO REAL ativado — interlocks físicos ligados.', { duration: 4000 });
-  }, []);
+  }, [realFireAuthorized, authorizationLoading, user]);
   const exitRealMode = useCallback(() => {
     setWorkMode('simulation');
+    blackbox.record('state', 'REAL_MODE_EXITED', { userId: user?.id ?? null, ts: Date.now() });
     toast.success('Voltou para SIMULAÇÃO — modo seguro.');
-  }, []);
+  }, [user]);
 
   // ── Transport ───────────────────────────────────────────────────────
   const handlePlay = useCallback(() => {
@@ -679,15 +712,32 @@ export default function OfflineFire() {
                   Frames DMX permanecem em standby até que o modo real seja armado.
                   Perímetro seguro, continuidade verificada, bridge LINKED e E-STOP acessível.
                 </p>
+                <p className={cn(
+                  'text-[10px] mt-1 font-mono font-bold uppercase tracking-wider',
+                  realFireAuthorized ? 'text-emerald-300' : 'text-amber-300',
+                )}>
+                  {authorizationLoading
+                    ? 'Autorização · verificando conta…'
+                    : realFireAuthorized
+                      ? 'Autorização · conta habilitada para disparo real'
+                      : 'Autorização · conta SEM permissão de disparo real'}
+                </p>
               </div>
             </div>
             <button
               onClick={enterRealMode}
-              className="w-full min-h-[56px] rounded-md font-black text-sm tracking-[0.2em] uppercase
-                         bg-gradient-to-b from-red-600 to-red-800 hover:from-red-500 hover:to-red-700
-                         border-2 border-red-400 text-white shadow-[0_4px_0_rgb(127,29,29),0_6px_12px_rgba(220,38,38,0.5)]
-                         active:translate-y-[2px] active:shadow-[0_2px_0_rgb(127,29,29)] transition-all
-                         flex items-center justify-center gap-2"
+              disabled={!realFireAuthorized}
+              aria-disabled={!realFireAuthorized}
+              title={realFireAuthorized ? 'Armar disparo real' : 'Conta sem autorização de disparo real'}
+              className={cn(
+                `w-full min-h-[56px] rounded-md font-black text-sm tracking-[0.2em] uppercase
+                 border-2 text-white transition-all flex items-center justify-center gap-2`,
+                realFireAuthorized
+                  ? `bg-gradient-to-b from-red-600 to-red-800 hover:from-red-500 hover:to-red-700
+                     border-red-400 shadow-[0_4px_0_rgb(127,29,29),0_6px_12px_rgba(220,38,38,0.5)]
+                     active:translate-y-[2px] active:shadow-[0_2px_0_rgb(127,29,29)]`
+                  : 'bg-zinc-900 border-zinc-700 text-zinc-500 cursor-not-allowed',
+              )}
             >
               <ShieldAlert className="w-5 h-5" aria-hidden="true" /> ARM REAL FIRE
             </button>

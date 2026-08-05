@@ -19,8 +19,24 @@ declare global {
   }
 }
 
+/**
+ * Autorização por conta (backend `operator_authorizations`). Definida pelo
+ * hook `useRealFireAuthorization`. Fail-safe: default `false`.
+ */
+let _accountAuthorized = false;
+
+/** Somente o hook de autorização deve chamar isto. */
+export function setRealFireAuthorization(authorized: boolean): void {
+  _accountAuthorized = authorized;
+}
+
+export function isRealFireAuthorizedAccount(): boolean {
+  return _accountAuthorized;
+}
+
 export function isSafetyQuarantineActive(): boolean {
   if (typeof window === 'undefined') return true;
+  if (_accountAuthorized) return false;
   if (typeof window.__FXK_SAFETY_QUARANTINE__ === 'boolean') {
     return window.__FXK_SAFETY_QUARANTINE__;
   }
