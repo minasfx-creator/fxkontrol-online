@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { setRealFireAuthorization } from '@/lib/safetyQuarantine';
 
 export interface RealFireAuthorization {
   /** true somente quando o backend confirmou a autorização. */
