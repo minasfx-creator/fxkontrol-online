@@ -19,50 +19,93 @@ export type SubscriptionRow = {
   updated_at: string | null;
 };
 
-export function useSubscription() {
-  const { user } = useAuth();
-  const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
-  const [loading, setLoading] = useState(true);
+/**
+ * Shared subscription cache.
+ *
+ * Antes cada componente que usava o hook (Billing, Pricing, TrialBanner,
+ * SubscriptionGate, RequireSubscription...) abria a própria query + o próprio
+ * canal realtime — 4+ requisições idênticas por navegação. Agora existe um
+ * único fetch em voo, um único canal, e todos os assinantes compartilham o
+ * mesmo estado.
+ */
+type SubState = { subscription: SubscriptionRow | null; loading: boolean };
 
-  const env = getPaddleEnvironment();
+const listeners = new Set<(s: SubState) => void>();
+let cache: SubState = { subscription: null, loading: true };
+let inflight: Promise<void> | null = null;
+let channel: ReturnType<typeof supabase.channel> | null = null;
+let channelUserId: string | null = null;
 
-  const refetch = useCallback(async () => {
-    if (!user) {
-      setSubscription(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+function emit(next: SubState) {
+  cache = next;
+  listeners.forEach((l) => l(next));
+}
+
+async function loadSubscription(userId: string | null, env: string) {
+  if (!userId) {
+    emit({ subscription: null, loading: false });
+    return;
+  }
+  if (inflight) return inflight;
+  emit({ ...cache, loading: true });
+  inflight = (async () => {
     const { data } = await (supabase as any)
       .from('subscriptions')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('environment', env)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    setSubscription((data as SubscriptionRow | null) ?? null);
-    setLoading(false);
-  }, [user, env]);
+    emit({ subscription: (data as SubscriptionRow | null) ?? null, loading: false });
+  })().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+export function useSubscription() {
+  const { user } = useAuth();
+  const [state, setState] = useState<SubState>(cache);
+
+  const env = getPaddleEnvironment();
+  const userId = user?.id ?? null;
+
+  const refetch = useCallback(async () => {
+    await loadSubscription(userId, env);
+  }, [userId, env]);
 
   useEffect(() => {
-    refetch();
-  }, [refetch]);
+    const listener = (s: SubState) => setState(s);
+    listeners.add(listener);
+    setState(cache);
+    void loadSubscription(userId, env);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, [userId, env]);
 
   useEffect(() => {
-    if (!user) return;
-    const channel = supabase
-      .channel(`subs-${user.id}`)
+    if (!userId) return;
+    // Um único canal realtime por usuário, compartilhado entre todos os hooks.
+    if (channel && channelUserId === userId) return;
+    if (channel) {
+      supabase.removeChannel(channel);
+      channel = null;
+    }
+    channelUserId = userId;
+    channel = supabase
+      .channel(`subs-${userId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${user.id}` },
-        () => refetch(),
+        { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${userId}` },
+        () => void loadSubscription(userId, env),
       )
       .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user, refetch]);
+  }, [userId, env]);
+
+  const { subscription, loading } = state;
+
 
   const now = Date.now();
   const endMs = subscription?.current_period_end ? new Date(subscription.current_period_end).getTime() : null;
