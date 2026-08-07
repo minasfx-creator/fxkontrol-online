@@ -545,10 +545,20 @@ export default function CometEffect({
         />
       </points>
 
+      {/* Luz dinâmica que acompanha a cabeça (posição/intensidade por frame) */}
+      <pointLight
+        ref={headLightRef}
+        color={color}
+        intensity={0}
+        distance={18 + caliber * 6}
+        decay={2}
+      />
+
       {/* Combustion head glow — flickering white core */}
       <mesh ref={glowRef}>
         <sphereGeometry args={[0.25, 12, 12]} />
         <meshBasicMaterial
+          ref={glowMatRef}
           color="#FFFFDD"
           transparent
           opacity={0.8 * headFade}
@@ -561,23 +571,24 @@ export default function CometEffect({
         />
       </mesh>
 
-      {/* Colored halo ring around head */}
-      {headFade > 0.15 && (
-        <mesh ref={haloRef} position={[headX, headY, headZ]}>
-          <sphereGeometry args={[0.55, 10, 10]} />
-          <meshBasicMaterial
-            color={color}
-            transparent
-            opacity={0.12 * headFade}
-            blending={screenBlend.blending}
-            blendEquation={screenBlend.blendEquation}
-            blendSrc={screenBlend.blendSrc as any}
-            blendDst={screenBlend.blendDst as any}
-            depthWrite={false}
-            depthTest={false}
-          />
-        </mesh>
-      )}
+      {/* Colored halo ring around head — sempre montado; visibilidade/opacidade
+          são dirigidas no useFrame para não descolar da posição da cabeça. */}
+      <mesh ref={haloRef} position={[headX, headY, headZ]}>
+        <sphereGeometry args={[0.55, 10, 10]} />
+        <meshBasicMaterial
+          ref={haloMatRef}
+          color={color}
+          transparent
+          opacity={0.12 * headFade}
+          blending={screenBlend.blending}
+          blendEquation={screenBlend.blendEquation}
+          blendSrc={screenBlend.blendSrc as any}
+          blendDst={screenBlend.blendDst as any}
+          depthWrite={false}
+          depthTest={false}
+        />
+      </mesh>
+
     </group>
   );
 }
