@@ -629,11 +629,19 @@ export default function SwarmGPTPanel({ onClose }: { onClose: () => void }) {
   }, [prompt, droneCount, bpm, musicSyncBPM, musicSyncBeats, addDroneFormation, addTimelineItem, setCurrentTime]);
 
   const handleError = (e: any) => {
-    const msg = e.message || 'Erro';
-    if (msg.includes('429')) toast.error('Rate limit', { description: 'Aguarde e tente novamente.' });
-    else if (msg.includes('402')) toast.error('Créditos esgotados');
-    else toast.error(msg);
+    const msg = e?.message || 'Erro';
+    if (msg.includes('429') || msg.toLowerCase().includes('rate limit')) {
+      toast.error('Limite de requisições', { description: 'Aguarde alguns segundos e tente novamente.' });
+    } else if (msg.includes('402') || msg.includes('Créditos') || msg.toLowerCase().includes('credit')) {
+      toast.error('Créditos de IA esgotados', {
+        description: 'Adicione créditos no workspace para continuar usando a geração por IA.',
+        duration: 10000,
+      });
+    } else {
+      toast.error('Falha na geração', { description: msg });
+    }
   };
+
 
   const generateText = useCallback(async () => {
     const text = textInput.trim();
