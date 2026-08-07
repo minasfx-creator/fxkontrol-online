@@ -368,9 +368,11 @@ export default function CometEffect({
         posArr[i * 3 + 2] = sparkZ;
 
         // Thermal color ramp: orange → red → charcoal
-        const sparkLife = Math.min(1, elapsed * 1.0);
+        // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
+        // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
+        const sparkLife = Math.min(1, elapsed * 0.7);
         const thermal = thermalColorRamp(1.0, 0.5, 0.1, sparkLife * 0.7 + 0.15, 1.0);
-        const sparkFade = Math.max(0, 1 - sparkLife);
+        const sparkFade = Math.max(0, 1 - sparkLife * sparkLife);
 
         colArr[i * 3] = thermal.r * sparkFade;
         colArr[i * 3 + 1] = thermal.g * sparkFade;
@@ -378,6 +380,7 @@ export default function CometEffect({
         
         // Per-particle size
         sizeArr[i] = sizeBase * (1 - sparkLife * 0.5);
+
       }
 
       const sparkGeo = sparkPointsRef.current.geometry;
