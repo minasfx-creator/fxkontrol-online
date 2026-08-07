@@ -297,18 +297,39 @@ export default function CometEffect({
 
 
     // ── Combustion head glow ──
+    // Intensidade/opacidade são calculadas AQUI (por frame), no mesmo tick da
+    // posição. Antes vinham do render do React (`headFade`), que atualiza em
+    // outra cadência — daí a iluminação ficar em descompasso com a subida.
+    const liveFade = Math.max(0, 1 - progress * 0.5);
+    const combFlicker = combustionFlicker(42.7, time, 1.3);
+
     if (glowRef.current) {
       glowRef.current.position.set(headX, headY, headZ);
-      const combFlicker = combustionFlicker(42.7, time, 1.3);
-      const pulse = combFlicker;
-      glowRef.current.scale.setScalar((0.2 + (1 - progress) * 0.4) * pulse);
+      glowRef.current.scale.setScalar((0.2 + (1 - progress) * 0.4) * combFlicker);
+      glowRef.current.visible = liveFade > 0.001;
+    }
+    if (glowMatRef.current) {
+      glowMatRef.current.opacity = 0.8 * liveFade * combFlicker;
     }
 
     // ── Colored halo ──
     if (haloRef.current) {
       haloRef.current.position.set(headX, headY, headZ);
       haloRef.current.scale.setScalar((0.5 + (1 - progress) * 0.6));
+      haloRef.current.visible = liveFade > 0.15;
     }
+    if (haloMatRef.current) {
+      haloMatRef.current.opacity = 0.12 * liveFade;
+    }
+
+    // ── Luz dinâmica da cabeça (ilumina solo/fumaça durante a subida) ──
+    if (headLightRef.current) {
+      headLightRef.current.position.set(headX, headY, headZ);
+      headLightRef.current.intensity = caliber * 2.2 * liveFade * combFlicker;
+      headLightRef.current.visible = liveFade > 0.02;
+    }
+
+
 
     // ── GPU spark cloud ──
     if (sparkPointsRef.current) {
