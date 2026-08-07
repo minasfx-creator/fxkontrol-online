@@ -22,6 +22,8 @@ const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ def
 const FXKAssistant = lazy(() => import('@/components/FXKAssistant').then(m => ({ default: m.FXKAssistant })));
 const RotationDock = lazy(() => import('@/components/editor/RotationDock'));
 const CommsDock = lazy(() => import('@/components/editor/CommsDock'));
+const MainMenu = lazy(() => import('@/components/MainMenu'));
+
 
 function SidebarToggleButton() {
   const { state, toggleSidebar } = useSidebar();
@@ -187,7 +189,9 @@ export default function MainLayout() {
       {/* Overlays OUTSIDE the filtered div so position:fixed works correctly */}
       <Suspense fallback={null}>
         <FXKAssistant />
+        <MainMenu />
       </Suspense>
+
 
       {/* Editor-only floating docks: Rotation & Communications */}
       {isEditor && !isMobile && (
