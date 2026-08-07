@@ -267,26 +267,31 @@ export default function CometEffect({
     const windZ = wind.enabled ? Math.cos(windRad) * wind.speed * 0.06 : 0;
 
     // ── Ribbon trail ──
-    if (ribbonRef.current && progress > 0.01 && progress < 0.95) {
-      _worldPos.set(
-        position[0] + headX,
-        position[1] + headY,
-        position[2] + headZ
-      );
+    // O update SEMPRE roda: se só rodasse dentro da janela de emissão, o rastro
+    // congelava em 0.95 e sumia de golpe no unmount em vez de esmaecer.
+    if (ribbonRef.current) {
+      if (progress > 0.002 && progress < 0.99) {
+        _worldPos.set(
+          position[0] + headX,
+          position[1] + headY,
+          position[2] + headZ
+        );
 
-      const headHeat = Math.max(0, 1 - progress * 0.5);
-      // Inner core glow: brighter white-hot at center
-      const coreBoost = 1.0 + headHeat * 0.8;
-      _ribbonColor.setRGB(
-        THREE.MathUtils.lerp(baseColor.r, 1.0, headHeat * 0.6) * coreBoost,
-        THREE.MathUtils.lerp(baseColor.g, 0.95, headHeat * 0.5) * coreBoost,
-        THREE.MathUtils.lerp(baseColor.b, 0.7, headHeat * 0.35) * coreBoost,
-      );
+        const headHeat = Math.max(0.25, 1 - progress * 0.5);
+        // Inner core glow: brighter white-hot at center
+        const coreBoost = 1.0 + headHeat * 0.8;
+        _ribbonColor.setRGB(
+          THREE.MathUtils.lerp(baseColor.r, 1.0, headHeat * 0.6) * coreBoost,
+          THREE.MathUtils.lerp(baseColor.g, 0.95, headHeat * 0.5) * coreBoost,
+          THREE.MathUtils.lerp(baseColor.b, 0.7, headHeat * 0.35) * coreBoost,
+        );
 
-      ribbonRef.current.addPoint(_worldPos, _ribbonColor, headHeat);
+        ribbonRef.current.addPoint(_worldPos, _ribbonColor, headHeat);
+      }
       const camPos = camera instanceof THREE.PerspectiveCamera ? camera.position : undefined;
       ribbonRef.current.update(delta, camPos);
     }
+
 
     // ── Combustion head glow ──
     if (glowRef.current) {
@@ -363,9 +368,11 @@ export default function CometEffect({
         posArr[i * 3 + 2] = sparkZ;
 
         // Thermal color ramp: orange → red → charcoal
-        const sparkLife = Math.min(1, elapsed * 1.0);
+        // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
+        // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
+        const sparkLife = Math.min(1, elapsed * 0.7);
         const thermal = thermalColorRamp(1.0, 0.5, 0.1, sparkLife * 0.7 + 0.15, 1.0);
-        const sparkFade = Math.max(0, 1 - sparkLife);
+        const sparkFade = Math.max(0, 1 - sparkLife * sparkLife);
 
         colArr[i * 3] = thermal.r * sparkFade;
         colArr[i * 3 + 1] = thermal.g * sparkFade;
@@ -373,6 +380,7 @@ export default function CometEffect({
         
         // Per-particle size
         sizeArr[i] = sizeBase * (1 - sparkLife * 0.5);
+
       }
 
       const sparkGeo = sparkPointsRef.current.geometry;
