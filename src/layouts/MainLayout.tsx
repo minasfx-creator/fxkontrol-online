@@ -187,7 +187,9 @@ export default function MainLayout() {
       {/* Overlays OUTSIDE the filtered div so position:fixed works correctly */}
       <Suspense fallback={null}>
         <FXKAssistant />
+        <MainMenu />
       </Suspense>
+
 
       {/* Editor-only floating docks: Rotation & Communications */}
       {isEditor && !isMobile && (
