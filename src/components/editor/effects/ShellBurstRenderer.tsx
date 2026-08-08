@@ -964,9 +964,9 @@ export default function ShellBurstRenderer({
       windField.sampleInto(worldX, worldY, worldZ, 'smoke', _windOut);
       const windX = _windOut[0], windY = _windOut[1], windZ = _windOut[2];
       
-      sp.x += sp.vx * dt + windX * dt + Math.sin(time * turbFreqX + sp.seed * 10) * turbAmp;
+      sp.x += sp.vx * dt + windX * dt + fastSin(time * turbFreqX + sp.phaseX) * turbAmp;
       sp.y += sp.vy * dt + windY * dt;
-      sp.z += sp.vz * dt + windZ * dt + Math.cos(time * turbFreqZ + sp.seed * 7) * turbAmp;
+      sp.z += sp.vz * dt + windZ * dt + fastCos(time * turbFreqZ + sp.phaseZ) * turbAmp;
       sp.vy *= 0.994;
       
       const mesh = smokeMeshRefs.current[i];
