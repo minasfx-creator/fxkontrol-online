@@ -313,7 +313,7 @@ export default function CometEffect({
 
 
   useFrame((_, delta) => {
-    const { headX, headY, headZ, maxT } = getHeadPos(progress);
+    const { headX, headY, headZ } = writeHeadState(progress, _head);
     const time = performance.now() / 1000;
 
     // Wind
