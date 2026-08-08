@@ -8,7 +8,6 @@ import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '
 import { isEnabled } from '@/lib/featureFlags';
 import {
   createShellBurst,
-  createGlitterTrailParticle,
   stepParticle,
   getBreakSpeed,
   getStarCount,
@@ -779,10 +778,10 @@ export default function ShellBurstRenderer({
         pistilBuffers.velocity[i * 3 + 2] = pp[i].vz;
       }
       const pGeo = pistilPointsRef.current.geometry;
-      ['position', 'aLife', 'aMaxLife', 'aBrightness', 'aVelocity'].forEach(attr => {
-        const a = pGeo.getAttribute(attr) as THREE.BufferAttribute;
+      for (let k = 0; k < PISTIL_ATTRS.length; k++) {
+        const a = pGeo.getAttribute(PISTIL_ATTRS[k]) as THREE.BufferAttribute;
         if (a) a.needsUpdate = true;
-      });
+      }
       const pMat = pistilPointsRef.current.material as THREE.ShaderMaterial;
       pMat.uniforms.uTime.value = time;
       pMat.uniforms.uColor.value.copy(pistilColorObj);
@@ -791,7 +790,7 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uHDRMultiplier.value = hdrMultiplier;
       pMat.uniforms.uBaseSize.value = baseSize * 0.7;
       pMat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
-      pMat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+      pMat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
       pMat.uniforms.uRealism.value = realismOn ? 1 : 0;
     }
 
@@ -881,7 +880,7 @@ export default function ShellBurstRenderer({
     mat.uniforms.uHDRMultiplier.value = hdrMultiplier;
     mat.uniforms.uBaseSize.value = baseSize;
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
-    mat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+    mat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
     mat.uniforms.uRealism.value = realismOn ? 1 : 0;
 
     // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
