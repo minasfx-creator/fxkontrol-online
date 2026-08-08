@@ -541,7 +541,8 @@ export default function ShellBurstRenderer({
       pistilPs.forEach((p, i) => { p.seed = i / pistilCount; });
       pistilParticlesRef.current = pistilPs;
     }
-    glitterParticlesRef.current = [];
+    glitterCount.current = 0;
+    glitterWriteIdx.current = 0;
     initTimeRef.current = 0;
   }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves, ballisticsOn, realFormulation]);
 
