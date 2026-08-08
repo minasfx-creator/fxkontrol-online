@@ -24,6 +24,8 @@ import { isEnabled } from '@/lib/featureFlags';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
+import { fastCos, fastSin } from '@/lib/trigLut';
+
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
