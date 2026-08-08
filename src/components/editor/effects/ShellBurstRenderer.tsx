@@ -698,17 +698,17 @@ export default function ShellBurstRenderer({
           : undefined;
         stepParticle(p, dt * detonationMult, windVec, particleDrag, tipCurlMods);
 
-        // Glitter trail: emit micro-particles from active stars
+        // Glitter trail: emit micro-particles from active stars (pool, zero-GC)
         if (trailType === 'glitter' && !noTrail && p.life > 0.1 && Math.random() < 0.15) {
-          const gp = createGlitterTrailParticle(p);
-          const gArr = glitterParticlesRef.current;
-          if (gArr.length >= GLITTER_MAX) {
-            gArr[glitterWriteIdx.current % GLITTER_MAX] = gp;
-            glitterWriteIdx.current++;
+          if (glitterCount.current < GLITTER_MAX) {
+            writeGlitterParticle(glitterPool[glitterCount.current], p);
+            glitterCount.current++;
           } else {
-            gArr.push(gp);
+            writeGlitterParticle(glitterPool[glitterWriteIdx.current % GLITTER_MAX], p);
+            glitterWriteIdx.current++;
           }
         }
+
       }
 
       // Crossette: sub-burst when star reaches ~40% life.
