@@ -2,11 +2,12 @@ import { useRef, useMemo, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hash01 } from '@/lib/pyroNoise';
+import { fastCos, fastSin } from '@/lib/trigLut';
+
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
 import {
   createShellBurst,
-  createGlitterTrailParticle,
   stepParticle,
   getBreakSpeed,
   getStarCount,
@@ -37,6 +38,44 @@ import {
 const _warmSmokeColor = new THREE.Color(0.47, 0.40, 0.33);
 const _coolSmokeColor = new THREE.Color(0.40, 0.47, 0.53);
 const _windOut: [number, number, number] = [0, 0, 0];
+/** Atributos do pistil atualizados por frame — array hoisted (evita alocar + closure/frame). */
+const PISTIL_ATTRS = ['position', 'aLife', 'aMaxLife', 'aBrightness', 'aVelocity'] as const;
+/** getMaxEnergy(0) é constante — resolvido uma vez, não 2x por frame por burst. */
+const MAX_ENERGY_0 = getMaxEnergy(0);
+/** Teto do pool de faíscas de glitter (por burst). */
+const GLITTER_MAX = 800;
+
+/** Escreve uma faísca de glitter em um objeto do pool (zero alocação). */
+function writeGlitterParticle(out: ParticleState, parent: ParticleState): void {
+  out.x = parent.x + (Math.random() - 0.5) * 0.1;
+  out.y = parent.y + (Math.random() - 0.5) * 0.1;
+  out.z = parent.z + (Math.random() - 0.5) * 0.1;
+  out.vx = parent.vx * 0.1 + (Math.random() - 0.5) * 0.5;
+  out.vy = parent.vy * 0.1 - 0.5;
+  out.vz = parent.vz * 0.1 + (Math.random() - 0.5) * 0.5;
+  out.life = 0;
+  out.maxLife = 0.2 + Math.random() * 0.15;
+  out.brightness = 0.6 + Math.random() * 0.4;
+}
+
+/** Copia o estado de uma partícula para outra (swap-and-pop sem trocar refs do pool). */
+function copyParticle(dst: ParticleState, src: ParticleState): void {
+  dst.x = src.x; dst.y = src.y; dst.z = src.z;
+  dst.vx = src.vx; dst.vy = src.vy; dst.vz = src.vz;
+  dst.life = src.life; dst.maxLife = src.maxLife;
+  dst.brightness = src.brightness;
+}
+
+interface SmokePuff {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number; maxAge: number; scale: number; seed: number;
+  /** Constantes de turbulência resolvidas no spawn (LUT por partícula). */
+  turbFreqX: number; turbFreqZ: number; turbAmp: number;
+  phaseX: number; phaseZ: number;
+  active: boolean;
+}
+
 
 // ── Custom GPU Shaders (Skybrush-grade thermal rendering) ───────────
 
@@ -378,14 +417,32 @@ export default function ShellBurstRenderer({
   const afterglowRef = useRef<THREE.Mesh>(null);
   const particlesRef = useRef<ParticleState[] | null>(null);
   const pistilParticlesRef = useRef<ParticleState[] | null>(null);
-  const glitterParticlesRef = useRef<ParticleState[]>([]);
+  // Pool fixo de faíscas de glitter (zero alocação em runtime).
+  const glitterPool = useMemo<ParticleState[]>(
+    () => Array.from({ length: GLITTER_MAX }, () => ({
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, brightness: 0,
+    })),
+    [],
+  );
+  const glitterCount = useRef(0);
   const initTimeRef = useRef<number>(0);
 
   // ── Smoke billboard system ──
   const SMOKE_COUNT = 16;
   const smokeMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
   const smokeSpawned = useRef(false);
-  const smokeParticles = useRef<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; maxAge: number; scale: number; seed: number }[]>([]);
+  // Pool de puffs pré-alocado: o spawn muta em vez de criar 16 objetos por burst.
+  const smokeParticles = useMemo<SmokePuff[]>(
+    () => Array.from({ length: SMOKE_COUNT }, () => ({
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+      age: 0, maxAge: 1, scale: 1, seed: 0,
+      turbFreqX: 0.3, turbFreqZ: 0.25, turbAmp: 0.02,
+      phaseX: 0, phaseZ: 0,
+      active: false,
+    })),
+    [],
+  );
+
 
   // ── Read real-time store values (Skybrush environment + pyro controls) ──
   const sceneSettings = useSceneStore(st => st.settings);
@@ -485,7 +542,8 @@ export default function ShellBurstRenderer({
       pistilPs.forEach((p, i) => { p.seed = i / pistilCount; });
       pistilParticlesRef.current = pistilPs;
     }
-    glitterParticlesRef.current = [];
+    glitterCount.current = 0;
+    glitterWriteIdx.current = 0;
     initTimeRef.current = 0;
   }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves, ballisticsOn, realFormulation]);
 
@@ -508,8 +566,7 @@ export default function ShellBurstRenderer({
     velocity: new Float32Array(pistilSize * 3),
   }), [pistilSize]);
 
-  // Glitter trail buffers
-  const GLITTER_MAX = 800;
+  // Glitter trail buffers (GLITTER_MAX é módulo-level: o pool é criado acima)
   const glitterWriteIdx = useRef(0);
   const glitterBuffers = useMemo(() => ({
     pos: new Float32Array(GLITTER_MAX * 3),
@@ -642,17 +699,17 @@ export default function ShellBurstRenderer({
           : undefined;
         stepParticle(p, dt * detonationMult, windVec, particleDrag, tipCurlMods);
 
-        // Glitter trail: emit micro-particles from active stars
+        // Glitter trail: emit micro-particles from active stars (pool, zero-GC)
         if (trailType === 'glitter' && !noTrail && p.life > 0.1 && Math.random() < 0.15) {
-          const gp = createGlitterTrailParticle(p);
-          const gArr = glitterParticlesRef.current;
-          if (gArr.length >= GLITTER_MAX) {
-            gArr[glitterWriteIdx.current % GLITTER_MAX] = gp;
-            glitterWriteIdx.current++;
+          if (glitterCount.current < GLITTER_MAX) {
+            writeGlitterParticle(glitterPool[glitterCount.current], p);
+            glitterCount.current++;
           } else {
-            gArr.push(gp);
+            writeGlitterParticle(glitterPool[glitterWriteIdx.current % GLITTER_MAX], p);
+            glitterWriteIdx.current++;
           }
         }
+
       }
 
       // Crossette: sub-burst when star reaches ~40% life.
@@ -721,10 +778,10 @@ export default function ShellBurstRenderer({
         pistilBuffers.velocity[i * 3 + 2] = pp[i].vz;
       }
       const pGeo = pistilPointsRef.current.geometry;
-      ['position', 'aLife', 'aMaxLife', 'aBrightness', 'aVelocity'].forEach(attr => {
-        const a = pGeo.getAttribute(attr) as THREE.BufferAttribute;
+      for (let k = 0; k < PISTIL_ATTRS.length; k++) {
+        const a = pGeo.getAttribute(PISTIL_ATTRS[k]) as THREE.BufferAttribute;
         if (a) a.needsUpdate = true;
-      });
+      }
       const pMat = pistilPointsRef.current.material as THREE.ShaderMaterial;
       pMat.uniforms.uTime.value = time;
       pMat.uniforms.uColor.value.copy(pistilColorObj);
@@ -733,15 +790,14 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uHDRMultiplier.value = hdrMultiplier;
       pMat.uniforms.uBaseSize.value = baseSize * 0.7;
       pMat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
-      pMat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+      pMat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
       pMat.uniforms.uRealism.value = realismOn ? 1 : 0;
     }
 
-    // Step glitter trail particles
-    if (glitterRef.current && glitterParticlesRef.current.length > 0) {
-      const gp = glitterParticlesRef.current;
-      // Remove dead glitter
-      let i = gp.length - 1;
+    // Step glitter trail particles (pool fixo — swap-and-pop por cópia de campos)
+    if (glitterRef.current && glitterCount.current > 0) {
+      const gp = glitterPool;
+      let i = glitterCount.current - 1;
       // Faisca de rastro (carvao/titanio): grao minusculo ⇒ area/massa alta ⇒
       // freia MUITO antes da ogiva principal. Sem isso o rastro acompanha a
       // estrela e vira "cometa duplo" em vez de cauda que fica para tras.
@@ -768,15 +824,15 @@ export default function ShellBurstRenderer({
           g.brightness = Math.max(0, 1 - g.life / g.maxLife);
         }
         if (g.life > g.maxLife) {
-          gp[i] = gp[gp.length - 1];
-          gp.pop();
-          // Se removemos o ultimo, o indice atual ficou fora do array: recua.
-          if (i >= gp.length) i--;
+          const last = glitterCount.current - 1;
+          if (i !== last) copyParticle(g, gp[last]);
+          glitterCount.current = last;
+          if (i >= glitterCount.current) i--;
           continue; // senao, re-checa o elemento trocado no mesmo indice
         }
         i--;
       }
-      const gCount = Math.min(gp.length, GLITTER_MAX);
+      const gCount = Math.min(glitterCount.current, GLITTER_MAX);
       for (let i = 0; i < gCount; i++) {
         glitterBuffers.pos[i * 3] = gp[i].x;
         glitterBuffers.pos[i * 3 + 1] = gp[i].y;
@@ -793,6 +849,7 @@ export default function ShellBurstRenderer({
       if (gPosAttr) gPosAttr.needsUpdate = true;
       if (gColAttr) gColAttr.needsUpdate = true;
     }
+
 
     // Step crossette sub-particles with store wind/drag
     for (const entry of crossetteRef.current) {
@@ -823,7 +880,7 @@ export default function ShellBurstRenderer({
     mat.uniforms.uHDRMultiplier.value = hdrMultiplier;
     mat.uniforms.uBaseSize.value = baseSize;
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
-    mat.uniforms.uMaxEnergy.value = getMaxEnergy(0);
+    mat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
     mat.uniforms.uRealism.value = realismOn ? 1 : 0;
 
     // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
@@ -849,33 +906,36 @@ export default function ShellBurstRenderer({
     }
 
     // ── Volumetric Smoke Billboards (Niagara SubUV) ──
-    // Spawn smoke puffs when burst reaches ~20% progress
+    // Spawn smoke puffs when burst reaches ~20% progress (muta o pool, zero alloc)
     if (progress > 0.15 && !smokeSpawned.current && sceneSettings.smokeRenderQuality !== 'off') {
       smokeSpawned.current = true;
       setRenderTick(t => t + 1);
-      const sp: typeof smokeParticles.current = [];
       for (let i = 0; i < SMOKE_COUNT; i++) {
+        const sp = smokeParticles[i];
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         const r = burstSpread * 0.15;
         const seedVal = Math.random();
-        // Warm vs cool gray based on seed (hot burst = warm, cold sparks = cool)
-        const isWarm = seedVal > 0.4;
+        const sinPhi = Math.sin(phi);
+        // Turbulência: constantes resolvidas UMA vez no spawn (antes: hash01/frame).
         const turbSeedVal = hash01(seedVal * 127 + i);
-        sp.push({
-          x: Math.sin(phi) * Math.cos(theta) * r,
-          y: Math.cos(phi) * r + burstSpread * 0.1,
-          z: Math.sin(phi) * Math.sin(theta) * r,
-          vx: Math.sin(phi) * Math.cos(theta) * 0.3 + windVec[0] * 0.1,
-          vy: 0.2 + Math.random() * 0.3,
-          vz: Math.sin(phi) * Math.sin(theta) * 0.3 + windVec[2] * 0.1,
-          age: 0,
-          maxAge: 3 + Math.random() * 5,
-          scale: 2 + Math.random() * 3.5,
-          seed: seedVal,
-        });
+        sp.x = sinPhi * Math.cos(theta) * r;
+        sp.y = Math.cos(phi) * r + burstSpread * 0.1;
+        sp.z = sinPhi * Math.sin(theta) * r;
+        sp.vx = sinPhi * Math.cos(theta) * 0.3 + windVec[0] * 0.1;
+        sp.vy = 0.2 + Math.random() * 0.3;
+        sp.vz = sinPhi * Math.sin(theta) * 0.3 + windVec[2] * 0.1;
+        sp.age = 0;
+        sp.maxAge = 3 + Math.random() * 5;
+        sp.scale = 2 + Math.random() * 3.5;
+        sp.seed = seedVal;
+        sp.turbFreqX = 0.3 + turbSeedVal * 0.4;
+        sp.turbFreqZ = 0.25 + turbSeedVal * 0.35;
+        sp.turbAmp = 0.02 + turbSeedVal * 0.03;
+        sp.phaseX = seedVal * 10;
+        sp.phaseZ = seedVal * 7;
+        sp.active = true;
       }
-      smokeParticles.current = sp;
     }
 
     // Step smoke particles with turbulence drift and fluid grid modulation
@@ -887,16 +947,16 @@ export default function ShellBurstRenderer({
 
     // Read fluid density for smoke modulation if available
     const fluidGrid = (window as any).__niagaraFluidGrid;
-    
-    for (let i = 0; i < smokeParticles.current.length; i++) {
-      const sp = smokeParticles.current[i];
+
+    for (let i = 0; i < smokeParticles.length; i++) {
+      const sp = smokeParticles[i];
+      if (!sp.active) continue;
       sp.age += dt;
-      
-      // Turbulence drift using hash01 seeded per particle for non-uniform expansion
-      const turbSeed = hash01(sp.seed * 127 + i);
-      const turbFreqX = 0.3 + turbSeed * 0.4;
-      const turbFreqZ = 0.25 + turbSeed * 0.35;
-      const turbAmp = 0.02 + turbSeed * 0.03;
+
+      const turbFreqX = sp.turbFreqX;
+      const turbFreqZ = sp.turbFreqZ;
+      const turbAmp = sp.turbAmp;
+
       
       // Sample turbulent wind field at smoke world position (100% influence)
       const worldX = px + sp.x;
@@ -905,9 +965,9 @@ export default function ShellBurstRenderer({
       windField.sampleInto(worldX, worldY, worldZ, 'smoke', _windOut);
       const windX = _windOut[0], windY = _windOut[1], windZ = _windOut[2];
       
-      sp.x += sp.vx * dt + windX * dt + Math.sin(time * turbFreqX + sp.seed * 10) * turbAmp;
+      sp.x += sp.vx * dt + windX * dt + fastSin(time * turbFreqX + sp.phaseX) * turbAmp;
       sp.y += sp.vy * dt + windY * dt;
-      sp.z += sp.vz * dt + windZ * dt + Math.cos(time * turbFreqZ + sp.seed * 7) * turbAmp;
+      sp.z += sp.vz * dt + windZ * dt + fastCos(time * turbFreqZ + sp.phaseZ) * turbAmp;
       sp.vy *= 0.994;
       
       const mesh = smokeMeshRefs.current[i];
@@ -1070,7 +1130,7 @@ export default function ShellBurstRenderer({
       </mesh>
 
       {/* Volumetric smoke billboards — Niagara SubUV turbulent puffs */}
-      {smokeParticles.current.map((_sp, i) => i < SMOKE_POOL_SIZE ? (
+      {smokeSpawned.current && smokeParticles.map((_sp, i) => i < SMOKE_POOL_SIZE ? (
         <mesh
           key={`smoke-${i}`}
           ref={(el) => { smokeMeshRefs.current[i] = el; }}

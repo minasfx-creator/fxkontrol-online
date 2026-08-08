@@ -24,6 +24,8 @@ import { isEnabled } from '@/lib/featureFlags';
 import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
+import { fastCos, fastSin } from '@/lib/trigLut';
+
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
@@ -195,6 +197,22 @@ export default function CometEffect({
 
   const smokePosBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
   const smokeColBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
+
+  // LUT de turbulência da fumaça: fases e amplitudes são constantes por
+  // partícula — pré-calculadas uma vez em vez de multiplicadas a cada frame.
+  const smokeTurbCache = useMemo(() => {
+    const c = new Float32Array(SMOKE_WAKE_COUNT * 4); // phaseX, phaseZ, ampX, ampZ
+    for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
+      const seed = smokeWakeSeeds[i * 3 + 1];
+      const turbAmp = smokeWakeSeeds[i * 3 + 2];
+      c[i * 4] = seed * 3.7;
+      c[i * 4 + 1] = seed * 5.1;
+      c[i * 4 + 2] = turbAmp;
+      c[i * 4 + 3] = turbAmp * 0.8;
+    }
+    return c;
+  }, [smokeWakeSeeds]);
+
 
   const lastProgressRef = useRef(0);
 
@@ -482,42 +500,44 @@ export default function CometEffect({
       const sPos = smokePosBuffer;
       const sCol = smokeColBuffer;
 
+      const tX = time * 0.2;
+      const tZ = time * 0.15;
+
       for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
         const spawnProg = smokeWakeSeeds[i * 3];
-        const seed = smokeWakeSeeds[i * 3 + 1];
-        const turbAmp = smokeWakeSeeds[i * 3 + 2];
+        const base = i * 3;
 
         if (progress < spawnProg) {
-          sPos[i * 3 + 1] = -1000;
-          sCol[i * 3] = sCol[i * 3 + 1] = sCol[i * 3 + 2] = 0;
+          sPos[base + 1] = -1000;
+          sCol[base] = sCol[base + 1] = sCol[base + 2] = 0;
           continue;
         }
 
         const smokeAge = (progress - spawnProg) * 3;
         if (smokeAge > 1.5) {
-          sPos[i * 3 + 1] = -1000;
-          sCol[i * 3] = sCol[i * 3 + 1] = sCol[i * 3 + 2] = 0;
+          sPos[base + 1] = -1000;
+          sCol[base] = sCol[base + 1] = sCol[base + 2] = 0;
           continue;
         }
 
-        const spOff = i * 3;
-        const spawnX = smokeSpawnCache[spOff];
-        const spawnY = smokeSpawnCache[spOff + 1];
-        const spawnZ = smokeSpawnCache[spOff + 2];
-        const turbX = Math.sin(time * 0.2 + seed * 3.7) * turbAmp;
-        const turbZ = Math.cos(time * 0.15 + seed * 5.1) * turbAmp * 0.8;
+        const spawnX = smokeSpawnCache[base];
+        const spawnY = smokeSpawnCache[base + 1];
+        const spawnZ = smokeSpawnCache[base + 2];
+        const tOff = i * 4;
+        const turbX = fastSin(tX + smokeTurbCache[tOff]) * smokeTurbCache[tOff + 2];
+        const turbZ = fastCos(tZ + smokeTurbCache[tOff + 1]) * smokeTurbCache[tOff + 3];
 
-        sPos[i * 3] = spawnX + turbX + windX * smokeAge * 0.5;
+        sPos[base] = spawnX + turbX + windX * smokeAge * 0.5;
         // Smoke drifts upward in world +Y, never below ground.
-        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
-        sPos[i * 3 + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
-
+        sPos[base + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
+        sPos[base + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
 
         const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
-        sCol[i * 3] = 0.3 * smokeFade;
-        sCol[i * 3 + 1] = 0.25 * smokeFade;
-        sCol[i * 3 + 2] = 0.2 * smokeFade;
+        sCol[base] = 0.3 * smokeFade;
+        sCol[base + 1] = 0.25 * smokeFade;
+        sCol[base + 2] = 0.2 * smokeFade;
       }
+
 
       const smokeGeo = smokePointsRef.current.geometry;
       const smPosAttr = smokeGeo.getAttribute('position') as THREE.BufferAttribute;
