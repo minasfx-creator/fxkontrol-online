@@ -905,33 +905,36 @@ export default function ShellBurstRenderer({
     }
 
     // ── Volumetric Smoke Billboards (Niagara SubUV) ──
-    // Spawn smoke puffs when burst reaches ~20% progress
+    // Spawn smoke puffs when burst reaches ~20% progress (muta o pool, zero alloc)
     if (progress > 0.15 && !smokeSpawned.current && sceneSettings.smokeRenderQuality !== 'off') {
       smokeSpawned.current = true;
       setRenderTick(t => t + 1);
-      const sp: typeof smokeParticles.current = [];
       for (let i = 0; i < SMOKE_COUNT; i++) {
+        const sp = smokeParticles[i];
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         const r = burstSpread * 0.15;
         const seedVal = Math.random();
-        // Warm vs cool gray based on seed (hot burst = warm, cold sparks = cool)
-        const isWarm = seedVal > 0.4;
+        const sinPhi = Math.sin(phi);
+        // Turbulência: constantes resolvidas UMA vez no spawn (antes: hash01/frame).
         const turbSeedVal = hash01(seedVal * 127 + i);
-        sp.push({
-          x: Math.sin(phi) * Math.cos(theta) * r,
-          y: Math.cos(phi) * r + burstSpread * 0.1,
-          z: Math.sin(phi) * Math.sin(theta) * r,
-          vx: Math.sin(phi) * Math.cos(theta) * 0.3 + windVec[0] * 0.1,
-          vy: 0.2 + Math.random() * 0.3,
-          vz: Math.sin(phi) * Math.sin(theta) * 0.3 + windVec[2] * 0.1,
-          age: 0,
-          maxAge: 3 + Math.random() * 5,
-          scale: 2 + Math.random() * 3.5,
-          seed: seedVal,
-        });
+        sp.x = sinPhi * Math.cos(theta) * r;
+        sp.y = Math.cos(phi) * r + burstSpread * 0.1;
+        sp.z = sinPhi * Math.sin(theta) * r;
+        sp.vx = sinPhi * Math.cos(theta) * 0.3 + windVec[0] * 0.1;
+        sp.vy = 0.2 + Math.random() * 0.3;
+        sp.vz = sinPhi * Math.sin(theta) * 0.3 + windVec[2] * 0.1;
+        sp.age = 0;
+        sp.maxAge = 3 + Math.random() * 5;
+        sp.scale = 2 + Math.random() * 3.5;
+        sp.seed = seedVal;
+        sp.turbFreqX = 0.3 + turbSeedVal * 0.4;
+        sp.turbFreqZ = 0.25 + turbSeedVal * 0.35;
+        sp.turbAmp = 0.02 + turbSeedVal * 0.03;
+        sp.phaseX = seedVal * 10;
+        sp.phaseZ = seedVal * 7;
+        sp.active = true;
       }
-      smokeParticles.current = sp;
     }
 
     // Step smoke particles with turbulence drift and fluid grid modulation
@@ -943,16 +946,16 @@ export default function ShellBurstRenderer({
 
     // Read fluid density for smoke modulation if available
     const fluidGrid = (window as any).__niagaraFluidGrid;
-    
-    for (let i = 0; i < smokeParticles.current.length; i++) {
-      const sp = smokeParticles.current[i];
+
+    for (let i = 0; i < smokeParticles.length; i++) {
+      const sp = smokeParticles[i];
+      if (!sp.active) continue;
       sp.age += dt;
-      
-      // Turbulence drift using hash01 seeded per particle for non-uniform expansion
-      const turbSeed = hash01(sp.seed * 127 + i);
-      const turbFreqX = 0.3 + turbSeed * 0.4;
-      const turbFreqZ = 0.25 + turbSeed * 0.35;
-      const turbAmp = 0.02 + turbSeed * 0.03;
+
+      const turbFreqX = sp.turbFreqX;
+      const turbFreqZ = sp.turbFreqZ;
+      const turbAmp = sp.turbAmp;
+
       
       // Sample turbulent wind field at smoke world position (100% influence)
       const worldX = px + sp.x;
