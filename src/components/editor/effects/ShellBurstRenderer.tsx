@@ -2,6 +2,8 @@ import { useRef, useMemo, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hash01 } from '@/lib/pyroNoise';
+import { fastCos, fastSin } from '@/lib/trigLut';
+
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
 import {
