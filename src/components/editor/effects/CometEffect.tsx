@@ -500,42 +500,44 @@ export default function CometEffect({
       const sPos = smokePosBuffer;
       const sCol = smokeColBuffer;
 
+      const tX = time * 0.2;
+      const tZ = time * 0.15;
+
       for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
         const spawnProg = smokeWakeSeeds[i * 3];
-        const seed = smokeWakeSeeds[i * 3 + 1];
-        const turbAmp = smokeWakeSeeds[i * 3 + 2];
+        const base = i * 3;
 
         if (progress < spawnProg) {
-          sPos[i * 3 + 1] = -1000;
-          sCol[i * 3] = sCol[i * 3 + 1] = sCol[i * 3 + 2] = 0;
+          sPos[base + 1] = -1000;
+          sCol[base] = sCol[base + 1] = sCol[base + 2] = 0;
           continue;
         }
 
         const smokeAge = (progress - spawnProg) * 3;
         if (smokeAge > 1.5) {
-          sPos[i * 3 + 1] = -1000;
-          sCol[i * 3] = sCol[i * 3 + 1] = sCol[i * 3 + 2] = 0;
+          sPos[base + 1] = -1000;
+          sCol[base] = sCol[base + 1] = sCol[base + 2] = 0;
           continue;
         }
 
-        const spOff = i * 3;
-        const spawnX = smokeSpawnCache[spOff];
-        const spawnY = smokeSpawnCache[spOff + 1];
-        const spawnZ = smokeSpawnCache[spOff + 2];
-        const turbX = Math.sin(time * 0.2 + seed * 3.7) * turbAmp;
-        const turbZ = Math.cos(time * 0.15 + seed * 5.1) * turbAmp * 0.8;
+        const spawnX = smokeSpawnCache[base];
+        const spawnY = smokeSpawnCache[base + 1];
+        const spawnZ = smokeSpawnCache[base + 2];
+        const tOff = i * 4;
+        const turbX = fastSin(tX + smokeTurbCache[tOff]) * smokeTurbCache[tOff + 2];
+        const turbZ = fastCos(tZ + smokeTurbCache[tOff + 1]) * smokeTurbCache[tOff + 3];
 
-        sPos[i * 3] = spawnX + turbX + windX * smokeAge * 0.5;
+        sPos[base] = spawnX + turbX + windX * smokeAge * 0.5;
         // Smoke drifts upward in world +Y, never below ground.
-        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
-        sPos[i * 3 + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
-
+        sPos[base + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
+        sPos[base + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
 
         const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
-        sCol[i * 3] = 0.3 * smokeFade;
-        sCol[i * 3 + 1] = 0.25 * smokeFade;
-        sCol[i * 3 + 2] = 0.2 * smokeFade;
+        sCol[base] = 0.3 * smokeFade;
+        sCol[base + 1] = 0.25 * smokeFade;
+        sCol[base + 2] = 0.2 * smokeFade;
       }
+
 
       const smokeGeo = smokePointsRef.current.geometry;
       const smPosAttr = smokeGeo.getAttribute('position') as THREE.BufferAttribute;
