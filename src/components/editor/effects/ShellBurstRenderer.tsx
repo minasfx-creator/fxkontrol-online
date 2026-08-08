@@ -416,14 +416,32 @@ export default function ShellBurstRenderer({
   const afterglowRef = useRef<THREE.Mesh>(null);
   const particlesRef = useRef<ParticleState[] | null>(null);
   const pistilParticlesRef = useRef<ParticleState[] | null>(null);
-  const glitterParticlesRef = useRef<ParticleState[]>([]);
+  // Pool fixo de faíscas de glitter (zero alocação em runtime).
+  const glitterPool = useMemo<ParticleState[]>(
+    () => Array.from({ length: GLITTER_MAX }, () => ({
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, brightness: 0,
+    })),
+    [],
+  );
+  const glitterCount = useRef(0);
   const initTimeRef = useRef<number>(0);
 
   // ── Smoke billboard system ──
   const SMOKE_COUNT = 16;
   const smokeMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
   const smokeSpawned = useRef(false);
-  const smokeParticles = useRef<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; maxAge: number; scale: number; seed: number }[]>([]);
+  // Pool de puffs pré-alocado: o spawn muta em vez de criar 16 objetos por burst.
+  const smokeParticles = useMemo<SmokePuff[]>(
+    () => Array.from({ length: SMOKE_COUNT }, () => ({
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+      age: 0, maxAge: 1, scale: 1, seed: 0,
+      turbFreqX: 0.3, turbFreqZ: 0.25, turbAmp: 0.02,
+      phaseX: 0, phaseZ: 0,
+      active: false,
+    })),
+    [],
+  );
+
 
   // ── Read real-time store values (Skybrush environment + pyro controls) ──
   const sceneSettings = useSceneStore(st => st.settings);
