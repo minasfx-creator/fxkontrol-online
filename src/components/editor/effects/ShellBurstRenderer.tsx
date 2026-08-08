@@ -43,6 +43,8 @@ const _windOut: [number, number, number] = [0, 0, 0];
 const PISTIL_ATTRS = ['position', 'aLife', 'aMaxLife', 'aBrightness', 'aVelocity'] as const;
 /** getMaxEnergy(0) é constante — resolvido uma vez, não 2x por frame por burst. */
 const MAX_ENERGY_0 = getMaxEnergy(0);
+/** Teto do pool de faíscas de glitter (por burst). */
+const GLITTER_MAX = 800;
 
 /** Escreve uma faísca de glitter em um objeto do pool (zero alocação). */
 function writeGlitterParticle(out: ParticleState, parent: ParticleState): void {
