@@ -793,11 +793,10 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uRealism.value = realismOn ? 1 : 0;
     }
 
-    // Step glitter trail particles
-    if (glitterRef.current && glitterParticlesRef.current.length > 0) {
-      const gp = glitterParticlesRef.current;
-      // Remove dead glitter
-      let i = gp.length - 1;
+    // Step glitter trail particles (pool fixo — swap-and-pop por cópia de campos)
+    if (glitterRef.current && glitterCount.current > 0) {
+      const gp = glitterPool;
+      let i = glitterCount.current - 1;
       // Faisca de rastro (carvao/titanio): grao minusculo ⇒ area/massa alta ⇒
       // freia MUITO antes da ogiva principal. Sem isso o rastro acompanha a
       // estrela e vira "cometa duplo" em vez de cauda que fica para tras.
@@ -824,15 +823,15 @@ export default function ShellBurstRenderer({
           g.brightness = Math.max(0, 1 - g.life / g.maxLife);
         }
         if (g.life > g.maxLife) {
-          gp[i] = gp[gp.length - 1];
-          gp.pop();
-          // Se removemos o ultimo, o indice atual ficou fora do array: recua.
-          if (i >= gp.length) i--;
+          const last = glitterCount.current - 1;
+          if (i !== last) copyParticle(g, gp[last]);
+          glitterCount.current = last;
+          if (i >= glitterCount.current) i--;
           continue; // senao, re-checa o elemento trocado no mesmo indice
         }
         i--;
       }
-      const gCount = Math.min(gp.length, GLITTER_MAX);
+      const gCount = Math.min(glitterCount.current, GLITTER_MAX);
       for (let i = 0; i < gCount; i++) {
         glitterBuffers.pos[i * 3] = gp[i].x;
         glitterBuffers.pos[i * 3 + 1] = gp[i].y;
@@ -849,6 +848,7 @@ export default function ShellBurstRenderer({
       if (gPosAttr) gPosAttr.needsUpdate = true;
       if (gColAttr) gColAttr.needsUpdate = true;
     }
+
 
     // Step crossette sub-particles with store wind/drag
     for (const entry of crossetteRef.current) {
