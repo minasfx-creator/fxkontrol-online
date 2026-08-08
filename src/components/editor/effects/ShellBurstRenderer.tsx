@@ -1126,7 +1126,7 @@ export default function ShellBurstRenderer({
       </mesh>
 
       {/* Volumetric smoke billboards — Niagara SubUV turbulent puffs */}
-      {smokeParticles.current.map((_sp, i) => i < SMOKE_POOL_SIZE ? (
+      {smokeSpawned.current && smokeParticles.map((_sp, i) => i < SMOKE_POOL_SIZE ? (
         <mesh
           key={`smoke-${i}`}
           ref={(el) => { smokeMeshRefs.current[i] = el; }}
