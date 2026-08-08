@@ -37,6 +37,42 @@ import {
 const _warmSmokeColor = new THREE.Color(0.47, 0.40, 0.33);
 const _coolSmokeColor = new THREE.Color(0.40, 0.47, 0.53);
 const _windOut: [number, number, number] = [0, 0, 0];
+/** Atributos do pistil atualizados por frame — array hoisted (evita alocar + closure/frame). */
+const PISTIL_ATTRS = ['position', 'aLife', 'aMaxLife', 'aBrightness', 'aVelocity'] as const;
+/** getMaxEnergy(0) é constante — resolvido uma vez, não 2x por frame por burst. */
+const MAX_ENERGY_0 = getMaxEnergy(0);
+
+/** Escreve uma faísca de glitter em um objeto do pool (zero alocação). */
+function writeGlitterParticle(out: ParticleState, parent: ParticleState): void {
+  out.x = parent.x + (Math.random() - 0.5) * 0.1;
+  out.y = parent.y + (Math.random() - 0.5) * 0.1;
+  out.z = parent.z + (Math.random() - 0.5) * 0.1;
+  out.vx = parent.vx * 0.1 + (Math.random() - 0.5) * 0.5;
+  out.vy = parent.vy * 0.1 - 0.5;
+  out.vz = parent.vz * 0.1 + (Math.random() - 0.5) * 0.5;
+  out.life = 0;
+  out.maxLife = 0.2 + Math.random() * 0.15;
+  out.brightness = 0.6 + Math.random() * 0.4;
+}
+
+/** Copia o estado de uma partícula para outra (swap-and-pop sem trocar refs do pool). */
+function copyParticle(dst: ParticleState, src: ParticleState): void {
+  dst.x = src.x; dst.y = src.y; dst.z = src.z;
+  dst.vx = src.vx; dst.vy = src.vy; dst.vz = src.vz;
+  dst.life = src.life; dst.maxLife = src.maxLife;
+  dst.brightness = src.brightness;
+}
+
+interface SmokePuff {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number; maxAge: number; scale: number; seed: number;
+  /** Constantes de turbulência resolvidas no spawn (LUT por partícula). */
+  turbFreqX: number; turbFreqZ: number; turbAmp: number;
+  phaseX: number; phaseZ: number;
+  active: boolean;
+}
+
 
 // ── Custom GPU Shaders (Skybrush-grade thermal rendering) ───────────
 
