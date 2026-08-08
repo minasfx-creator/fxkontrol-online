@@ -565,8 +565,7 @@ export default function ShellBurstRenderer({
     velocity: new Float32Array(pistilSize * 3),
   }), [pistilSize]);
 
-  // Glitter trail buffers
-  const GLITTER_MAX = 800;
+  // Glitter trail buffers (GLITTER_MAX é módulo-level: o pool é criado acima)
   const glitterWriteIdx = useRef(0);
   const glitterBuffers = useMemo(() => ({
     pos: new Float32Array(GLITTER_MAX * 3),
