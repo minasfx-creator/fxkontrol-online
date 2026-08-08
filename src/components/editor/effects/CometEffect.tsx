@@ -28,9 +28,32 @@ import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
 
+interface HeadState {
+  headX: number; headY: number; headZ: number;
+  vx: number; vy: number; vz: number;
+}
+
 // Pre-allocated objects for zero-GC per-frame
 const _worldPos = new THREE.Vector3();
 const _ribbonColor = new THREE.Color();
+const _detachVel = { x: 0, y: 0, z: 0 };
+
+// LUT térmica das faíscas: `thermalColorRamp` alocava um objeto por faísca por
+// frame (192/frame/cometa) e os argumentos só variam por `sparkLife`. Como a
+// curva é determinística, pré-calculamos 64 amostras uma única vez.
+const THERMAL_LUT_SIZE = 64;
+const _thermalLut = (() => {
+  const lut = new Float32Array(THERMAL_LUT_SIZE * 3);
+  for (let i = 0; i < THERMAL_LUT_SIZE; i++) {
+    const life = i / (THERMAL_LUT_SIZE - 1);
+    const c = thermalColorRamp(1.0, 0.5, 0.1, life * 0.7 + 0.15, 1.0);
+    lut[i * 3] = c.r;
+    lut[i * 3 + 1] = c.g;
+    lut[i * 3 + 2] = c.b;
+  }
+  return lut;
+})();
+
 
 export default function CometEffect({
   position,
