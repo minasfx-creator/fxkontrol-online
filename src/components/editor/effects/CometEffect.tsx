@@ -530,7 +530,7 @@ export default function CometEffect({
   });
 
   const headFade = Math.max(0, 1 - progress * 0.5);
-  const { headX, headY, headZ } = getHeadPos(progress);
+  const { headX, headY, headZ } = writeHeadState(progress, _head);
   const screenBlend = useMemo(() => getThreeBlending('screen'), []);
   // launchPitch/launchHeading are now baked into upVec (world-frame trajectory),
   // so the root group is NOT rotated. This guarantees gravity stays in world -Y
