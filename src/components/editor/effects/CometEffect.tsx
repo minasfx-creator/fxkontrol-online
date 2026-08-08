@@ -500,14 +500,18 @@ export default function CometEffect({
           continue;
         }
 
-        const spawnPos = getHeadPos(spawnProg);
+        const spOff = i * 3;
+        const spawnX = smokeSpawnCache[spOff];
+        const spawnY = smokeSpawnCache[spOff + 1];
+        const spawnZ = smokeSpawnCache[spOff + 2];
         const turbX = Math.sin(time * 0.2 + seed * 3.7) * turbAmp;
         const turbZ = Math.cos(time * 0.15 + seed * 5.1) * turbAmp * 0.8;
 
-        sPos[i * 3] = spawnPos.headX + turbX + windX * smokeAge * 0.5;
+        sPos[i * 3] = spawnX + turbX + windX * smokeAge * 0.5;
         // Smoke drifts upward in world +Y, never below ground.
-        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnPos.headY + smokeAge * 0.15);
-        sPos[i * 3 + 2] = spawnPos.headZ + turbZ + windZ * smokeAge * 0.5;
+        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
+        sPos[i * 3 + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
+
 
         const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
         sCol[i * 3] = 0.3 * smokeFade;
