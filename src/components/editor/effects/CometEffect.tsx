@@ -198,6 +198,22 @@ export default function CometEffect({
   const smokePosBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
   const smokeColBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
 
+  // LUT de turbulência da fumaça: fases e amplitudes são constantes por
+  // partícula — pré-calculadas uma vez em vez de multiplicadas a cada frame.
+  const smokeTurbCache = useMemo(() => {
+    const c = new Float32Array(SMOKE_WAKE_COUNT * 4); // phaseX, phaseZ, ampX, ampZ
+    for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
+      const seed = smokeWakeSeeds[i * 3 + 1];
+      const turbAmp = smokeWakeSeeds[i * 3 + 2];
+      c[i * 4] = seed * 3.7;
+      c[i * 4 + 1] = seed * 5.1;
+      c[i * 4 + 2] = turbAmp;
+      c[i * 4 + 3] = turbAmp * 0.8;
+    }
+    return c;
+  }, [smokeWakeSeeds]);
+
+
   const lastProgressRef = useRef(0);
 
   // Eixo de lançamento unitário no frame do MUNDO, canonizado (SHELLCALC):
