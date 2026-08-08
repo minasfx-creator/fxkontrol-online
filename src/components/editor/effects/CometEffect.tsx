@@ -208,31 +208,34 @@ export default function CometEffect({
   // Posição + velocidade da cabeça em coordenadas LOCAIS ao grupo (que está em
   // world `position`). Gravidade é sempre world −Y; o Y local é clampado para
   // a cabeça nunca furar o solo.
-  const getHeadState = (prog: number) => {
+  // Estado da cabeça escrito em scratch (zero-GC). Antes cada chamada alocava
+  // um objeto literal — e havia 1 + SPARK_COUNT + SMOKE_WAKE_COUNT chamadas
+  // POR FRAME, por cometa (≈243 objetos/frame/disparo).
+  const _head = useMemo<HeadState>(
+    () => ({ headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 }),
+    [],
+  );
+
+  const writeHeadState = (prog: number, out: HeadState): HeadState => {
     const t = Math.max(0, prog) * flightTime;
     if (effectiveMode === 'waterfall') {
       const localY = waterfallApex - 0.5 * G * t * t;
-      const localX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
-      const localZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
-      return {
-        headX: localX,
-        headY: Math.max(groundLocalY, localY),
-        headZ: localZ,
-        vx: 0, vy: -G * t, vz: 0,
-      };
+      out.headX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
+      out.headY = Math.max(groundLocalY, localY);
+      out.headZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
+      out.vx = 0; out.vy = -G * t; out.vz = 0;
+      return out;
     }
 
     if (!ballistics) {
       // Legado: subida linear com queda amortecida (mantido para A/B).
       const riseDist = Math.max(0, v0 * t * 0.25);
       const worldDrop = 0.5 * G * t * t * 0.06;
-      const lx = axis.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
-      const ly = axis.y * riseDist - worldDrop;
-      const lz = axis.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
-      return {
-        headX: lx, headY: Math.max(groundLocalY, ly), headZ: lz,
-        vx: axis.x * v0, vy: axis.y * v0, vz: axis.z * v0,
-      };
+      out.headX = axis.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
+      out.headY = Math.max(groundLocalY, axis.y * riseDist - worldDrop);
+      out.headZ = axis.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+      out.vx = axis.x * v0; out.vy = axis.y * v0; out.vz = axis.z * v0;
+      return out;
     }
 
     // Massa pontual com arrasto + consumo do cometa (forma fechada).
@@ -242,21 +245,48 @@ export default function CometEffect({
     perpendicularBasis(axis, _perpR, _perpU);
     const wx = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
     const wz = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
-    const localX = _state.px + _perpR.x * wx + _perpU.x * wz;
-    const localY = _state.py + _perpR.y * wx + _perpU.y * wz;
-    const localZ = _state.pz + _perpR.z * wx + _perpU.z * wz;
-    return {
-      headX: localX,
-      headY: Math.max(groundLocalY, localY),
-      headZ: localZ,
-      vx: _state.vx, vy: _state.vy, vz: _state.vz,
-    };
+    out.headX = _state.px + _perpR.x * wx + _perpU.x * wz;
+    out.headY = Math.max(groundLocalY, _state.py + _perpR.y * wx + _perpU.y * wz);
+    out.headZ = _state.pz + _perpR.z * wx + _perpU.z * wz;
+    out.vx = _state.vx; out.vy = _state.vy; out.vz = _state.vz;
+    return out;
   };
 
-  const getHeadPos = (prog: number) => {
-    const s = getHeadState(prog);
-    return { headX: s.headX, headY: s.headY, headZ: s.headZ, maxT: flightTime };
-  };
+  // Os pontos de "detach" das faíscas e de spawn da fumaça são CONSTANTES no
+  // tempo (dependem só de detachT/spawnProgress e da trajetória). Antes eram
+  // resolvidos a cada frame: 242 soluções balísticas/frame/cometa jogadas fora.
+  // Agora são pré-calculados uma vez por trajetória.
+  const trajectoryKey = `${effectiveMode}|${v0}|${axis.x},${axis.y},${axis.z}|${flightTime}|${groundLocalY}|${ballistics}|${waterfallApex}`;
+
+  const sparkDetachCache = useMemo(() => {
+    const cache = new Float32Array(SPARK_COUNT * 6); // x,y,z,vx,vy,vz
+    const tmp: HeadState = { headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 };
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      writeHeadState(sparkSeeds[i * 6], tmp);
+      cache[i * 6] = tmp.headX;
+      cache[i * 6 + 1] = tmp.headY;
+      cache[i * 6 + 2] = tmp.headZ;
+      cache[i * 6 + 3] = tmp.vx;
+      cache[i * 6 + 4] = tmp.vy;
+      cache[i * 6 + 5] = tmp.vz;
+    }
+    return cache;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryKey, sparkSeeds, wobbleSeeds]);
+
+  const smokeSpawnCache = useMemo(() => {
+    const cache = new Float32Array(SMOKE_WAKE_COUNT * 3);
+    const tmp: HeadState = { headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 };
+    for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
+      writeHeadState(smokeWakeSeeds[i * 3], tmp);
+      cache[i * 3] = tmp.headX;
+      cache[i * 3 + 1] = tmp.headY;
+      cache[i * 3 + 2] = tmp.headZ;
+    }
+    return cache;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryKey, smokeWakeSeeds, wobbleSeeds]);
+
 
 
   useFrame((_, delta) => {
