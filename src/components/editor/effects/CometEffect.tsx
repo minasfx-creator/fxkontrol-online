@@ -451,16 +451,17 @@ export default function CometEffect({
         posArr[i * 3 + 1] = sparkY;
         posArr[i * 3 + 2] = sparkZ;
 
-        // Thermal color ramp: orange → red → charcoal
+        // Thermal color ramp: orange → red → charcoal (LUT pré-calculada).
         // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
         // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
         const sparkLife = Math.min(1, elapsed * 0.7);
-        const thermal = thermalColorRamp(1.0, 0.5, 0.1, sparkLife * 0.7 + 0.15, 1.0);
+        const lutIdx = ((sparkLife * (THERMAL_LUT_SIZE - 1)) | 0) * 3;
         const sparkFade = Math.max(0, 1 - sparkLife * sparkLife);
 
-        colArr[i * 3] = thermal.r * sparkFade;
-        colArr[i * 3 + 1] = thermal.g * sparkFade;
-        colArr[i * 3 + 2] = thermal.b * sparkFade;
+        colArr[i * 3] = _thermalLut[lutIdx] * sparkFade;
+        colArr[i * 3 + 1] = _thermalLut[lutIdx + 1] * sparkFade;
+        colArr[i * 3 + 2] = _thermalLut[lutIdx + 2] * sparkFade;
+
         
         // Per-particle size
         sizeArr[i] = sizeBase * (1 - sparkLife * 0.5);
