@@ -28,9 +28,32 @@ import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
 
+interface HeadState {
+  headX: number; headY: number; headZ: number;
+  vx: number; vy: number; vz: number;
+}
+
 // Pre-allocated objects for zero-GC per-frame
 const _worldPos = new THREE.Vector3();
 const _ribbonColor = new THREE.Color();
+const _detachVel = { x: 0, y: 0, z: 0 };
+
+// LUT térmica das faíscas: `thermalColorRamp` alocava um objeto por faísca por
+// frame (192/frame/cometa) e os argumentos só variam por `sparkLife`. Como a
+// curva é determinística, pré-calculamos 64 amostras uma única vez.
+const THERMAL_LUT_SIZE = 64;
+const _thermalLut = (() => {
+  const lut = new Float32Array(THERMAL_LUT_SIZE * 3);
+  for (let i = 0; i < THERMAL_LUT_SIZE; i++) {
+    const life = i / (THERMAL_LUT_SIZE - 1);
+    const c = thermalColorRamp(1.0, 0.5, 0.1, life * 0.7 + 0.15, 1.0);
+    lut[i * 3] = c.r;
+    lut[i * 3 + 1] = c.g;
+    lut[i * 3 + 2] = c.b;
+  }
+  return lut;
+})();
+
 
 export default function CometEffect({
   position,
@@ -208,31 +231,34 @@ export default function CometEffect({
   // Posição + velocidade da cabeça em coordenadas LOCAIS ao grupo (que está em
   // world `position`). Gravidade é sempre world −Y; o Y local é clampado para
   // a cabeça nunca furar o solo.
-  const getHeadState = (prog: number) => {
+  // Estado da cabeça escrito em scratch (zero-GC). Antes cada chamada alocava
+  // um objeto literal — e havia 1 + SPARK_COUNT + SMOKE_WAKE_COUNT chamadas
+  // POR FRAME, por cometa (≈243 objetos/frame/disparo).
+  const _head = useMemo<HeadState>(
+    () => ({ headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 }),
+    [],
+  );
+
+  const writeHeadState = (prog: number, out: HeadState): HeadState => {
     const t = Math.max(0, prog) * flightTime;
     if (effectiveMode === 'waterfall') {
       const localY = waterfallApex - 0.5 * G * t * t;
-      const localX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
-      const localZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
-      return {
-        headX: localX,
-        headY: Math.max(groundLocalY, localY),
-        headZ: localZ,
-        vx: 0, vy: -G * t, vz: 0,
-      };
+      out.headX = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX * 1.4;
+      out.headY = Math.max(groundLocalY, localY);
+      out.headZ = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ * 1.4;
+      out.vx = 0; out.vy = -G * t; out.vz = 0;
+      return out;
     }
 
     if (!ballistics) {
       // Legado: subida linear com queda amortecida (mantido para A/B).
       const riseDist = Math.max(0, v0 * t * 0.25);
       const worldDrop = 0.5 * G * t * t * 0.06;
-      const lx = axis.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
-      const ly = axis.y * riseDist - worldDrop;
-      const lz = axis.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
-      return {
-        headX: lx, headY: Math.max(groundLocalY, ly), headZ: lz,
-        vx: axis.x * v0, vy: axis.y * v0, vz: axis.z * v0,
-      };
+      out.headX = axis.x * riseDist + Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
+      out.headY = Math.max(groundLocalY, axis.y * riseDist - worldDrop);
+      out.headZ = axis.z * riseDist + Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
+      out.vx = axis.x * v0; out.vy = axis.y * v0; out.vz = axis.z * v0;
+      return out;
     }
 
     // Massa pontual com arrasto + consumo do cometa (forma fechada).
@@ -242,25 +268,52 @@ export default function CometEffect({
     perpendicularBasis(axis, _perpR, _perpU);
     const wx = Math.sin(prog * wobbleSeeds.freqX + wobbleSeeds.phaseX) * wobbleSeeds.ampX;
     const wz = Math.cos(prog * wobbleSeeds.freqZ + wobbleSeeds.phaseZ) * wobbleSeeds.ampZ;
-    const localX = _state.px + _perpR.x * wx + _perpU.x * wz;
-    const localY = _state.py + _perpR.y * wx + _perpU.y * wz;
-    const localZ = _state.pz + _perpR.z * wx + _perpU.z * wz;
-    return {
-      headX: localX,
-      headY: Math.max(groundLocalY, localY),
-      headZ: localZ,
-      vx: _state.vx, vy: _state.vy, vz: _state.vz,
-    };
+    out.headX = _state.px + _perpR.x * wx + _perpU.x * wz;
+    out.headY = Math.max(groundLocalY, _state.py + _perpR.y * wx + _perpU.y * wz);
+    out.headZ = _state.pz + _perpR.z * wx + _perpU.z * wz;
+    out.vx = _state.vx; out.vy = _state.vy; out.vz = _state.vz;
+    return out;
   };
 
-  const getHeadPos = (prog: number) => {
-    const s = getHeadState(prog);
-    return { headX: s.headX, headY: s.headY, headZ: s.headZ, maxT: flightTime };
-  };
+  // Os pontos de "detach" das faíscas e de spawn da fumaça são CONSTANTES no
+  // tempo (dependem só de detachT/spawnProgress e da trajetória). Antes eram
+  // resolvidos a cada frame: 242 soluções balísticas/frame/cometa jogadas fora.
+  // Agora são pré-calculados uma vez por trajetória.
+  const trajectoryKey = `${effectiveMode}|${v0}|${axis.x},${axis.y},${axis.z}|${flightTime}|${groundLocalY}|${ballistics}|${waterfallApex}`;
+
+  const sparkDetachCache = useMemo(() => {
+    const cache = new Float32Array(SPARK_COUNT * 6); // x,y,z,vx,vy,vz
+    const tmp: HeadState = { headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 };
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      writeHeadState(sparkSeeds[i * 6], tmp);
+      cache[i * 6] = tmp.headX;
+      cache[i * 6 + 1] = tmp.headY;
+      cache[i * 6 + 2] = tmp.headZ;
+      cache[i * 6 + 3] = tmp.vx;
+      cache[i * 6 + 4] = tmp.vy;
+      cache[i * 6 + 5] = tmp.vz;
+    }
+    return cache;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryKey, sparkSeeds, wobbleSeeds]);
+
+  const smokeSpawnCache = useMemo(() => {
+    const cache = new Float32Array(SMOKE_WAKE_COUNT * 3);
+    const tmp: HeadState = { headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 };
+    for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
+      writeHeadState(smokeWakeSeeds[i * 3], tmp);
+      cache[i * 3] = tmp.headX;
+      cache[i * 3 + 1] = tmp.headY;
+      cache[i * 3 + 2] = tmp.headZ;
+    }
+    return cache;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryKey, smokeWakeSeeds, wobbleSeeds]);
+
 
 
   useFrame((_, delta) => {
-    const { headX, headY, headZ, maxT } = getHeadPos(progress);
+    const { headX, headY, headZ } = writeHeadState(progress, _head);
     const time = performance.now() / 1000;
 
     // Wind
@@ -356,7 +409,15 @@ export default function CometEffect({
         const elapsed = (progress - detachT) * 2.8;
         const dragFactor = Math.pow(drag, elapsed * 60);
 
-        const detach = getHeadState(detachT);
+        // Ponto de detach pré-calculado (constante no tempo) — sem realocação
+        // nem re-solução balística por frame.
+        const dOff = i * 6;
+        const dX = sparkDetachCache[dOff];
+        const dY = sparkDetachCache[dOff + 1];
+        const dZ = sparkDetachCache[dOff + 2];
+        const dVX = sparkDetachCache[dOff + 3];
+        const dVY = sparkDetachCache[dOff + 4];
+        const dVZ = sparkDetachCache[dOff + 5];
         const spreadSpeed = 0.3 + hash01(seed) * 1.2;
 
         let sparkX: number, sparkY: number, sparkZ: number;
@@ -364,22 +425,21 @@ export default function CometEffect({
           // A faísca herda a velocidade da cabeça e é ejetada num cone ATRÁS
           // do vetor velocidade (Ohta et al.) — nunca num plano XZ fixo, que é
           // o que fazia o rastro parecer de cabeça pra baixo em tubo inclinado.
-          rearwardEjection(
-            { x: detach.vx, y: detach.vy, z: detach.vz },
-            spreadAngle, 0.45, _eject, _perpR, _perpU,
-          );
+          _detachVel.x = dVX; _detachVel.y = dVY; _detachVel.z = dVZ;
+          rearwardEjection(_detachVel, spreadAngle, 0.45, _eject, _perpR, _perpU);
           const inherit = 0.28 * dragFactor;
-          sparkX = detach.headX + (detach.vx * inherit + _eject.x * spreadSpeed) * elapsed
+          sparkX = dX + (dVX * inherit + _eject.x * spreadSpeed) * elapsed
             + windX * elapsed * elapsed * 0.3;
-          sparkY = detach.headY + (detach.vy * inherit + _eject.y * spreadSpeed) * elapsed
+          sparkY = dY + (dVY * inherit + _eject.y * spreadSpeed) * elapsed
             - 0.5 * G * elapsed * elapsed * 0.8;
-          sparkZ = detach.headZ + (detach.vz * inherit + _eject.z * spreadSpeed) * elapsed
+          sparkZ = dZ + (dVZ * inherit + _eject.z * spreadSpeed) * elapsed
             + windZ * elapsed * elapsed * 0.3;
         } else {
-          sparkX = detach.headX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
-          sparkY = detach.headY + GRAVITY * elapsed * elapsed * 0.4;
-          sparkZ = detach.headZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
+          sparkX = dX + Math.cos(spreadAngle) * spreadSpeed * elapsed * dragFactor + windX * elapsed * elapsed * 0.3;
+          sparkY = dY + GRAVITY * elapsed * elapsed * 0.4;
+          sparkZ = dZ + Math.sin(spreadAngle) * spreadSpeed * elapsed * dragFactor + windZ * elapsed * elapsed * 0.3;
         }
+
 
         if (sparkY < groundLocalY) {
           // Rest on ground — never under terrain.
@@ -391,16 +451,17 @@ export default function CometEffect({
         posArr[i * 3 + 1] = sparkY;
         posArr[i * 3 + 2] = sparkZ;
 
-        // Thermal color ramp: orange → red → charcoal
+        // Thermal color ramp: orange → red → charcoal (LUT pré-calculada).
         // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
         // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
         const sparkLife = Math.min(1, elapsed * 0.7);
-        const thermal = thermalColorRamp(1.0, 0.5, 0.1, sparkLife * 0.7 + 0.15, 1.0);
+        const lutIdx = ((sparkLife * (THERMAL_LUT_SIZE - 1)) | 0) * 3;
         const sparkFade = Math.max(0, 1 - sparkLife * sparkLife);
 
-        colArr[i * 3] = thermal.r * sparkFade;
-        colArr[i * 3 + 1] = thermal.g * sparkFade;
-        colArr[i * 3 + 2] = thermal.b * sparkFade;
+        colArr[i * 3] = _thermalLut[lutIdx] * sparkFade;
+        colArr[i * 3 + 1] = _thermalLut[lutIdx + 1] * sparkFade;
+        colArr[i * 3 + 2] = _thermalLut[lutIdx + 2] * sparkFade;
+
         
         // Per-particle size
         sizeArr[i] = sizeBase * (1 - sparkLife * 0.5);
@@ -439,14 +500,18 @@ export default function CometEffect({
           continue;
         }
 
-        const spawnPos = getHeadPos(spawnProg);
+        const spOff = i * 3;
+        const spawnX = smokeSpawnCache[spOff];
+        const spawnY = smokeSpawnCache[spOff + 1];
+        const spawnZ = smokeSpawnCache[spOff + 2];
         const turbX = Math.sin(time * 0.2 + seed * 3.7) * turbAmp;
         const turbZ = Math.cos(time * 0.15 + seed * 5.1) * turbAmp * 0.8;
 
-        sPos[i * 3] = spawnPos.headX + turbX + windX * smokeAge * 0.5;
+        sPos[i * 3] = spawnX + turbX + windX * smokeAge * 0.5;
         // Smoke drifts upward in world +Y, never below ground.
-        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnPos.headY + smokeAge * 0.15);
-        sPos[i * 3 + 2] = spawnPos.headZ + turbZ + windZ * smokeAge * 0.5;
+        sPos[i * 3 + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
+        sPos[i * 3 + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
+
 
         const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
         sCol[i * 3] = 0.3 * smokeFade;
@@ -465,7 +530,7 @@ export default function CometEffect({
   });
 
   const headFade = Math.max(0, 1 - progress * 0.5);
-  const { headX, headY, headZ } = getHeadPos(progress);
+  const { headX, headY, headZ } = writeHeadState(progress, _head);
   const screenBlend = useMemo(() => getThreeBlending('screen'), []);
   // launchPitch/launchHeading are now baked into upVec (world-frame trajectory),
   // so the root group is NOT rotated. This guarantees gravity stays in world -Y
