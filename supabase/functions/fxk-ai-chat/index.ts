@@ -23,6 +23,13 @@ serve(async (req) => {
     // on this project (signing-keys migration) and silently failed the gate before.
     const db = auth.client;
 
+    // Master/admin bypass: unlimited AI for platform admins (testing/master accounts).
+    const { data: isAdmin } = await db.rpc('has_role', {
+      _user_id: auth.userId,
+      _role: 'admin',
+    });
+
+    if (!isAdmin) {
     const { data: rpcAllowed, error: rpcError } = await db.rpc('has_active_subscription', {
       user_uuid: auth.userId,
       check_env: env,
@@ -69,6 +76,9 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    }
+
+
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
