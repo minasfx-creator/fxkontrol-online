@@ -165,6 +165,7 @@ const ContactShadowsLayer = lzn(() => import('./skycanvas/LightingSystem'), 'Con
 const DebugFeed = lzn(() => import('./skycanvas/LightingSystem'), 'DebugFeed');
 const GlobalIlluminationController = lzn(() => import('./skycanvas/LightingSystem'), 'GlobalIlluminationController');
 const LensFlareController = lzn(() => import('./skycanvas/LightingSystem'), 'LensFlareController');
+const BurstLightProbeController = lzn(() => import('./skycanvas/LightingSystem'), 'BurstLightProbeController');
 const GroundReflections = lzn(() => import('./skycanvas/LightingSystem'), 'GroundReflections');
 
 // estimateFireworkStarCost is a function, import eagerly from barrel (tiny)
@@ -1804,6 +1805,7 @@ export default function SkyCanvas() {
         <Suspense fallback={null}>
           <AdaptiveExposureController />
           {!environment.disableLighting && <GlobalIlluminationController />}
+          {!environment.disableLighting && <BurstLightProbeController />}
           {!google3DTilesEnabled && <GroundReflections />}
           {!environment.disableLighting && <LensFlareController />}
           <ContactShadowsLayer />
