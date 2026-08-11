@@ -33,7 +33,7 @@ const FLAGS = {
   /** HDR ember-tail decay uses pow(life,2.4) instead of linear */
   r_hdr_ember_tail: true,
   /** Ambient LightProbe driven by top-N luminous bursts */
-  r_lightprobe_from_bursts: false,
+  r_lightprobe_from_bursts: true,
   /** Realismo v3: corpo negro (Planckian) + resfriamento de Newton + silhueta alinhada a velocidade em tela + fumaca iluminada pelo burst. */
   r_star_realism_v3: true,
   r_star_ballistics_v1: true,

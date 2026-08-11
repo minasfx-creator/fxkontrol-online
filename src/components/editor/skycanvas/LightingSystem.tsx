@@ -28,6 +28,14 @@ import {
 } from './sharedState';
 
 import { setDebugExposure, setDebugBurstLoad, setDebugLOD, setDebugRendererInfo } from '../RenderDebugOverlay';
+import { isEnabled } from '@/lib/featureFlags';
+import {
+  createShL1,
+  rankBursts,
+  accumulateBurstSH,
+  relaxSH,
+  type ProbeBurstSample,
+} from '@/render/behavior/burstLightProbe';
 
 // ═══ Module-level singletons — Zero-GC reusable objects ═══
 const _flarePos = new THREE.Vector3();
@@ -187,6 +195,82 @@ export const GlobalIlluminationController = React.forwardRef<THREE.Group, {}>(fu
 
   return null;
 });
+
+// ═══════════════════════════════════════════════════════════════════════
+// BurstLightProbeController — ambiente SH (L1) dirigido pelos bursts mais
+// luminosos (flag r_lightprobe_from_bursts). Zero-GC: pool fixo de samples.
+// ═══════════════════════════════════════════════════════════════════════
+const PROBE_TOP_N = 6;
+const PROBE_WINDOW = 1.2; // s de contribuição por burst
+
+export const BurstLightProbeController = React.forwardRef<THREE.Group, {}>(function BurstLightProbeController(_props, _ref) {
+  const { scene } = useThree();
+  const enabled = isEnabled('r_lightprobe_from_bursts');
+  const probeRef = useRef<THREE.LightProbe | null>(null);
+  const shCurrent = useMemo(() => createShL1(), []);
+  const shTarget = useMemo(() => createShL1(), []);
+  const pool = useMemo<ProbeBurstSample[]>(
+    () => Array.from({ length: 64 }, () => ({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, intensity: 0 })),
+    []
+  );
+  const samples = useRef<ProbeBurstSample[]>([]);
+  const _probeColor = useMemo(() => new THREE.Color(), []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const probe = new THREE.LightProbe();
+    probe.intensity = 1;
+    scene.add(probe);
+    probeRef.current = probe;
+    return () => {
+      scene.remove(probe);
+      probeRef.current = null;
+    };
+  }, [scene, enabled]);
+
+  useFrame((_, delta) => {
+    const probe = probeRef.current;
+    if (!probe) return;
+
+    const { timelineItems, currentTime } = useProjectStore.getState();
+    const list = samples.current;
+    list.length = 0;
+
+    for (let i = 0; i < timelineItems.length && list.length < pool.length; i++) {
+      const item = timelineItems[i];
+      const elapsed = currentTime - item.startTime;
+      if (elapsed < 0 || elapsed > PROBE_WINDOW) continue;
+      const effect = getEffectById(item.effectId);
+      if (!effect || effect.type !== 'firework') continue;
+
+      const caliber = effect.caliber || 4;
+      const decay = 1 - elapsed / PROBE_WINDOW;
+      _probeColor.set(effect.color);
+      const s = pool[list.length];
+      s.x = item.position.x;
+      s.y = item.position.y + getBreakHeight(caliber);
+      s.z = item.position.z;
+      s.r = _probeColor.r;
+      s.g = _probeColor.g;
+      s.b = _probeColor.b;
+      s.intensity = decay * decay * (0.35 + caliber / 12);
+      list.push(s);
+    }
+
+    accumulateBurstSH(rankBursts(list, PROBE_TOP_N), shTarget);
+    relaxSH(shCurrent, shTarget, delta);
+
+    const c = probe.sh.coefficients;
+    c[0].set(shCurrent[0], shCurrent[1], shCurrent[2]);
+    c[1].set(shCurrent[3], shCurrent[4], shCurrent[5]);
+    c[2].set(shCurrent[6], shCurrent[7], shCurrent[8]);
+    c[3].set(shCurrent[9], shCurrent[10], shCurrent[11]);
+  });
+
+  return null;
+});
+
+
 
 // ═══════════════════════════════════════════════════════════════════════
 // LensFlareController — cinematic optics on bright bursts
