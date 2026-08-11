@@ -6,6 +6,7 @@ import { fastCos, fastSin } from '@/lib/trigLut';
 
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
+import { emberTail } from '@/render/behavior/emberTail';
 import {
   createShellBurst,
   stepParticle,
@@ -409,6 +410,7 @@ export default function ShellBurstRenderer({
   // Flags e perfil fisico resolvidos uma vez (usados ja na semeadura das particulas).
   const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
   const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
+  const emberTailOn = useMemo(() => isEnabled('r_hdr_ember_tail'), []);
   const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
   const trailDragFactor = useMemo(() => relativeTrailDragFactor(pattern), [pattern]);
   const pointsRef = useRef<THREE.Points>(null);
@@ -817,11 +819,13 @@ export default function ShellBurstRenderer({
           g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
           // Afterglow: brasa nao apaga em degrau — cai exponencial com cauda.
           const lr = g.life / g.maxLife;
-          g.brightness = Math.max(0, Math.exp(-2.2 * lr) * (1 - lr * lr * 0.85));
+          g.brightness = emberTailOn
+            ? emberTail(lr, true)
+            : Math.max(0, Math.exp(-2.2 * lr) * (1 - lr * lr * 0.85));
         } else {
           g.vy += GRAVITY * dt * 0.5;
           g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
-          g.brightness = Math.max(0, 1 - g.life / g.maxLife);
+          g.brightness = emberTail(g.life / g.maxLife, emberTailOn);
         }
         if (g.life > g.maxLife) {
           const last = glitterCount.current - 1;
