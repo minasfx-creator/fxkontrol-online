@@ -819,11 +819,13 @@ export default function ShellBurstRenderer({
           g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
           // Afterglow: brasa nao apaga em degrau — cai exponencial com cauda.
           const lr = g.life / g.maxLife;
-          g.brightness = Math.max(0, Math.exp(-2.2 * lr) * (1 - lr * lr * 0.85));
+          g.brightness = emberTailOn
+            ? emberTail(lr, true)
+            : Math.max(0, Math.exp(-2.2 * lr) * (1 - lr * lr * 0.85));
         } else {
           g.vy += GRAVITY * dt * 0.5;
           g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
-          g.brightness = Math.max(0, 1 - g.life / g.maxLife);
+          g.brightness = emberTail(g.life / g.maxLife, emberTailOn);
         }
         if (g.life > g.maxLife) {
           const last = glitterCount.current - 1;
