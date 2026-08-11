@@ -28,6 +28,14 @@ import {
 } from './sharedState';
 
 import { setDebugExposure, setDebugBurstLoad, setDebugLOD, setDebugRendererInfo } from '../RenderDebugOverlay';
+import { isEnabled } from '@/lib/featureFlags';
+import {
+  createShL1,
+  rankBursts,
+  accumulateBurstSH,
+  relaxSH,
+  type ProbeBurstSample,
+} from '@/render/behavior/burstLightProbe';
 
 // ═══ Module-level singletons — Zero-GC reusable objects ═══
 const _flarePos = new THREE.Vector3();
