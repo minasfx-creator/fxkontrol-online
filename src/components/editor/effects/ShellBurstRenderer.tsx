@@ -6,6 +6,7 @@ import { fastCos, fastSin } from '@/lib/trigLut';
 
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
+import { emberTail } from '@/render/behavior/emberTail';
 import {
   createShellBurst,
   stepParticle,
