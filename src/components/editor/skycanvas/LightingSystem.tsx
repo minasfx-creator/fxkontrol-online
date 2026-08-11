@@ -261,10 +261,10 @@ export const BurstLightProbeController = React.forwardRef<THREE.Group, {}>(funct
     relaxSH(shCurrent, shTarget, delta);
 
     const c = probe.sh.coefficients;
-    c[0].setRGB(shCurrent[0], shCurrent[1], shCurrent[2]);
-    c[1].setRGB(shCurrent[3], shCurrent[4], shCurrent[5]);
-    c[2].setRGB(shCurrent[6], shCurrent[7], shCurrent[8]);
-    c[3].setRGB(shCurrent[9], shCurrent[10], shCurrent[11]);
+    c[0].set(shCurrent[0], shCurrent[1], shCurrent[2]);
+    c[1].set(shCurrent[3], shCurrent[4], shCurrent[5]);
+    c[2].set(shCurrent[6], shCurrent[7], shCurrent[8]);
+    c[3].set(shCurrent[9], shCurrent[10], shCurrent[11]);
   });
 
   return null;
