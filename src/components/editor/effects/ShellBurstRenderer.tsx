@@ -410,6 +410,7 @@ export default function ShellBurstRenderer({
   // Flags e perfil fisico resolvidos uma vez (usados ja na semeadura das particulas).
   const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
   const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
+  const emberTailOn = useMemo(() => isEnabled('r_hdr_ember_tail'), []);
   const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
   const trailDragFactor = useMemo(() => relativeTrailDragFactor(pattern), [pattern]);
   const pointsRef = useRef<THREE.Points>(null);
