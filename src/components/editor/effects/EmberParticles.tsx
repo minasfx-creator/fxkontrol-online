@@ -3,6 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { temporalFlicker, hash01 } from '@/lib/pyroNoise';
+import { isEnabled } from '@/lib/featureFlags';
+import { emberTail } from '@/render/behavior/emberTail';
+
+const EMBER_TAIL_HDR = isEnabled('r_hdr_ember_tail');
 
 const EMBER_COUNT = 240;
 
@@ -91,7 +95,9 @@ function EmberParticlesInner({
       posArr[i3 + 2] = seed.z + seed.driftZ * age * dragFactor + Math.cos(time * 0.2 + i * 1.1) * 0.4 + windZ * age * 25;
 
       const lifeFrac = age / seed.lt;
-      const fadeCurve = Math.pow(Math.max(0, 1 - lifeFrac), 0.35);
+      const fadeCurve = EMBER_TAIL_HDR
+        ? emberTail(lifeFrac, true)
+        : Math.pow(Math.max(0, 1 - lifeFrac), 0.35);
       const flicker = temporalFlicker(seed.noiseSeed, time, 0.58, 0.35, 0.4);
       // Stochastic reignition via hash noise instead of predictable sin()
       const reignitionHash = hash01(seed.noiseSeed + Math.floor(time * 3) * 7.13);
