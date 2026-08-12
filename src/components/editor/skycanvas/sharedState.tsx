@@ -7,7 +7,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { getEffectById as getEffectByIdFromMap } from '@/data/effectLibraryMap';
 import { getCompound, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
-import { getBreakHeight } from '@/lib/pyroPhysics';
+import { getBreakHeight, getTypedPrefire } from '@/lib/pyroPhysics';
 
 // ═══ Module-level active burst counter for conditional PostProcessing ═══
 let _activeBurstCount = 0;
@@ -36,32 +36,40 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
   for (let i = 0; i < timelineItems.length; i++) {
     const item = timelineItems[i];
     const elapsed = currentTime - item.startTime;
-    if (elapsed < 0 || elapsed > 2.0) continue;
+    if (elapsed < 0 || elapsed > 4.0) continue;
+
+    const effect = getEffectById(item.effectId);
+    const isFirework = !!effect && effect.type === 'firework';
+    const caliber = effect?.caliber || 4;
+    // Aerial shells only illuminate the scene AFTER the lift (prefire) —
+    // never at cue time, otherwise the ground lights up before launch.
+    const prefire = isFirework ? getTypedPrefire('shell', caliber, effect!.prefire) : 0;
+    const burstElapsed = elapsed - prefire;
+    if (burstElapsed < 0 || burstElapsed > 2.0) continue;
 
     activeBursts++;
-    luminance += elapsed < 0.5 ? 1.5 : 0.3;
+    luminance += burstElapsed < 0.5 ? 1.5 : 0.3;
 
-    if (elapsed < 0.05) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        freshBursts.push({
-          x: item.position.x,
-          y: item.position.y,
-          z: item.position.z,
-          color: effect.color,
-          caliber: effect.caliber || 4,
-          effectId: effect.id,
-        });
-      }
+    if (!isFirework || !effect) continue;
+
+    // Light originates at the break altitude, not at the launch pad.
+    const burstY = item.position.y + (prefire > 0 ? getBreakHeight(caliber) : 0);
+
+    if (burstElapsed < 0.05) {
+      freshBursts.push({
+        x: item.position.x,
+        y: burstY,
+        z: item.position.z,
+        color: effect.color,
+        caliber,
+        effectId: effect.id,
+      });
     }
 
-    if (elapsed < 0.3) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        const intensity = 0.4 * (1 - elapsed / 0.3);
-        scatterColors.push({ color: effect.color, intensity });
-        scatterMax = Math.max(scatterMax, intensity);
-      }
+    if (burstElapsed < 0.3) {
+      const intensity = 0.4 * (1 - burstElapsed / 0.3);
+      scatterColors.push({ color: effect.color, intensity });
+      scatterMax = Math.max(scatterMax, intensity);
     }
   }
 
