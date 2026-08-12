@@ -17,6 +17,7 @@ const AppRouter = (window as any).electronBridge ? HashRouter : BrowserRouter;
 
 // Lazy-loaded pages
 const Index = lazy(() => import("./pages/Index"));
+const Landing = lazy(() => import("./pages/Landing"));
 const PCBViewer = lazy(() => import("./pages/PCBViewer"));
 const CommandCenter = lazy(() => import("./pages/CommandCenter"));
 const ShowTestSimulator = lazy(() => import("./pages/ShowTestSimulator"));
@@ -79,6 +80,7 @@ function App() {
             <PageTransitionOverlay />
             <Suspense fallback={<Fallback />}>
               <Routes>
+                <Route path="/" element={<Landing />} />
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
@@ -96,7 +98,6 @@ function App() {
                   </ProtectedRoute>
                 } />
                 <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                  <Route path="/" element={<Navigate to="/editor" replace />} />
                   <Route path="/editor" element={<Index />} />
                   <Route path="/command" element={<CommandCenter />} />
                   <Route path="/show-test" element={<ShowTestSimulator />} />
