@@ -6,6 +6,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Seo } from '@/components/Seo';
+import { LeadCaptureForm } from '@/components/LeadCaptureForm';
 import { useAuth } from '@/hooks/useAuth';
 import { PLANS } from '@/lib/plansCatalog';
 import fxkLogo from '@/assets/fxk-logo-tactical.png';
@@ -256,6 +257,17 @@ export default function Landing() {
         <Button asChild size="lg" className="gap-2 h-12">
           <Link to="/auth"><Flame className="h-4 w-4" />Criar conta e começar grátis</Link>
         </Button>
+      </section>
+
+      {/* Captura de leads */}
+      <section id="contato" className="relative z-10 px-4 sm:px-8 pb-20 max-w-2xl mx-auto space-y-5">
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-bold">Fale com a equipe</h2>
+          <p className="text-sm text-muted-foreground">
+            Deixe seu contato e receba uma demonstração guiada com o seu hardware.
+          </p>
+        </div>
+        <LeadCaptureForm />
       </section>
 
       {/* Footer */}
