@@ -258,6 +258,17 @@ export default function Landing() {
         </Button>
       </section>
 
+      {/* Captura de leads */}
+      <section id="contato" className="relative z-10 px-4 sm:px-8 pb-20 max-w-2xl mx-auto space-y-5">
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-bold">Fale com a equipe</h2>
+          <p className="text-sm text-muted-foreground">
+            Deixe seu contato e receba uma demonstração guiada com o seu hardware.
+          </p>
+        </div>
+        <LeadCaptureForm />
+      </section>
+
       {/* Footer */}
       <footer className="relative z-10 border-t border-primary/10 px-4 sm:px-8 py-8 text-center space-y-3">
         <img src={minasfxLogo} alt="Minas FX" className="h-6 object-contain mx-auto opacity-30" />
