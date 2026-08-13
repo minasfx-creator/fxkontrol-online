@@ -44,7 +44,11 @@ export function LeadCaptureForm() {
     }
     setErrors({});
     setLoading(true);
-    const { error } = await supabase.from('early_access_signups').insert({
+    // Tipos gerados ainda não expõem esta tabela pública de leads.
+    const leadsTable = (supabase as unknown as {
+      from: (t: string) => { insert: (v: Record<string, unknown>) => Promise<{ error: { message: string } | null }> };
+    }).from('early_access_signups');
+    const { error } = await leadsTable.insert({
       name: parsed.data.name,
       email: parsed.data.email,
       company: parsed.data.company || null,
