@@ -6,6 +6,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Seo } from '@/components/Seo';
+import { LeadCaptureForm } from '@/components/LeadCaptureForm';
 import { useAuth } from '@/hooks/useAuth';
 import { PLANS } from '@/lib/plansCatalog';
 import fxkLogo from '@/assets/fxk-logo-tactical.png';
