@@ -10,18 +10,14 @@ import { useRenderCounter } from '@/hooks/useRenderCounter';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
-import { useProjectStore } from '@/store/useProjectStore';
-import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { useSceneStore } from '@/store/useSceneStore';
 import { createExposureController, updateExposure, flashEvent } from '@/render_ultra/postprocessing/exposure';
 import { GlobalIlluminationSystem } from '@/render_ultra/lighting/globalIllumination';
 import { createLensFlareSprite, flashLensFlare, decayLensFlare } from '@/render_ultra/postprocessing/lensFlare';
-import { getBreakHeight } from '@/lib/pyroPhysics';
 import { setAdaptivePipelineState } from '@/lib/niagaraBlenderRules';
 import { updateAdaptiveLOD } from '@/hooks/useLOD';
 import {
   hexToCompound,
-  getEffectById,
   getActiveBurstScan,
   getSkyScatterUniforms,
   setAdaptiveExposureValue,
@@ -49,35 +45,12 @@ const _giProbeColor = new THREE.Color();
 export const AdaptiveExposureController = React.forwardRef<THREE.Group, {}>(function AdaptiveExposureController(_props, _ref) {
   useRenderCounter('AdaptiveExposure');
   const exposureRef = useRef(createExposureController());
-  const _scatterAccum = useMemo(() => new THREE.Color(), []);
-  const _tmpColor = useMemo(() => new THREE.Color(), []);
 
   useFrame(({ gl }, delta) => {
     const state = exposureRef.current;
-    const { timelineItems, currentTime } = useProjectStore.getState();
-    let luminance = 0;
-    let activeBursts = 0;
-    _scatterAccum.setRGB(0, 0, 0);
-    let scatterMax = 0;
-
-    for (let i = 0; i < timelineItems.length; i++) {
-      const item = timelineItems[i];
-      const elapsed = currentTime - item.startTime;
-      if (elapsed < 0 || elapsed > 2.0) continue;
-
-      activeBursts++;
-      // Clamped per-burst luminance — was 3.0, now 1.5 max
-      luminance += elapsed < 0.5 ? 1.5 : 0.3;
-
-      if (elapsed < 0.3) {
-        const effect = getEffectById(item.effectId);
-        if (effect && effect.type === 'firework') {
-          const intensity = 0.4 * (1 - elapsed / 0.3);
-          _scatterAccum.add(_tmpColor.set(effect.color).multiplyScalar(Math.min(intensity * 0.3, 0.15)));
-          scatterMax = Math.max(scatterMax, intensity);
-        }
-      }
-    }
+    const scan = getActiveBurstScan();
+    const activeBursts = scan.activeBursts;
+    let luminance = scan.luminance;
 
     const burstLoad = THREE.MathUtils.clamp(activeBursts / 6, 0, 1);
     // Total luminance capped at 6.0 — was 15
@@ -99,9 +72,9 @@ export const AdaptiveExposureController = React.forwardRef<THREE.Group, {}>(func
 
     const skyScatter = getSkyScatterUniforms();
     if (skyScatter) {
-      if (scatterMax > 0.05) {
-        skyScatter.uExplosionScatter.value.copy(_scatterAccum);
-        skyScatter.uScatterIntensity.value = scatterMax;
+      if (scan.scatterMax > 0.05) {
+        skyScatter.uExplosionScatter.value.copy(scan.scatterColor);
+        skyScatter.uScatterIntensity.value = scan.scatterMax;
       } else {
         skyScatter.uScatterIntensity.value *= Math.max(0, 1 - delta * 3);
       }
@@ -232,28 +205,23 @@ export const BurstLightProbeController = React.forwardRef<THREE.Group, {}>(funct
     const probe = probeRef.current;
     if (!probe) return;
 
-    const { timelineItems, currentTime } = useProjectStore.getState();
     const list = samples.current;
     list.length = 0;
+    const scan = getActiveBurstScan();
 
-    for (let i = 0; i < timelineItems.length && list.length < pool.length; i++) {
-      const item = timelineItems[i];
-      const elapsed = currentTime - item.startTime;
-      if (elapsed < 0 || elapsed > PROBE_WINDOW) continue;
-      const effect = getEffectById(item.effectId);
-      if (!effect || effect.type !== 'firework') continue;
-
-      const caliber = effect.caliber || 4;
-      const decay = 1 - elapsed / PROBE_WINDOW;
-      _probeColor.set(effect.color);
+    for (let i = 0; i < scan.illuminatingBursts.length && list.length < pool.length; i++) {
+      const burst = scan.illuminatingBursts[i];
+      if (burst.burstElapsed > PROBE_WINDOW) continue;
+      const decay = 1 - burst.burstElapsed / PROBE_WINDOW;
+      _probeColor.set(burst.color);
       const s = pool[list.length];
-      s.x = item.position.x;
-      s.y = item.position.y + getBreakHeight(caliber);
-      s.z = item.position.z;
+      s.x = burst.x;
+      s.y = burst.y;
+      s.z = burst.z;
       s.r = _probeColor.r;
       s.g = _probeColor.g;
       s.b = _probeColor.b;
-      s.intensity = decay * decay * (0.35 + caliber / 12);
+      s.intensity = decay * decay * burst.energy;
       list.push(s);
     }
 
@@ -303,23 +271,13 @@ export const LensFlareController = React.forwardRef<THREE.Group, {}>(function Le
       decayLensFlare(sprite, delta, 3);
     }
 
-    const { timelineItems, currentTime } = useProjectStore.getState();
-    for (let i = 0; i < timelineItems.length; i++) {
-      const item = timelineItems[i];
-      const elapsed = currentTime - item.startTime;
-      if (elapsed >= 0 && elapsed < 0.03) {
-        const effect = getEffectById(item.effectId);
-        if (effect && effect.type === 'firework') {
-          const caliber = effect.caliber || 4;
-          const breakH = getBreakHeight(caliber);
-          _flarePos.set(item.position.x, item.position.y + breakH, item.position.z);
-          const caliberScale = caliber / 6;
-          const sprite = sprites[poolIdx.current % sprites.length];
-          _flareColor.set(effect.color);
-          flashLensFlare(sprite, _flarePos, Math.min(1, 0.5 * caliberScale), _flareColor);
-          poolIdx.current++;
-        }
-      }
+    const scan = getActiveBurstScan();
+    for (const burst of scan.freshBursts) {
+      _flarePos.set(burst.x, burst.y, burst.z);
+      const sprite = sprites[poolIdx.current % sprites.length];
+      _flareColor.set(burst.color);
+      flashLensFlare(sprite, _flarePos, Math.min(1, 0.5 * burst.energy), _flareColor);
+      poolIdx.current++;
     }
   });
 
@@ -351,20 +309,14 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
     const u = uniformsRef.current;
     u.uTime.value = clock.getElapsedTime();
 
-    const { timelineItems, currentTime } = useProjectStore.getState();
     let flashIntensity = 0;
     const _reusableColor = u.uReflectionColor.value;
+    const scan = getActiveBurstScan();
 
-    for (let i = 0; i < timelineItems.length; i++) {
-      const item = timelineItems[i];
-      const elapsed = currentTime - item.startTime;
-      if (elapsed >= 0 && elapsed < 0.3) {
-        const effect = getEffectById(item.effectId);
-        if (effect && effect.type === 'firework') {
-          _reusableColor.set(effect.color);
-          flashIntensity = Math.max(flashIntensity, 1.0 * (1 - elapsed / 0.3));
-        }
-      }
+    for (const burst of scan.illuminatingBursts) {
+      if (burst.phase !== 'break') continue;
+      if (burst.intensity > flashIntensity) _reusableColor.set(burst.color);
+      flashIntensity = Math.max(flashIntensity, burst.intensity * burst.energy);
     }
 
     if (flashIntensity > 0.1) {

@@ -5,9 +5,9 @@ import {
   getStarLifetime,
   getMortarVelocity,
   createMultiBreakTimings,
-  GRAVITY,
   type BurstPattern,
 } from '@/lib/pyroPhysics';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
 import { useSceneStore } from '@/store/useSceneStore';
 import PrefireShell from './PrefireShell';
 import ShellBurstRenderer from './ShellBurstRenderer';
@@ -80,18 +80,14 @@ function SingleShellLifecycle({
   if (elapsed < 0 || elapsed > smokeEnd) return null;
 
   // Calculate burst position
-  const pitchRad = (shell.pitch || 85) * (Math.PI / 180);
-  const headingRad = (shell.heading || 0) * (Math.PI / 180);
-  const dirX = Math.sin(headingRad) * Math.cos(pitchRad);
-  const dirY = Math.sin(pitchRad);
-  const dirZ = -Math.cos(headingRad) * Math.cos(pitchRad);
+  const launchAxis = resolveLaunchAxis(shell.heading || 0, shell.pitch ?? 85, shell.angleOffset || 0, 40);
 
   const t = liftTime;
-  const dist = Math.min(breakH, v0 * t + 0.5 * GRAVITY * t * t);
+  const dist = Math.min(breakH, v0 * t - 0.5 * 9.81 * t * t);
   const burstPos: [number, number, number] = [
-    shell.position[0] + dirX * dist,
-    shell.position[1] + dirY * dist,
-    shell.position[2] + dirZ * dist,
+    shell.position[0] + launchAxis.x * dist,
+    shell.position[1] + launchAxis.y * dist,
+    shell.position[2] + launchAxis.z * dist,
   ];
 
   return (
@@ -105,6 +101,7 @@ function SingleShellLifecycle({
           caliber={shell.caliber}
           heading={shell.heading}
           pitch={shell.pitch}
+          angleOffset={shell.angleOffset}
         />
       )}
 
@@ -119,7 +116,7 @@ function SingleShellLifecycle({
               const heightFactor = mb.height / breakH;
               const mbPos: [number, number, number] = [
                 burstPos[0],
-                shell.position[1] + dirY * dist * heightFactor,
+                 shell.position[1] + launchAxis.y * dist * heightFactor,
                 burstPos[2],
               ];
               return (

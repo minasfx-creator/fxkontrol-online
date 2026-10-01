@@ -76,11 +76,10 @@ function applyPTS(pan: number, tilt: number): Vec3 {
   const t = tilt * DEG;
   const p = pan * DEG;
   // Ry(pan) · Rx(tilt) · (0, 1, 0)
-  //   Rx(tilt)·(0,1,0)     = (0, cos t, sin t)
-  //   Ry(pan)·(0,cos t,sin t) = (sin p · sin t, cos t, cos p · sin t)
+  // World convention matches resolveLaunchAxis: positive tilt at pan=0 points -Z.
   const x = Math.sin(p) * Math.sin(t);
   const y = Math.cos(t);
-  const z = Math.cos(p) * Math.sin(t);
+  const z = -Math.cos(p) * Math.sin(t);
   return { x, y, z };
 }
 
