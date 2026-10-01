@@ -393,10 +393,12 @@ export default function CometEffect({
       haloMatRef.current.opacity = 0.12 * liveFade;
     }
 
-    // ── Luz dinâmica da cabeça (ilumina solo/fumaça durante a subida) ──
+    // ── Luz moderada da cabeça; o clarão forte fica restrito à ignição/break. ──
     if (headLightRef.current) {
       headLightRef.current.position.set(headX, headY, headZ);
-      headLightRef.current.intensity = caliber * 2.2 * liveFade * combFlicker;
+      const worldHeight = Math.max(0, position[1] + headY);
+      const heightGate = THREE.MathUtils.smoothstep(worldHeight, 3, 24);
+      headLightRef.current.intensity = caliber * 0.18 * liveFade * combFlicker * heightGate;
       headLightRef.current.visible = liveFade > 0.02;
     }
 
@@ -635,7 +637,7 @@ export default function CometEffect({
         ref={headLightRef}
         color={color}
         intensity={0}
-        distance={18 + caliber * 6}
+        distance={8 + caliber * 3}
         decay={2}
       />
 

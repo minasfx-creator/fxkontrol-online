@@ -5,6 +5,7 @@ import { getMortarVelocity, getBreakHeight, getLiftTime, GRAVITY } from '@/lib/p
 import { hash01 } from '@/lib/pyroNoise';
 import { isEnabled } from '@/lib/featureFlags';
 import { getFwsimGraphics, sampleCurve } from '@/data/fwsimGraphicsConfig';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
 
 
 const TRAIL_PARTICLES = 80;
@@ -84,6 +85,7 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   caliber?: number;
   heading?: number;
   pitch?: number;
+  angleOffset?: number;
 }>(function PrefireShell({
   position,
   color,
@@ -91,6 +93,7 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   caliber = 4,
   heading = 0,
   pitch = 85,
+  angleOffset = 0,
 }, _ref) {
   const trailPointsRef = useRef<THREE.Points>(null);
   const sparkPointsRef = useRef<THREE.Points>(null);
@@ -100,17 +103,11 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   const liftTime = useMemo(() => getLiftTime(caliber), [caliber]);
 
   // Memoized launch direction (Fix 3)
-  const { pitchRad, headingRad, dirX, dirY, dirZ } = useMemo(() => {
-    const pRad = (pitch || 85) * (Math.PI / 180);
-    const hRad = (heading || 0) * (Math.PI / 180);
-    return {
-      pitchRad: pRad,
-      headingRad: hRad,
-      dirX: Math.sin(hRad) * Math.cos(pRad),
-      dirY: Math.sin(pRad),
-      dirZ: -Math.cos(hRad) * Math.cos(pRad),
-    };
-  }, [heading, pitch]);
+  const launchAxis = useMemo(
+    () => resolveLaunchAxis(heading || 0, pitch ?? 85, angleOffset, 40),
+    [heading, pitch, angleOffset],
+  );
+  const { x: dirX, y: dirY, z: dirZ } = launchAxis;
 
   // Pre-allocate trail buffers
   const trailBuffers = useMemo(() => ({

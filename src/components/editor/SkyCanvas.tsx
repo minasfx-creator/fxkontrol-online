@@ -142,7 +142,6 @@ import {
   WebGLErrorBoundary,
   GRAVITY,
   _posQuat, _effQuat, _pitchQuat, _posEuler, _effEuler, _launchDir, _pitchAxis,
-  type ActiveBurstScanResult,
 } from './skycanvas/sharedState';
 
 // ═══ Lazy-loaded subsystem chunks ═══
@@ -173,11 +172,6 @@ import { estimateFireworkStarCost } from './skycanvas/FireworkRenderer';
 
 // Re-export for external consumers
 export function getActiveBurstCount() { return _getActiveBurstCount(); }
-
-// Module-level refs shared between SkyGradient / AdaptiveExposure / fireworks
-let _skyScatterUniforms_local: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-let _adaptiveExposure_local = 1.2;
-let _activeBurstScan_local: ActiveBurstScanResult | null = null;
 
 // lumaTonemapScale REMOVED — PostProcessing ACES Filmic is the single tonemap pass
 
@@ -289,6 +283,14 @@ const PlaybackClock = React.forwardRef<any>(function PlaybackClock(_props, _ref)
 
   return null;
 });
+
+/** Runs before every lighting consumer so they all read one immutable frame snapshot. */
+function ActiveBurstFrameScanner() {
+  useFrame(() => {
+    runActiveBurstScan();
+  }, -100);
+  return null;
+}
 /**
  * HardeningWatchdog — feeds FPS/renderer metrics to the hardening engine each frame.
  * Runs inside the R3F Canvas context.
@@ -480,12 +482,6 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
     return this.props.children;
   }
 }
-
-// Module-level refs — local aliases for backward compat within this file
-let _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-let _adaptiveExposure = 1.2;
-let _activeBurstScan: ActiveBurstScanResult | null = null;
-let _activeBurstCount = 0;
 
 // FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
@@ -1798,6 +1794,7 @@ export default function SkyCanvas() {
         {groundMode && <GroundControls onSpeedChange={flySpeedCb} />}
 
         <ContextLossGuard recoveringRef={recoveringContextRef} onRemount={handleContextRemount} />
+        <ActiveBurstFrameScanner />
         <HardeningWatchdog />
         <FXKQualityController />
         <SceneLighting />
@@ -1869,7 +1866,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_activeBurstCount, 8) : _activeBurstCount} />}
+          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_getActiveBurstCount(), 8) : _getActiveBurstCount()} />}
         </SubsystemBoundary>
         {!isLowTierMobile && <StressTestFireworks />}
         
