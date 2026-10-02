@@ -19,6 +19,7 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { useLOD } from '@/hooks/useLOD';
 import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
@@ -71,13 +72,6 @@ import { useRenderCounter } from '@/hooks/useRenderCounter';
 // ═══════════════════════════════════════════════════════════════════════
 // GC-free pre-allocated singletons for render loop
 // ═══════════════════════════════════════════════════════════════════════
-const _rPosEuler = new THREE.Euler();
-const _rPosQuat = new THREE.Quaternion();
-const _rLaunchDir = new THREE.Vector3();
-const _rPitchAxis = new THREE.Vector3();
-const _rPitchQuat = new THREE.Quaternion();
-const _rEffEuler = new THREE.Euler();
-const _rEffQuat = new THREE.Quaternion();
 const _smokeBlendColor = new THREE.Color();
 const _smokeGrayTarget = new THREE.Color(0.35, 0.30, 0.25);
 const _smokeBlendResult = new THREE.Color();
@@ -1674,30 +1668,21 @@ export function TimelineEffects() {
         const isShell = pt === 'shell' || pt === 'single_shot';
         const realBreakHeight = getBreakHeight(caliber) * effectScale;
         
-        const posHeadingRad = (launchHeading || 0) * (Math.PI / 180);
-        const posPitchRad = (launchPitch || 85) * (Math.PI / 180);
-        
-        const effPan = (item.pan ?? 90) * (Math.PI / 180);
-        const effTilt = (item.tilt ?? 0) * (Math.PI / 180);
-        
-        // GC-free: reuse pre-allocated singletons (synchronous per-burst, safe)
-        _rPosEuler.set(0, -posHeadingRad, 0, 'YZX');
-        _rPosQuat.setFromEuler(_rPosEuler);
-        _rPitchAxis.set(1, 0, 0).applyQuaternion(_rPosQuat);
-        _rPitchQuat.setFromAxisAngle(_rPitchAxis, -(Math.PI / 2 - posPitchRad));
-        _rPosQuat.multiply(_rPitchQuat);
-        
-        _rEffEuler.set(effTilt, effPan - Math.PI / 2, 0, 'YXZ');
-        _rEffQuat.setFromEuler(_rEffEuler);
-        
-        _rPosQuat.multiply(_rEffQuat);
-        _rLaunchDir.set(0, 1, 0).applyQuaternion(_rPosQuat).normalize();
+        // A posição do break usa o mesmo vetor canônico da subida, das caudas
+        // e do snapshot de iluminação. Pan/Tilt/Spin orientam o efeito após o
+        // break, mas não podem inverter a trajetória física da bomba.
+        const canonicalLaunch = resolveLaunchAxis(
+          launchHeading || 0,
+          launchPitch ?? 85,
+          effect.angleOffset || 0,
+          40,
+        );
         
         const burstPos: [number, number, number] = isShell
           ? [
-              pos[0] + _rLaunchDir.x * realBreakHeight,
-              pos[1] + _rLaunchDir.y * realBreakHeight,
-              pos[2] + _rLaunchDir.z * realBreakHeight,
+              pos[0] + canonicalLaunch.x * realBreakHeight,
+              pos[1] + canonicalLaunch.y * realBreakHeight,
+              pos[2] + canonicalLaunch.z * realBreakHeight,
             ]
           : pos;
 
