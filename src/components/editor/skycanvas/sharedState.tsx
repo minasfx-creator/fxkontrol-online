@@ -9,6 +9,8 @@ import { getEffectById as getEffectByIdFromMap } from '@/data/effectLibraryMap';
 import { getCompound, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
 import { getBreakHeight, getTypedPrefire, type FinalePartType } from '@/lib/pyroPhysics';
 import type { TimelineItem } from '@/types/projectTypes';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
+import { useSceneStore } from '@/store/useSceneStore';
 
 // ═══ Module-level active burst counter for conditional PostProcessing ═══
 let _activeBurstCount = 0;
@@ -76,14 +78,29 @@ export function resolveBurstPhase(burstElapsed: number): BurstPhase {
   return 'decay';
 }
 
-function resolveItemPosition(item: TimelineItem): { x: number; y: number; z: number } {
-  if (!item.positionId) return item.position;
+function resolveItemPlacement(item: TimelineItem): {
+  position: { x: number; y: number; z: number };
+  heading: number;
+  pitch: number;
+} {
+  if (!item.positionId) {
+    return {
+      position: item.position,
+      heading: item.cueHeading ?? 0,
+      pitch: item.cuePitch ?? 85,
+    };
+  }
   const linked = useProjectStore.getState().positions.find(position => position.id === item.positionId);
-  return linked ?? item.position;
+  return {
+    position: linked ?? item.position,
+    heading: item.cueHeading ?? linked?.heading ?? 0,
+    pitch: item.cuePitch ?? linked?.pitch ?? 85,
+  };
 }
 
 export function runActiveBurstScan(): ActiveBurstScanResult {
   const { timelineItems, currentTime } = useProjectStore.getState();
+  const effectScale = useSceneStore.getState().settings.effectScale;
   _snapshots.length = 0;
   _illuminatingBursts.length = 0;
   _freshBursts.length = 0;
@@ -96,7 +113,7 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
   for (let i = 0; i < timelineItems.length && poolIndex < _burstPool.length; i++) {
     const item = timelineItems[i];
     const elapsed = currentTime - item.startTime;
-    if (elapsed < 0 || elapsed > 4.0) continue;
+    if (elapsed < 0) continue;
 
     const effect = getEffectById(item.effectId);
     const isFirework = !!effect && effect.type === 'firework';
@@ -120,13 +137,20 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
         ? burstElapsed < 0.05
         : _previousScanTime < breakTime && currentTime >= breakTime
     );
-    const position = resolveItemPosition(item);
+    const placement = resolveItemPlacement(item);
+    const axis = resolveLaunchAxis(
+      placement.heading,
+      placement.pitch,
+      effect.angleOffset || 0,
+      40,
+    );
+    const breakDistance = getBreakHeight(caliber) * effectScale;
     const snapshot = _burstPool[poolIndex++];
     snapshot.id = item.id;
     snapshot.effectId = effect.id;
-    snapshot.x = position.x;
-    snapshot.y = position.y + getBreakHeight(caliber);
-    snapshot.z = position.z;
+    snapshot.x = placement.position.x + axis.x * breakDistance;
+    snapshot.y = placement.position.y + axis.y * breakDistance;
+    snapshot.z = placement.position.z + axis.z * breakDistance;
     snapshot.color = effect.color;
     snapshot.caliber = caliber;
     snapshot.energy = energy;

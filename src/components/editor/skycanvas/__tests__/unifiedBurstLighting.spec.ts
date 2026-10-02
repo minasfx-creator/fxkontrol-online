@@ -62,4 +62,36 @@ describe('unified burst lighting snapshot', () => {
     runActiveBurstScan();
     expect(getActiveBurstScan().freshBursts).toHaveLength(1);
   });
+
+  it('suporta bombas com prefire acima de quatro segundos', () => {
+    useProjectStore.setState({
+      currentTime: 5.99,
+      timelineItems: [{
+        id: 'shell-long-lift', effectId: 'shell-12', startTime: 0, trackIndex: 0,
+        position: { x: 0, y: 0, z: 0 }, cueHeading: 0, cuePitch: 90,
+      }],
+    });
+    runActiveBurstScan();
+    expect(getActiveBurstScan().snapshots[0].phase).toBe('lift');
+    expect(getActiveBurstScan().luminance).toBe(0);
+
+    useProjectStore.setState({ currentTime: 6.01 });
+    runActiveBurstScan();
+    expect(getActiveBurstScan().freshBursts).toHaveLength(1);
+    expect(getActiveBurstScan().freshBursts[0].phase).toBe('break');
+  });
+
+  it('aplica heading e pitch canônicos à posição luminosa do break', () => {
+    useProjectStore.setState({
+      currentTime: 2.01,
+      timelineItems: [{
+        id: 'shell-angled', effectId: 'shell-01', startTime: 0, trackIndex: 0,
+        position: { x: 10, y: 2, z: 20 }, cueHeading: 0, cuePitch: 60,
+      }],
+    });
+    runActiveBurstScan();
+    const burst = getActiveBurstScan().freshBursts[0];
+    expect(burst.y).toBeGreaterThan(2);
+    expect(burst.z).toBeLessThan(20);
+  });
 });
