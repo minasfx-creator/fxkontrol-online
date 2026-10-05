@@ -24,6 +24,7 @@ function fibonacciSphereDir(
   i: number,
   count: number,
   jitterRad: number = 0.05,
+  rand: () => number = Math.random,
 ): { sx: number; sy: number; sz: number; theta: number } {
   // y in (-1, 1), avoid exact poles
   const y = 1 - (2 * (i + 0.5)) / count;
@@ -31,8 +32,8 @@ function fibonacciSphereDir(
   const baseTheta = GOLDEN_ANGLE * i;
   // Per-star jitter on theta + small radial jitter so it doesn't look
   // mathematically perfect (still much more uniform than pure Math.random).
-  const theta = baseTheta + (Math.random() - 0.5) * 2 * jitterRad;
-  const yJ = Math.max(-0.999, Math.min(0.999, y + (Math.random() - 0.5) * jitterRad * 0.5));
+  const theta = baseTheta + (rand() - 0.5) * 2 * jitterRad;
+  const yJ = Math.max(-0.999, Math.min(0.999, y + (rand() - 0.5) * jitterRad * 0.5));
   const rJ = Math.sqrt(Math.max(0, 1 - yJ * yJ));
   return {
     sx: Math.cos(theta) * rJ,
@@ -640,9 +641,9 @@ export type BurstPattern =
   | 'brocade_crown' | 'horsetail' | 'coconut_tree';
 
 /** Generate spherical direction vector */
-function randomSphericalDir(): { sx: number; sy: number; sz: number; theta: number } {
-  const theta = Math.random() * Math.PI * 2;
-  const phi = Math.acos(2 * Math.random() - 1);
+function randomSphericalDir(rand: () => number = Math.random): { sx: number; sy: number; sz: number; theta: number } {
+  const theta = rand() * Math.PI * 2;
+  const phi = Math.acos(2 * rand() - 1);
   return {
     sx: Math.sin(phi) * Math.cos(theta),
     sy: Math.cos(phi),          // Y = UP
@@ -655,7 +656,8 @@ export function createShellBurst(
   count: number,
   breakSpeed: number,
   pattern: BurstPattern = 'peony',
-  starLifetime: number = 2
+  starLifetime: number = 2,
+  rand: () => number = Math.random,
 ): ParticleState[] {
   const particles: ParticleState[] = [];
 
@@ -675,14 +677,14 @@ export function createShellBurst(
   // (willow/kamuro/horsetail/palm) recebem inclinacao reduzida para nao
   // perder a leitura de gravidade, mas nunca ficam alinhados ao eixo do mundo.
   const shellSpin = isEnabled('r_shell_spin_v1');
-  const spin = randomShellSpin();
+  const spin = randomShellSpin(rand);
   const gravityOriented = pattern === 'willow' || pattern === 'kamuro'
     || pattern === 'horsetail' || pattern === 'palm' || pattern === 'coconut_tree';
   const tiltScale = shellSpin ? (gravityOriented ? 0.35 : 1) : 1;
 
-  const spinYaw   = shellSpin ? spin.yaw   : (Math.random() - 0.5) * Math.PI * 2;
-  const spinRoll  = (shellSpin ? spin.roll  : (Math.random() - 0.5) * (Math.PI / 3)) * tiltScale;
-  const spinPitch = (shellSpin ? spin.pitch : (Math.random() - 0.5) * (Math.PI / 4)) * tiltScale;
+  const spinYaw   = shellSpin ? spin.yaw   : (rand() - 0.5) * Math.PI * 2;
+  const spinRoll  = (shellSpin ? spin.roll  : (rand() - 0.5) * (Math.PI / 3)) * tiltScale;
+  const spinPitch = (shellSpin ? spin.pitch : (rand() - 0.5) * (Math.PI / 4)) * tiltScale;
   const cy = Math.cos(spinYaw),   sy2 = Math.sin(spinYaw);
   const cr = Math.cos(spinRoll),  sr = Math.sin(spinRoll);
   const cp = Math.cos(spinPitch), sp = Math.sin(spinPitch);
@@ -695,8 +697,8 @@ export function createShellBurst(
   const ballistics = isEnabled('r_star_ballistics_v1');
   const ringTilt = shellSpin
     ? spin.pitch * 1.6
-    : (Math.random() - 0.5) * (Math.PI / 2.2);  // ate ~+/-40 graus
-  const ringRoll = shellSpin ? spin.roll : (Math.random() - 0.5) * (Math.PI / 3);
+    : (rand() - 0.5) * (Math.PI / 2.2);  // ate ~+/-40 graus
+  const ringRoll = shellSpin ? spin.roll : (rand() - 0.5) * (Math.PI / 3);
   const ogives = ogiveCount(count);
   const ogiveIdx = (i: number) => i % ogives;
 
@@ -709,10 +711,10 @@ export function createShellBurst(
   for (let i = 0; i < count; i++) {
     const useFib = polish && USE_FIBONACCI[pattern];
     const { sx, sy, sz, theta } = useFib
-      ? fibonacciSphereDir(i, count, 0.06)
-      : randomSphericalDir();
+      ? fibonacciSphereDir(i, count, 0.06, rand)
+      : randomSphericalDir(rand);
     let vx: number, vy: number, vz: number;
-    let life = starLifetime * (0.7 + Math.random() * 0.3);
+    let life = starLifetime * (0.7 + rand() * 0.3);
 
     switch (pattern) {
       case 'ring':
@@ -725,7 +727,7 @@ export function createShellBurst(
           vz = rd.sz * breakSpeed;
         } else {
           vx = Math.cos(theta) * breakSpeed;
-          vy = (Math.random() - 0.5) * breakSpeed * 0.1;
+          vy = (rand() - 0.5) * breakSpeed * 0.1;
           vz = Math.sin(theta) * breakSpeed;
         }
         break;
@@ -734,18 +736,18 @@ export function createShellBurst(
         // caudas grossas e separadas em vez de nevoa homogenea.
         let wsx = sx, wsy = sy, wsz = sz;
         if (ballistics) {
-          const og = fibonacciSphereDir(ogiveIdx(i), ogives, 0.02);
+          const og = fibonacciSphereDir(ogiveIdx(i), ogives, 0.02, rand);
           const spreadRad = 0.055; // ~3 graus de abertura dentro do cacho
-          wsx = og.sx + (Math.random() - 0.5) * spreadRad;
-          wsy = og.sy + (Math.random() - 0.5) * spreadRad;
-          wsz = og.sz + (Math.random() - 0.5) * spreadRad;
+          wsx = og.sx + (rand() - 0.5) * spreadRad;
+          wsy = og.sy + (rand() - 0.5) * spreadRad;
+          wsz = og.sz + (rand() - 0.5) * spreadRad;
           const m = Math.hypot(wsx, wsy, wsz) || 1;
           wsx /= m; wsy /= m; wsz /= m;
         }
         vx = wsx * breakSpeed * 0.5;
         vy = wsy * breakSpeed * 0.5 + (polish ? 1.2 : 0); // slight upward bias → longer droop arc
         vz = wsz * breakSpeed * 0.5;
-        life = starLifetime * ((polish ? 2.1 : 1.8) + Math.random() * 1.3);
+        life = starLifetime * ((polish ? 2.1 : 1.8) + rand() * 1.3);
         break;
       }
       case 'palm': {
@@ -753,39 +755,39 @@ export function createShellBurst(
         const FROND_COUNT = 6;
         const frondIdx = i % FROND_COUNT;
         const frondAngle = (frondIdx / FROND_COUNT) * Math.PI * 2;
-        const frondJitter = (Math.random() - 0.5) * 2 * (6 * Math.PI / 180); // ±6°
+        const frondJitter = (rand() - 0.5) * 2 * (6 * Math.PI / 180); // ±6°
         const palmTheta = frondAngle + frondJitter;
-        const palmPhi = Math.random() * Math.PI * 0.35; // upward cone
-        const palmSpeed = breakSpeed * (0.6 + Math.random() * 0.4);
+        const palmPhi = rand() * Math.PI * 0.35; // upward cone
+        const palmSpeed = breakSpeed * (0.6 + rand() * 0.4);
         vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpeed * 0.48;
         vy = Math.cos(palmPhi) * palmSpeed + breakSpeed * 0.4;
         vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpeed * 0.48;
-        life = starLifetime * (1.5 + Math.random() * 0.5);
+        life = starLifetime * (1.5 + rand() * 0.5);
         break;
       }
       case 'chrysanthemum':
         vx = sx * breakSpeed;
         vy = sy * breakSpeed * 0.9;
         vz = sz * breakSpeed;
-        life = starLifetime * (1.1 + Math.random() * 0.3);
+        life = starLifetime * (1.1 + rand() * 0.3);
         break;
       case 'kamuro':
         vx = sx * breakSpeed * 0.45;
         vy = sy * breakSpeed * 0.45 + 2;
         vz = sz * breakSpeed * 0.45;
-        life = starLifetime * (2.5 + Math.random() * 1.5);
+        life = starLifetime * (2.5 + rand() * 1.5);
         break;
       case 'dahlia':
         vx = sx * breakSpeed * 1.4;
         vy = sy * breakSpeed * 1.3;
         vz = sz * breakSpeed * 1.4;
-        life = starLifetime * (0.45 + Math.random() * 0.2);
+        life = starLifetime * (0.45 + rand() * 0.2);
         break;
       case 'brocade':
         vx = sx * breakSpeed * 0.7;
         vy = sy * breakSpeed * 0.7;
         vz = sz * breakSpeed * 0.7;
-        life = starLifetime * (1.6 + Math.random() * 0.8);
+        life = starLifetime * (1.6 + rand() * 0.8);
         break;
       case 'crossette':
         vx = sx * breakSpeed * 0.8;
@@ -798,14 +800,14 @@ export function createShellBurst(
         const PETAL_COUNT = 12;
         const petalIdx = i % PETAL_COUNT;
         const petalAngle = (petalIdx / PETAL_COUNT) * Math.PI * 2;
-        const jitter = (Math.random() - 0.5) * 2 * (8 * Math.PI / 180);
+        const jitter = (rand() - 0.5) * 2 * (8 * Math.PI / 180);
         const clusterTheta = petalAngle + jitter;
         // Upper hemisphere bias for petal shape
-        const clusterPhi = Math.acos(0.3 + Math.random() * 0.5);
+        const clusterPhi = Math.acos(0.3 + rand() * 0.5);
         const csx = Math.sin(clusterPhi) * Math.cos(clusterTheta);
         const csy = Math.cos(clusterPhi);
         const csz = Math.sin(clusterPhi) * Math.sin(clusterTheta);
-        const speedVariation = 0.85 + Math.random() * 0.15;
+        const speedVariation = 0.85 + rand() * 0.15;
         vx = csx * breakSpeed * speedVariation;
         vy = csy * breakSpeed * speedVariation * 0.85 + 1;
         vz = csz * breakSpeed * speedVariation;
@@ -815,13 +817,13 @@ export function createShellBurst(
 
     // ── Natural variance (mandatory for realism) ──
     // Velocity: ±10% random variation per particle
-    const velVariance = 0.90 + Math.random() * 0.20;
+    const velVariance = 0.90 + rand() * 0.20;
     vx *= velVariance;
     vy *= velVariance;
     vz *= velVariance;
 
     // Angular jitter: ±5° deviation from ideal trajectory
-    const jitterRad = ((Math.random() - 0.5) * 10) * Math.PI / 180; // ±5°
+    const jitterRad = ((rand() - 0.5) * 10) * Math.PI / 180; // ±5°
     const cosJ = Math.cos(jitterRad);
     const sinJ = Math.sin(jitterRad);
     const jVx = vx * cosJ - vz * sinJ;
@@ -860,10 +862,10 @@ export function createShellBurst(
 
 
     // Intensity: ±15% initial brightness variation
-    const brightnessVariance = 0.85 + Math.random() * 0.30;
+    const brightnessVariance = 0.85 + rand() * 0.30;
 
     // Timing: ±3% lifetime variation (fuse irregularity)
-    life *= (0.97 + Math.random() * 0.06);
+    life *= (0.97 + rand() * 0.06);
 
     // Assign decay rate by pattern
     const decayRate = (pattern === 'dahlia' || pattern === 'crossette') ? 2.0
