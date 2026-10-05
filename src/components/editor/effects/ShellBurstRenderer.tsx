@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hash01 } from '@/lib/pyroNoise';
 import { fastCos, fastSin } from '@/lib/trigLut';
+import type { BurstVisualCalibration } from '@/lib/burstLabCalibration';
 
 import { profileForPattern, relativeDragFactor, relativeTrailDragFactor } from '@/lib/starBallistics';
 import { isEnabled } from '@/lib/featureFlags';
@@ -359,7 +360,7 @@ const SMOKE_FRAGMENT = `
 
 const MAX_PARTICLES = 2000;
 
-interface ShellBurstRendererProps {
+export interface ShellBurstRendererProps {
   position: [number, number, number];
   color: string;
   progress: number;
@@ -376,6 +377,22 @@ interface ShellBurstRendererProps {
   angleOffset?: number;
   /** VDL noTrail flag — suppresses trails even for types that force them */
   noTrail?: boolean;
+  /** Instance-local calibration for visual benches. Never mutates scene settings. */
+  visualCalibration?: Readonly<BurstVisualCalibration>;
+  /** Stable seed for deterministic side-by-side comparison. */
+  deterministicSeed?: number;
+  /** Freezes particle integration while retaining the rendered frame. */
+  simulationPaused?: boolean;
+}
+
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0 || 0x9e3779b9;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
 }
 
 /**
@@ -404,6 +421,9 @@ export default function ShellBurstRenderer({
   formulationId,
   angleOffset = 0,
   noTrail = false,
+  visualCalibration,
+  deterministicSeed,
+  simulationPaused = false,
 }: ShellBurstRendererProps) {
   const [, setRenderTick] = useState(0);
 
@@ -458,6 +478,9 @@ export default function ShellBurstRenderer({
     burstFlashIntensity,
     thermalTransitionSpeed,
   } = sceneSettings;
+  const calibratedHdr = hdrMultiplier * (visualCalibration?.hdrMultiplier ?? 1);
+  const calibratedFlash = burstFlashIntensity * (visualCalibration?.flashMultiplier ?? 1);
+  const calibratedAfterglow = afterglowIntensity * (visualCalibration?.afterglowMultiplier ?? 1);
 
   // Compute wind vector from speed + direction (Skybrush Flockwave convention: 0°=North, CW)
   const windVec = useMemo<[number, number, number]>(() => {
@@ -492,13 +515,15 @@ export default function ShellBurstRenderer({
   }, [caliber, formMods]);
   const starLifetime = useMemo(() => {
     const base = getStarLifetime(caliber);
-    return formMods ? base * formMods.burnRateScale : base;
-  }, [caliber, formMods]);
+    const formulated = formMods ? base * formMods.burnRateScale : base;
+    return formulated * (visualCalibration?.lifetimeMultiplier ?? 1);
+  }, [caliber, formMods, visualCalibration?.lifetimeMultiplier]);
   const burstSpread = useMemo(() => getStarSpread(caliber), [caliber]);
   const baseSize = useMemo(() => {
     const base = getParticleSize(caliber);
-    return formMods ? base * formMods.sparkSizeScale : base;
-  }, [caliber, formMods]);
+    const formulated = formMods ? base * formMods.sparkSizeScale : base;
+    return formulated * (visualCalibration?.particleSizeMultiplier ?? 1);
+  }, [caliber, formMods, visualCalibration?.particleSizeMultiplier]);
 
   const pistilCount = useMemo(() => hasPistil ? Math.round(starCount * 0.25) : 0, [hasPistil, starCount]);
   const pistilColorObj = useMemo(() => new THREE.Color(pistilColor), [pistilColor]);
@@ -512,7 +537,8 @@ export default function ShellBurstRenderer({
   // Initialize particles + per-particle drag coefficients on first render
   const particleDragCoeffs = useRef<Float32Array>(new Float32Array(MAX_PARTICLES));
   useEffect(() => {
-    const mainParticles = createShellBurst(starCount, breakSpeed, pattern, starLifetime);
+    const rand = deterministicSeed === undefined ? Math.random : createSeededRandom(deterministicSeed);
+    const mainParticles = createShellBurst(starCount, breakSpeed, pattern, starLifetime, rand);
     if (fallingLeaves) mainParticles.forEach((p, i) => { p.seed = i / starCount; });
     particlesRef.current = mainParticles;
 
@@ -526,28 +552,28 @@ export default function ShellBurstRenderer({
       // Estrela real nao sai toda igual do cartucho: +/-15% de diametro vira
       // dispersao de arrasto, que e o que quebra a "casca de bolha" perfeita.
       for (let i = 0; i < starCount; i++) {
-        const sizeVariance = 0.85 + Math.random() * 0.30;
+        const sizeVariance = 0.85 + rand() * 0.30;
         dragCoeffs[i] = patternFactor / sizeVariance;
       }
     } else {
       const baseSparkSize = realFormulation ? realFormulation.sparkSize : 1.0;
       const tempFactor = realFormulation ? Math.min(1.0, realFormulation.temperature / 2500) : 0.5;
       for (let i = 0; i < starCount; i++) {
-        const densityVariance = 0.7 + Math.random() * 0.6;
+        const densityVariance = 0.7 + rand() * 0.6;
         const effectiveMass = baseSparkSize * densityVariance * (0.8 + tempFactor * 0.4);
         dragCoeffs[i] = 1.0 / (0.5 + effectiveMass * 0.3);
       }
     }
 
     if (hasPistil) {
-      const pistilPs = createShellBurst(pistilCount, breakSpeed * 0.4, 'peony', starLifetime * 0.8);
+      const pistilPs = createShellBurst(pistilCount, breakSpeed * 0.4, 'peony', starLifetime * 0.8, rand);
       pistilPs.forEach((p, i) => { p.seed = i / pistilCount; });
       pistilParticlesRef.current = pistilPs;
     }
     glitterCount.current = 0;
     glitterWriteIdx.current = 0;
     initTimeRef.current = 0;
-  }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves, ballisticsOn, realFormulation]);
+  }, [starCount, breakSpeed, pattern, starLifetime, hasPistil, pistilCount, fallingLeaves, ballisticsOn, realFormulation, deterministicSeed]);
 
   // Buffer attributes (reused — no GC pressure)
   const { posBuffer, lifeBuffer, maxLifeBuffer, brightnessBuffer, velocityBuffer } = useMemo(() => ({
@@ -587,7 +613,7 @@ export default function ShellBurstRenderer({
     uColorChangePoint: { value: colorChangePoint },
     uBaseSize: { value: baseSize },
     uCaliberScale: { value: caliber },
-    uHDRMultiplier: { value: hdrMultiplier },
+    uHDRMultiplier: { value: calibratedHdr },
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
@@ -604,7 +630,7 @@ export default function ShellBurstRenderer({
     uColorChangePoint: { value: 2.0 },
     uBaseSize: { value: baseSize * 0.7 },
     uCaliberScale: { value: caliber },
-    uHDRMultiplier: { value: hdrMultiplier },
+    uHDRMultiplier: { value: calibratedHdr },
     uTime: { value: 0 },
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
@@ -615,7 +641,7 @@ export default function ShellBurstRenderer({
     uColor: { value: new THREE.Color(color) },
     uOpacity: { value: 0 },
     uTime: { value: 0 },
-    uAfterglowIntensity: { value: afterglowIntensity },
+    uAfterglowIntensity: { value: calibratedAfterglow },
   }), []);
 
   // Smoke billboard uniforms
@@ -660,6 +686,7 @@ export default function ShellBurstRenderer({
 
   useFrame((_, delta) => {
     if (!pointsRef.current || !particlesRef.current || progress <= 0) return;
+    if (simulationPaused) return;
     const particles = particlesRef.current;
 
     const dt = Math.min(delta, 0.05);
@@ -671,7 +698,7 @@ export default function ShellBurstRenderer({
 
     // Step physics using store-driven drag and wind (formulation override if present)
     // Per-particle drag: base drag * material density coefficient
-    const baseDrag = formMods ? formMods.dragOverride : starDrag;
+    const baseDrag = (formMods ? formMods.dragOverride : starDrag) * (visualCalibration?.dragMultiplier ?? 1);
     const dragCoeffs = particleDragCoeffs.current;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
@@ -789,7 +816,7 @@ export default function ShellBurstRenderer({
       pMat.uniforms.uColor.value.copy(pistilColorObj);
       pMat.uniforms.uColor2.value.copy(pistilColorObj);
       pMat.uniforms.uColorChangePoint.value = 2.0;
-      pMat.uniforms.uHDRMultiplier.value = hdrMultiplier;
+      pMat.uniforms.uHDRMultiplier.value = calibratedHdr;
       pMat.uniforms.uBaseSize.value = baseSize * 0.7;
       pMat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
       pMat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
@@ -881,7 +908,7 @@ export default function ShellBurstRenderer({
     mat.uniforms.uColor.value.copy(baseColor);
     mat.uniforms.uColor2.value.copy(secondaryColorObj);
     mat.uniforms.uColorChangePoint.value = colorChangePoint;
-    mat.uniforms.uHDRMultiplier.value = hdrMultiplier;
+    mat.uniforms.uHDRMultiplier.value = calibratedHdr;
     mat.uniforms.uBaseSize.value = baseSize;
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
     mat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
@@ -890,7 +917,7 @@ export default function ShellBurstRenderer({
     // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
     // Sai do MESMO relogio do show (progress), entao acompanha audio e fisica.
     const burstEnergy = realismOn
-      ? Math.max(0, starRadiance(Math.min(1, progress)) * burstFlashIntensity)
+      ? Math.max(0, starRadiance(Math.min(1, progress)) * calibratedFlash)
       : 0;
     smokeUniforms.uBurstLight.value.copy(baseColor);
     smokeUniforms.uBurstLightEnergy.value = burstEnergy * 0.5;
@@ -906,7 +933,7 @@ export default function ShellBurstRenderer({
        const afterglowFade = Math.max(0, 1 - progress / Math.max(0.1, afterglowMaxProgress));
        amat.uniforms.uOpacity.value = 0.08 * afterglowFade * afterglowFade;
       amat.uniforms.uTime.value = time;
-      amat.uniforms.uAfterglowIntensity.value = afterglowIntensity;
+      amat.uniforms.uAfterglowIntensity.value = calibratedAfterglow;
     }
 
     // ── Volumetric Smoke Billboards (Niagara SubUV) ──
@@ -947,7 +974,8 @@ export default function ShellBurstRenderer({
     smokeUniforms.uTime.value = time;
     // Base smoke color varies: warm gray #776655 vs cool gray #667788
     smokeUniforms.uSmokeColor.value.copy(baseColor.r > 0.5 ? _warmSmokeColor : _coolSmokeColor);
-    smokeUniforms.uSmokeOpacity.value = sceneSettings.smokeRenderQuality === 'high' ? 0.07 : 0.035;
+    smokeUniforms.uSmokeOpacity.value = (sceneSettings.smokeRenderQuality === 'high' ? 0.07 : 0.035)
+      * (visualCalibration?.smokeOpacityMultiplier ?? 1);
 
     // Read fluid density for smoke modulation if available
     const fluidGrid = (window as any).__niagaraFluidGrid;
@@ -1087,7 +1115,7 @@ export default function ShellBurstRenderer({
           <meshBasicMaterial
             color={secondaryColor || color}
             transparent
-            opacity={burstFlashIntensity * (pattern === 'dahlia' ? 0.5 : 0.2) * (1 - progress / (pattern === 'dahlia' ? 0.12 : 0.08))}
+            opacity={calibratedFlash * (pattern === 'dahlia' ? 0.5 : 0.2) * (1 - progress / (pattern === 'dahlia' ? 0.12 : 0.08))}
             blending={screenBlend.blending}
             blendEquation={screenBlend.blendEquation}
             blendSrc={screenBlend.blendSrc as any}
@@ -1105,7 +1133,7 @@ export default function ShellBurstRenderer({
           <meshBasicMaterial
             color={secondaryColor || color}
             transparent
-            opacity={burstFlashIntensity * (pattern === 'dahlia' ? 0.3 : 0.12) * (1 - progress / (pattern === 'dahlia' ? 0.18 : 0.12))}
+            opacity={calibratedFlash * (pattern === 'dahlia' ? 0.3 : 0.12) * (1 - progress / (pattern === 'dahlia' ? 0.18 : 0.12))}
             blending={screenBlend.blending}
             blendEquation={screenBlend.blendEquation}
             blendSrc={screenBlend.blendSrc as any}
@@ -1162,7 +1190,7 @@ export default function ShellBurstRenderer({
             // Stefan-Boltzmann: pico no break, queda ^4 — em vez da rampa linear.
             ? Math.max(0, starRadiance(Math.min(1, progress * 2)))
             : Math.max(0, 1 - progress * 2)
-          ) * caliber * 1.0 * burstFlashIntensity * GROUND_LIGHT_SCALE}
+          ) * caliber * 1.0 * calibratedFlash * GROUND_LIGHT_SCALE}
           distance={burstSpread * 3}
           decay={2}
         />
