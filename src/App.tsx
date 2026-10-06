@@ -10,6 +10,7 @@ import MainLayout from "@/layouts/MainLayout";
 import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
 import { RequireSubscription } from "@/components/RequireSubscription";
 import Auth from "./pages/Auth";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.
@@ -53,13 +54,22 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  return user ? <>{children}</> : <Navigate to="/auth" replace />;
+  if (user) return <>{children}</>;
+  const next = window.location.pathname + window.location.search;
+  return <Navigate to={`/auth?next=${encodeURIComponent(next)}`} replace />;
+}
+
+function safeNext(): string {
+  const stored = sessionStorage.getItem("fxk.auth.next");
+  if (stored) sessionStorage.removeItem("fxk.auth.next");
+  const n = new URLSearchParams(window.location.search).get("next") ?? stored;
+  return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/auth") ? n : "/editor";
 }
 
 function AuthRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  return user ? <Navigate to="/" replace /> : <>{children}</>;
+  if (loading) return <Fallback />;
+  return user ? <Navigate to={safeNext()} replace /> : <>{children}</>;
 }
 
 const Fallback = () => (
@@ -82,6 +92,7 @@ function App() {
               <Routes>
                 <Route path="/" element={<Landing />} />
                 <Route path="/auth" element={<AuthRoute><Auth /></AuthRoute>} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/festival-demo" element={<FestivalStageDemo />} />
                 <Route path="/pairing/two-wire" element={<PairingTwoWire />} />
                 <Route path="/pairing/fxk32q" element={<PairingFXK32Q />} />

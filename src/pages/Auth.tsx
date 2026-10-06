@@ -7,6 +7,7 @@ import { ambientSound } from '@/lib/ambientSound';
 import minasfxLogo from '@/assets/minasfx-logo-tactical.png';
 import fxkLogo from '@/assets/fxk-logo-tactical.png';
 import { Seo } from '@/components/Seo';
+import { lovable } from '@/integrations/lovable/index';
 
 const BOOT_LINES = [
   'NEXUS AUTH v4.2 · SECURE CHANNEL',
@@ -16,7 +17,9 @@ const BOOT_LINES = [
 ];
 
 export default function Auth() {
-  const [isLogin, setIsLogin] = useState(true);
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const isLogin = mode === 'login';
+  const setIsLogin = (v: boolean) => setMode(v ? 'login' : 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,29 +40,69 @@ export default function Auth() {
     return () => timers.forEach(clearTimeout);
   }, [bootPhase]);
 
+  const translateError = (msg: string) => {
+    const m = msg.toLowerCase();
+    if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
+    if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar (verifique a caixa de spam).';
+    if (m.includes('already registered') || m.includes('already been registered')) return 'Este e-mail já tem conta. Faça login ou redefina a senha.';
+    if (m.includes('pwned') || m.includes('weak')) return 'Senha fraca ou vazada. Escolha outra senha.';
+    if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos.';
+    return msg;
+  };
+
+  const handleOAuth = async (provider: 'google' | 'apple' | 'microsoft') => {
+    setLoading(true);
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (next && next.startsWith('/') && !next.startsWith('//')) sessionStorage.setItem('fxk.auth.next', next);
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/auth` });
+    if (result.error) {
+      ambientSound.play('error');
+      toast.error(translateError(result.error.message ?? 'Falha no login social.'));
+      setLoading(false);
+      return;
+    }
+    if (result.redirected) return;
+    ambientSound.play('boot');
+    toast.success('Login efetuado!');
+    setLoading(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
     setLoading(true);
 
     try {
-      if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (mode === 'forgot') {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        toast.success('Se o e-mail existir, enviamos um link para redefinir a senha.');
+        setMode('login');
+      } else if (isLogin) {
+        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (error) throw error;
         ambientSound.play('boot');
         toast.success('Login efetuado!');
       } else {
-        const { error } = await supabase.auth.signUp({
-          email,
+        if (password.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: `${window.location.origin}/auth` },
         });
         if (error) throw error;
+        if (data.user && data.user.identities?.length === 0) {
+          throw new Error('already registered');
+        }
         ambientSound.play('boot');
-        toast.success('Verifique seu email para confirmar o cadastro.');
+        toast.success('Conta criada! Verifique seu e-mail para confirmar o cadastro.');
+        setMode('login');
       }
     } catch (err: any) {
       ambientSound.play('error');
-      toast.error(err.message);
+      toast.error(translateError(err.message));
     } finally {
       setLoading(false);
     }
@@ -142,38 +185,66 @@ export default function Auth() {
             </p>
           </div>
 
+          {mode !== 'forgot' && (
+            <div className="space-y-2 relative z-10">
+              <Button type="button" variant="outline" className="w-full h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('google')}>
+                Continuar com Google
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('apple')}>
+                  Apple
+                </Button>
+                <Button type="button" variant="outline" className="h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('microsoft')}>
+                  Microsoft
+                </Button>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <span className="h-px flex-1 bg-border" /> ou com e-mail <span className="h-px flex-1 bg-border" />
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-3 relative z-10">
             <Input
               type="email"
               placeholder="Email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
             />
-            <Input
-              type="password"
-              placeholder="Senha"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
-            />
+            {mode !== 'forgot' && (
+              <Input
+                type="password"
+                placeholder={isLogin ? 'Senha' : 'Senha (mín. 8 caracteres)'}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={isLogin ? 6 : 8}
+                className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
+              />
+            )}
+            {isLogin && (
+              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setMode('forgot')}>
+                Esqueci minha senha
+              </button>
+            )}
             <Button type="submit" className="w-full h-10 rounded-xl font-semibold text-sm" style={{
               background: 'linear-gradient(135deg, hsl(32 100% 50%), hsl(38 100% 55%))',
               color: 'hsl(220 20% 3%)',
             }} disabled={loading}>
-              {loading ? 'Aguarde...' : isLogin ? 'Entrar' : 'Cadastrar'}
+              {loading ? 'Aguarde...' : mode === 'forgot' ? 'Enviar link de redefinição' : isLogin ? 'Entrar' : 'Cadastrar'}
             </Button>
           </form>
 
           <p className="text-center text-xs text-muted-foreground relative z-10">
-            {isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
+            {mode === 'forgot' ? 'Lembrou a senha? ' : isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
             <button
               type="button"
               className="text-primary hover:underline font-medium"
-              onClick={() => setIsLogin(!isLogin)}
+              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
             >
               {isLogin ? 'Cadastre-se' : 'Faça login'}
             </button>
