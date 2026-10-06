@@ -185,38 +185,66 @@ export default function Auth() {
             </p>
           </div>
 
+          {mode !== 'forgot' && (
+            <div className="space-y-2 relative z-10">
+              <Button type="button" variant="outline" className="w-full h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('google')}>
+                Continuar com Google
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('apple')}>
+                  Apple
+                </Button>
+                <Button type="button" variant="outline" className="h-10 rounded-xl text-sm" disabled={loading} onClick={() => handleOAuth('microsoft')}>
+                  Microsoft
+                </Button>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <span className="h-px flex-1 bg-border" /> ou com e-mail <span className="h-px flex-1 bg-border" />
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-3 relative z-10">
             <Input
               type="email"
               placeholder="Email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
             />
-            <Input
-              type="password"
-              placeholder="Senha"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
-            />
+            {mode !== 'forgot' && (
+              <Input
+                type="password"
+                placeholder={isLogin ? 'Senha' : 'Senha (mín. 8 caracteres)'}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={isLogin ? 6 : 8}
+                className="bg-[hsl(var(--surface-0)/0.6)] border-[hsl(32_100%_50%/0.12)] rounded-xl h-10 text-sm focus:border-[hsl(32_100%_50%/0.35)] focus:ring-1 focus:ring-[hsl(32_100%_50%/0.15)]"
+              />
+            )}
+            {isLogin && (
+              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setMode('forgot')}>
+                Esqueci minha senha
+              </button>
+            )}
             <Button type="submit" className="w-full h-10 rounded-xl font-semibold text-sm" style={{
               background: 'linear-gradient(135deg, hsl(32 100% 50%), hsl(38 100% 55%))',
               color: 'hsl(220 20% 3%)',
             }} disabled={loading}>
-              {loading ? 'Aguarde...' : isLogin ? 'Entrar' : 'Cadastrar'}
+              {loading ? 'Aguarde...' : mode === 'forgot' ? 'Enviar link de redefinição' : isLogin ? 'Entrar' : 'Cadastrar'}
             </Button>
           </form>
 
           <p className="text-center text-xs text-muted-foreground relative z-10">
-            {isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
+            {mode === 'forgot' ? 'Lembrou a senha? ' : isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
             <button
               type="button"
               className="text-primary hover:underline font-medium"
-              onClick={() => setIsLogin(!isLogin)}
+              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
             >
               {isLogin ? 'Cadastre-se' : 'Faça login'}
             </button>
