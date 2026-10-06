@@ -64,6 +64,7 @@ export default function DevBurstLab() {
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
   const last = useRef<number | null>(null);
+  const seekTarget = useRef<number | null>(null);
 
   useEffect(() => { document.title = 'Burst Lab A/B — Finale × Campo | FXKONTROL'; }, []);
   useEffect(() => { saveBurstLabSettings(settings, storage); }, [settings]);
@@ -77,6 +78,12 @@ export default function DevBurstLab() {
       last.current = now;
       setProgress((p) => {
         const n = p + dt / PERIOD_S;
+        const target = seekTarget.current;
+        if (target != null && n >= target) {
+          seekTarget.current = null;
+          setPaused(true);
+          return target;
+        }
         if (n >= 1) { setReplay((r) => r + 1); return 0; }
         return n;
       });
@@ -93,7 +100,8 @@ export default function DevBurstLab() {
   };
   const jumpTo = (m: number) => {
     // Re-simula do zero até o marco (mesma semente) e congela ali.
-    setPaused(true); setReplay((r) => r + 1); setProgress(clampBurstLabProgress(m));
+    seekTarget.current = clampBurstLabProgress(m);
+    setProgress(0); setReplay((r) => r + 1); setPaused(false);
   };
 
   const presetSelect = (side: 'leftPreset' | 'rightPreset', label: string) => (
