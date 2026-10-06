@@ -1,164 +1,162 @@
 /**
- * /dev/burst-lab — Bench visual de balística de estrelas.
+ * /dev/burst-lab — Laboratório A/B calibrado.
  *
- * Renderiza dois bursts lado a lado com o MESMO relógio para comparar
- * geometria e queda: à esquerda a esfera (Peony/Chrysanthemum/Ring/Dahlia),
- * à direita a cauda pesada (Willow/Kamuro/Brocade).
- *
- * Critério de aceite visual (o que estamos caçando):
- *  - Peony: casca redonda e densa, sem grumos, com queda visível no fim.
- *  - Willow: poucas ogivas grossas, arcos parabólicos longos, cauda que fica
- *    para trás da estrela e apaga suave (afterglow), nunca em degrau.
- *  - Ring: disco fino, espaçamento uniforme, plano inclinado.
+ * Mesmo padrão, calibre, cor, semente e progresso canônico nos dois lados;
+ * só muda o preset visual (Finale Reference × Field Realistic). A calibração
+ * é passada como prop instance-local ao renderer — nada operacional é mutado.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Stats } from '@react-three/drei';
+import { useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import ShellBurstRenderer from '@/components/editor/effects/ShellBurstRenderer';
 import type { BurstPattern } from '@/lib/pyroPhysics';
-import { profileForPattern, relativeDragFactor, relativeTrailDragFactor, grainMass } from '@/lib/starBallistics';
-import { isEnabled, setRenderFlagOverride } from '@/lib/featureFlags';
 import { Button } from '@/components/ui/button';
+import {
+  BURST_LAB_CALIBERS, BURST_LAB_MARKERS, BURST_LAB_PRESETS, type BurstLabPresetId,
+  clampBurstLabProgress, createBurstLabSeed, loadBurstLabSettings, saveBurstLabSettings,
+  swapBurstLabPresets,
+} from '@/lib/burstLabCalibration';
 
 const PATTERNS: BurstPattern[] = [
   'peony', 'chrysanthemum', 'dahlia', 'ring', 'crossette',
   'willow', 'kamuro', 'brocade', 'palm', 'horsetail',
 ];
+const PERIOD_S = 5;
+const COLOR = '#ff8a3d';
+const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
 
-/** Um burst em loop, com progresso 0→1 no período informado. */
-function LoopingBurst({
-  pattern, color, position, period, caliber, trailType, paused,
-}: {
-  pattern: BurstPattern;
-  color: string;
-  position: [number, number, number];
-  period: number;
-  caliber: number;
-  trailType: 'none' | 'glitter' | 'brocade' | 'charcoal';
-  paused: boolean;
+function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, replay }: {
+  presetId: BurstLabPresetId; side: 'A' | 'B'; pattern: BurstPattern; caliber: number;
+  progress: number; seed: number; paused: boolean; replay: number;
 }) {
-  const [progress, setProgress] = useState(0.001);
-  const t = useRef(0);
-  const cycle = useRef(0);
-
-  useFrame((_, delta) => {
-    if (paused) return;
-    t.current += Math.min(delta, 0.05);
-    if (t.current >= period) {
-      t.current = 0;
-      cycle.current += 1;
-    }
-    setProgress(Math.max(0.001, t.current / period));
-  });
-
+  const preset = BURST_LAB_PRESETS[presetId];
+  const c = preset.calibration;
   return (
-    <ShellBurstRenderer
-      key={`${pattern}-${cycle.current}`}
-      position={position}
-      color={color}
-      progress={progress}
-      caliber={caliber}
-      pattern={pattern}
-      trailType={trailType}
-    />
-  );
-}
-
-function ProfileCard({ pattern }: { pattern: BurstPattern }) {
-  const p = profileForPattern(pattern);
-  const massG = grainMass(p.starDiameter, p.grainDensity) * 1000;
-  const trailMassG = grainMass(p.trailDiameter, p.grainDensity) * 1000;
-  return (
-    <div className="rounded-md border border-border bg-card/70 p-3 text-ds-caption ds-mono space-y-1">
-      <div className="text-ds-label uppercase tracking-wide text-foreground">{pattern}</div>
-      <div className="text-muted-foreground">Ø estrela {(p.starDiameter * 1000).toFixed(1)} mm · {massG.toFixed(2)} g</div>
-      <div className="text-muted-foreground">Ø rastro {(p.trailDiameter * 1000).toFixed(1)} mm · {trailMassG.toFixed(4)} g</div>
-      <div className="text-muted-foreground">Cd {p.dragCoefficient.toFixed(2)} · ρ {p.grainDensity} kg/m³</div>
-      <div className="text-foreground">k estrela ×{relativeDragFactor(pattern).toFixed(2)} · k rastro ×{relativeTrailDragFactor(pattern).toFixed(1)}</div>
-      <div className="text-muted-foreground">corrente de ar {p.airCurrent.toFixed(2)} m/s²</div>
-    </div>
+    <section className="relative min-h-[240px] flex-1 rounded-md border border-border overflow-hidden" aria-label={`Lado ${side}: ${preset.label}`}>
+      <Canvas camera={{ position: [0, 55, 110], fov: 50 }} gl={{ antialias: true }}>
+        <color attach="background" args={['#050810']} />
+        <ambientLight intensity={0.08} />
+        <gridHelper args={[300, 30, '#0e2a33', '#0a1a20']} />
+        <ShellBurstRenderer
+          key={`${side}-${pattern}-${caliber}-${replay}`}
+          position={[0, 60, 0]} color={COLOR} progress={Math.max(0.001, progress)}
+          caliber={caliber} pattern={pattern} trailType="glitter"
+          visualCalibration={c} deterministicSeed={seed} simulationPaused={paused}
+        />
+        <OrbitControls target={[0, 55, 0]} />
+      </Canvas>
+      <div className="absolute top-2 left-2 rounded bg-card/80 px-2 py-1 text-ds-caption ds-mono pointer-events-none">
+        <div className="text-foreground font-semibold">{side} · {preset.label}</div>
+        <div className="text-muted-foreground">
+          HDR ×{c.hdrMultiplier} · flash ×{c.flashMultiplier} · fumaça ×{c.smokeOpacityMultiplier}
+        </div>
+        <div className="text-muted-foreground">
+          arrasto ×{c.dragMultiplier} · brasa ×{c.afterglowMultiplier} · vida ×{c.lifetimeMultiplier}
+        </div>
+      </div>
+    </section>
   );
 }
 
 export default function DevBurstLab() {
-  const [left, setLeft] = useState<BurstPattern>('peony');
-  const [right, setRight] = useState<BurstPattern>('willow');
+  const [settings, setSettings] = useState(() => loadBurstLabSettings(storage));
+  const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [ballistics, setBallistics] = useState(() => isEnabled('r_star_ballistics_v1'));
-  const [remount, setRemount] = useState(0);
+  const [replay, setReplay] = useState(0);
+  const last = useRef<number | null>(null);
+  const seekTarget = useRef<number | null>(null);
 
-  useEffect(() => { document.title = 'Burst Lab — balística de estrelas | FXKONTROL'; }, []);
+  useEffect(() => { document.title = 'Burst Lab A/B — Finale × Campo | FXKONTROL'; }, []);
+  useEffect(() => { saveBurstLabSettings(settings, storage); }, [settings]);
 
-  const toggleBallistics = () => {
-    const next = !ballistics;
-    setRenderFlagOverride('r_star_ballistics_v1', next);
-    setBallistics(next);
-    setRemount(v => v + 1); // perfis são resolvidos no mount do burst
+  // Relógio canônico único: os dois lados leem exatamente o mesmo progresso.
+  useEffect(() => {
+    if (paused) { last.current = null; return; }
+    let raf = 0;
+    const tick = (now: number) => {
+      const dt = last.current == null ? 0 : Math.min(0.05, (now - last.current) / 1000);
+      last.current = now;
+      setProgress((p) => {
+        const n = p + dt / PERIOD_S;
+        const target = seekTarget.current;
+        if (target != null && n >= target) {
+          seekTarget.current = null;
+          setPaused(true);
+          return target;
+        }
+        if (n >= 1) { setReplay((r) => r + 1); return 0; }
+        return n;
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [paused]);
+
+  const seed = createBurstLabSeed(settings.pattern, settings.caliber, 0);
+  const update = (patch: Partial<typeof settings>) => {
+    setSettings((s) => ({ ...s, ...patch }));
+    setProgress(0); setReplay((r) => r + 1);
+  };
+  const jumpTo = (m: number) => {
+    // Re-simula do zero até o marco (mesma semente) e congela ali.
+    seekTarget.current = clampBurstLabProgress(m);
+    setProgress(0); setReplay((r) => r + 1); setPaused(false);
   };
 
-  const trail = useMemo<'none' | 'glitter'>(() => 'glitter', []);
+  const presetSelect = (side: 'leftPreset' | 'rightPreset', label: string) => (
+    <label className="flex items-center gap-2 text-ds-caption">
+      <span className="text-muted-foreground uppercase">{label}</span>
+      <select aria-label={`Preset ${label}`} className="bg-card border border-border rounded px-2 py-1"
+        value={settings[side]} onChange={(e) => update({ [side]: e.target.value as BurstLabPresetId })}>
+        {Object.values(BURST_LAB_PRESETS).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+      </select>
+    </label>
+  );
 
   return (
-    <main className="h-dvh w-full bg-background text-foreground flex flex-col">
+    <main className="min-h-dvh w-full bg-background text-foreground flex flex-col">
       <header className="p-3 border-b border-border flex flex-wrap items-center gap-3">
-        <h1 className="text-ds-h4">Burst Lab — balística de estrelas</h1>
-        <Button size="sm" variant={ballistics ? 'default' : 'outline'} onClick={toggleBallistics}>
-          Balística v1: {ballistics ? 'ON' : 'OFF (legado)'}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setPaused(p => !p)}>
-          {paused ? 'Retomar' : 'Pausar'}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setRemount(v => v + 1)}>Re-disparar</Button>
-        <span className="text-ds-caption text-muted-foreground">
-          Alterne ON/OFF e compare: com a flag OFF o willow vira bolha sem queda.
-        </span>
+        <h1 className="text-ds-h4">Burst Lab A/B — Finale × Campo</h1>
+        <label className="flex items-center gap-2 text-ds-caption">
+          <span className="text-muted-foreground uppercase">Padrão</span>
+          <select aria-label="Padrão" className="bg-card border border-border rounded px-2 py-1"
+            value={settings.pattern} onChange={(e) => update({ pattern: e.target.value as BurstPattern })}>
+            {PATTERNS.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-ds-caption">
+          <span className="text-muted-foreground uppercase">Calibre</span>
+          <select aria-label="Calibre" className="bg-card border border-border rounded px-2 py-1"
+            value={settings.caliber} onChange={(e) => update({ caliber: Number(e.target.value) })}>
+            {BURST_LAB_CALIBERS.map((c) => <option key={c} value={c}>{c}"</option>)}
+          </select>
+        </label>
+        {presetSelect('leftPreset', 'A')}
+        {presetSelect('rightPreset', 'B')}
+        <Button size="sm" variant="outline" onClick={() => update(swapBurstLabPresets(settings))}>Trocar A↔B</Button>
       </header>
 
-      <div className="p-3 border-b border-border flex flex-wrap gap-3">
-        {(['esquerda', 'direita'] as const).map((side) => (
-          <label key={side} className="flex items-center gap-2 text-ds-caption">
-            <span className="text-muted-foreground uppercase">{side}</span>
-            <select
-              aria-label={`Padrão ${side}`}
-              className="bg-card border border-border rounded px-2 py-1 text-ds-caption"
-              value={side === 'esquerda' ? left : right}
-              onChange={(e) => {
-                const v = e.target.value as BurstPattern;
-                side === 'esquerda' ? setLeft(v) : setRight(v);
-                setRemount(x => x + 1);
-              }}
-            >
-              {PATTERNS.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </label>
+      <div className="p-3 border-b border-border flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={() => setPaused((p) => !p)}>{paused ? 'Reproduzir' : 'Pausar'}</Button>
+        <Button size="sm" variant="outline" onClick={() => { setProgress(0); setReplay((r) => r + 1); setPaused(false); }}>Re-disparar</Button>
+        <span className="text-ds-caption text-muted-foreground">Capturas:</span>
+        {BURST_LAB_MARKERS.map((m) => (
+          <Button key={m} size="sm" variant={paused && Math.abs(progress - m) < 1e-6 ? 'default' : 'outline'} onClick={() => jumpTo(m)}>
+            {Math.round(m * 100)}%
+          </Button>
         ))}
+        <span className="ds-mono text-ds-caption ml-auto" aria-live="polite">
+          progresso {(progress * 100).toFixed(1)}% · semente {seed}
+        </span>
       </div>
 
-      <div className="flex-1 min-h-0 relative">
-        <Canvas camera={{ position: [0, 55, 130], fov: 55 }} gl={{ antialias: true }}>
-          <color attach="background" args={['#050810']} />
-          <fog attach="fog" args={['#050810', 120, 420]} />
-          <ambientLight intensity={0.08} />
-          <gridHelper args={[400, 40, '#0e2a33', '#0a1a20']} />
-          <LoopingBurst
-            key={`L-${left}-${remount}`}
-            pattern={left} color="#ff5a2b" position={[-45, 60, 0]}
-            period={5} caliber={6} trailType={trail} paused={paused}
-          />
-          <LoopingBurst
-            key={`R-${right}-${remount}`}
-            pattern={right} color="#ffc46b" position={[45, 60, 0]}
-            period={5} caliber={6} trailType={trail} paused={paused}
-          />
-          <OrbitControls target={[0, 55, 0]} />
-          <Stats />
-        </Canvas>
+      <div className="flex-1 min-h-0 p-3 flex flex-col md:flex-row gap-3">
+        <Viewport side="A" presetId={settings.leftPreset} pattern={settings.pattern} caliber={settings.caliber}
+          progress={progress} seed={seed} paused={paused} replay={replay} />
+        <Viewport side="B" presetId={settings.rightPreset} pattern={settings.pattern} caliber={settings.caliber}
+          progress={progress} seed={seed} paused={paused} replay={replay} />
       </div>
-
-      <footer className="p-3 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <ProfileCard pattern={left} />
-        <ProfileCard pattern={right} />
-      </footer>
     </main>
   );
 }
