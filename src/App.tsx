@@ -60,7 +60,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function safeNext(): string {
-  const n = new URLSearchParams(window.location.search).get("next");
+  const stored = sessionStorage.getItem("fxk.auth.next");
+  if (stored) sessionStorage.removeItem("fxk.auth.next");
+  const n = new URLSearchParams(window.location.search).get("next") ?? stored;
   return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/auth") ? n : "/editor";
 }
 
