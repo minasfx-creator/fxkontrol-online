@@ -1,4 +1,5 @@
 # Current work
-- [ ] Phase 3: comets driven by the laboratory clock, local A/B calibration and reproducible captures.
-- [ ] Correct effect lighting timing and remove persistent ground illumination.
-- [ ] Validate tests and the signed-in laboratory; compare actual Finale footage only when supplied.
+- [x] Phase 3: comets driven by the laboratory clock, local A/B calibration and reproducible captures.
+- [x] Correct effect lighting timing and remove persistent ground illumination.
+- [x] Validate tests and the signed-in laboratory (28 tests; pause, four markers and PNG capture verified).
+- [ ] Compare against actual Finale footage — blocked until reference captures/video with known caliber and duration are supplied.
