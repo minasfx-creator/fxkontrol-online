@@ -124,7 +124,7 @@ export function swapBurstLabPresets(settings: BurstLabSettings): BurstLabSetting
   return { ...settings, leftPreset: settings.rightPreset, rightPreset: settings.leftPreset };
 }
 
-export function createBurstLabSeed(pattern: BurstPattern, caliber: number, replay: number): number {
+export function createBurstLabSeed(pattern: string, caliber: number, replay: number): number {
   const source = `${pattern}|${caliber}|${replay}`;
   let hash = 2166136261;
   for (let index = 0; index < source.length; index += 1) {

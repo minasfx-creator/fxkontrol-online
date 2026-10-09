@@ -125,7 +125,7 @@ export default function CometEffect({
     const ribbon = new RibbonTrail({
       maxPoints: 96,
       lifetime: 1.0 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
-      baseWidth: (0.3 + caliber * 0.15) * (calibration?.particleSizeMultiplier ?? 1) * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
+      baseWidth: (0.25 + caliber * 0.10) * (calibration?.particleSizeMultiplier ?? 1) * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
       blendMode: 'additive',
       widthCurve: [
         { t: 0, value: 1.0 },
@@ -400,6 +400,7 @@ export default function CometEffect({
     // ── Colored halo ──
     if (haloRef.current) {
       haloRef.current.position.set(headX, headY, headZ);
+      haloMatRef.current?.color.copy(colorScratch);
       haloRef.current.scale.setScalar((0.5 + (1 - progress) * 0.6));
       haloRef.current.visible = liveFade > 0.15;
     }
@@ -409,6 +410,7 @@ export default function CometEffect({
 
     // ── Luz moderada da cabeça; o clarão forte fica restrito à ignição/break. ──
     if (headLightRef.current) {
+      headLightRef.current.color.copy(colorScratch);
       headLightRef.current.position.set(headX, headY, headZ);
       const worldHeight = Math.max(0, position[1] + headY);
       
@@ -494,9 +496,9 @@ export default function CometEffect({
           : appearance === 'crackling' ? (hash01(seed + Math.floor(time * 28)) > 0.55 ? 1.4 : 0.25) : 1;
         const sparkFade = Math.max(0, 1 - sparkLife * sparkLife) * sparkle * (calibration?.hdrMultiplier ?? 1);
 
-        colArr[i * 3] = _thermalLut[lutIdx] * sparkFade;
-        colArr[i * 3 + 1] = _thermalLut[lutIdx + 1] * sparkFade;
-        colArr[i * 3 + 2] = _thermalLut[lutIdx + 2] * sparkFade;
+        colArr[i * 3] = THREE.MathUtils.lerp(colorScratch.r, _thermalLut[lutIdx], sparkLife) * sparkFade;
+        colArr[i * 3 + 1] = THREE.MathUtils.lerp(colorScratch.g, _thermalLut[lutIdx + 1], sparkLife) * sparkFade;
+        colArr[i * 3 + 2] = THREE.MathUtils.lerp(colorScratch.b, _thermalLut[lutIdx + 2], sparkLife) * sparkFade;
 
         
         // Per-particle size
