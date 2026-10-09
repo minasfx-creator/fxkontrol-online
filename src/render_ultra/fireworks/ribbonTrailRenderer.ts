@@ -166,18 +166,23 @@ export class RibbonTrail {
     this.material.uniforms.uHasTexture.value = true;
   }
 
-  addPoint(position: THREE.Vector3, color: THREE.Color = new THREE.Color(1, 1, 1), opacity = 1, width?: number) {
+  addPoint(position: THREE.Vector3, color: THREE.Color = new THREE.Color(1, 1, 1), opacity = 1, width?: number, age = 0) {
     this.points.unshift({
       position: position.clone(),
       width: width ?? this.config.baseWidth,
       color: color.clone(),
       opacity,
-      age: 0,
+      age,
     });
 
     if (this.points.length > this.config.maxPoints) {
       this.points.pop();
     }
+  }
+
+  clear() {
+    this.points.length = 0;
+    this.geometry.setDrawRange(0, 0);
   }
 
   update(dt: number, cameraPosition?: THREE.Vector3) {
