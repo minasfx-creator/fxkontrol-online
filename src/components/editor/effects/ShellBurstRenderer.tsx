@@ -692,6 +692,7 @@ export default function ShellBurstRenderer({
     const particles = particlesRef.current;
 
     const dt = simulationTime === undefined ? Math.min(delta, 0.05) : Math.max(0, simulationTime - initTimeRef.current);
+    if (simulationTime !== undefined && dt === 0) return;
     initTimeRef.current += dt;
     const time = initTimeRef.current;
 

@@ -11,13 +11,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import { useSceneStore } from '@/store/useSceneStore';
-import { createExposureController, updateExposure, flashEvent } from '@/render_ultra/postprocessing/exposure';
-import { GlobalIlluminationSystem } from '@/render_ultra/lighting/globalIllumination';
-import { createLensFlareSprite, flashLensFlare, decayLensFlare } from '@/render_ultra/postprocessing/lensFlare';
 import { setAdaptivePipelineState } from '@/lib/niagaraBlenderRules';
 import { updateAdaptiveLOD } from '@/hooks/useLOD';
 import {
-  hexToCompound,
   getActiveBurstScan,
   getSkyScatterUniforms,
   setAdaptiveExposureValue,
@@ -34,9 +30,6 @@ import {
 } from '@/render/behavior/burstLightProbe';
 
 // ═══ Module-level singletons — Zero-GC reusable objects ═══
-const _flarePos = new THREE.Vector3();
-const _flareColor = new THREE.Color();
-const _giProbeColor = new THREE.Color();
 
 // ═══════════════════════════════════════════════════════════════════════
 // AdaptiveExposureController
@@ -44,10 +37,8 @@ const _giProbeColor = new THREE.Color();
 // ═══════════════════════════════════════════════════════════════════════
 export const AdaptiveExposureController = React.forwardRef<THREE.Group, {}>(function AdaptiveExposureController(_props, _ref) {
   useRenderCounter('AdaptiveExposure');
-  const exposureRef = useRef(createExposureController());
 
   useFrame(({ gl }, delta) => {
-    const state = exposureRef.current;
     const scan = getActiveBurstScan();
     const activeBursts = scan.activeBursts;
     let luminance = scan.luminance;
@@ -56,12 +47,7 @@ export const AdaptiveExposureController = React.forwardRef<THREE.Group, {}>(func
     // Total luminance capped at 6.0 — was 15
     luminance = Math.min(luminance * (1 + burstLoad * 0.2), 6.0);
 
-    if (luminance > 2 && delta < 0.1) {
-      flashEvent(state, Math.min(luminance * 0.15, 0.8));
-    }
-
-    // Narrower exposure range: [0.7, 1.4] — was [0.35, 1.8]
-    const exposure = THREE.MathUtils.clamp(updateExposure(state, luminance, delta), 0.7, 1.4);
+    const exposure = 1 / (1 + Math.min(luminance, 6) * 0.025);
     setAdaptiveExposureValue(exposure);
     setAdaptivePipelineState(exposure, burstLoad);
     setDebugExposure(exposure);
@@ -134,38 +120,8 @@ export const DebugFeed = React.forwardRef<THREE.Group, {}>(function DebugFeed(_p
 // Zero-GC: reuses _giProbeColor instead of compound.color.clone()
 // ═══════════════════════════════════════════════════════════════════════
 export const GlobalIlluminationController = React.forwardRef<THREE.Group, {}>(function GlobalIlluminationController(_props, _ref) {
-  const giRef = useRef<GlobalIlluminationSystem | null>(null);
-  const { scene } = useThree();
-  const _probePos = useMemo(() => new THREE.Vector3(), []);
-
-  useEffect(() => {
-    giRef.current = new GlobalIlluminationSystem(scene);
-    (window as any).__giSystem = giRef.current;
-    return () => {
-      delete (window as any).__giSystem;
-      giRef.current = null;
-    };
-  }, [scene]);
-
-  useFrame((_, delta) => {
-    if (!giRef.current) return;
-    const gi = giRef.current;
-    const scan = getActiveBurstScan();
-    if (scan) {
-      for (const burst of scan.freshBursts) {
-        const compound = hexToCompound(burst.color);
-        _probePos.set(burst.x, burst.y, burst.z);
-        _giProbeColor.copy(compound.color);
-        gi.addExplosionProbe(
-          _probePos,
-          _giProbeColor,
-          compound.emissionIntensity * 0.6
-        );
-      }
-    }
-    gi.update(delta);
-  });
-
+  // Local renderer lights and the canonical BurstLightProbeController own
+  // illumination; no duplicate scene-wide probe with an independent timer.
   return null;
 });
 
@@ -245,42 +201,7 @@ export const BurstLightProbeController = React.forwardRef<THREE.Group, {}>(funct
 // Zero-GC: reuses _flarePos/_flareColor singletons, uses getEffectById() O(1)
 // ═══════════════════════════════════════════════════════════════════════
 export const LensFlareController = React.forwardRef<THREE.Group, {}>(function LensFlareController(_props, _ref) {
-  const spritesRef = useRef<THREE.Sprite[]>([]);
-  const poolIdx = useRef(0);
-  const { scene } = useThree();
-
-  useEffect(() => {
-    const pool: THREE.Sprite[] = [];
-    for (let i = 0; i < 10; i++) {
-      const sprite = createLensFlareSprite(new THREE.Color(1, 0.9, 0.7), 25);
-      scene.add(sprite);
-      pool.push(sprite);
-    }
-    spritesRef.current = pool;
-    return () => {
-      pool.forEach(s => scene.remove(s));
-      spritesRef.current = [];
-    };
-  }, [scene]);
-
-  useFrame((_, delta) => {
-    const sprites = spritesRef.current;
-    if (sprites.length === 0) return;
-
-    for (const sprite of sprites) {
-      decayLensFlare(sprite, delta, 3);
-    }
-
-    const scan = getActiveBurstScan();
-    for (const burst of scan.freshBursts) {
-      _flarePos.set(burst.x, burst.y, burst.z);
-      const sprite = sprites[poolIdx.current % sprites.length];
-      _flareColor.set(burst.color);
-      flashLensFlare(sprite, _flarePos, Math.min(1, 0.5 * burst.energy), _flareColor);
-      poolIdx.current++;
-    }
-  });
-
+  // The opening flash belongs to the effect, not a second cinematic overlay.
   return null;
 });
 
@@ -295,7 +216,7 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
     uWetness: { value: 0.3 },
     uTime: { value: 0 },
     uReflectionColor: { value: new THREE.Color(0.1, 0.15, 0.2) },
-    uReflectionIntensity: { value: 0.5 },
+    uReflectionIntensity: { value: 0 },
   });
 
   useFrame(({ clock }) => {
@@ -307,7 +228,7 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
     }
     meshRef.current.visible = true;
     const u = uniformsRef.current;
-    u.uTime.value = clock.getElapsedTime();
+    u.uTime.value = getActiveBurstScan().snapshots[0]?.burstElapsed ?? 0;
 
     let flashIntensity = 0;
     const _reusableColor = u.uReflectionColor.value;
@@ -319,11 +240,7 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
       flashIntensity = Math.max(flashIntensity, burst.intensity * burst.energy);
     }
 
-    if (flashIntensity > 0.1) {
-      u.uReflectionIntensity.value = flashIntensity;
-    } else {
-      u.uReflectionIntensity.value = Math.max(0.5, u.uReflectionIntensity.value * 0.95);
-    }
+    u.uReflectionIntensity.value = Math.min(0.12, flashIntensity * 0.08);
   });
 
   return (
