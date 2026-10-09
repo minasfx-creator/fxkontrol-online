@@ -55,6 +55,8 @@ export const BURST_LAB_PRESETS: Record<BurstLabPresetId, BurstLabPreset> = {
 };
 
 export interface BurstLabSettings {
+  effect?: 'shell' | 'comet';
+  cometAppearance?: 'compact' | 'glitter' | 'crackling' | 'color-changing';
   caliber: number;
   pattern: BurstPattern;
   leftPreset: BurstLabPresetId;
@@ -82,6 +84,8 @@ export function normalizeBurstLabSettings(value: unknown): BurstLabSettings {
     ? candidate.pattern as BurstPattern
     : DEFAULT_BURST_LAB_SETTINGS.pattern;
   return {
+    ...(candidate.effect === 'comet' || candidate.effect === 'shell' ? { effect: candidate.effect } : {}),
+    ...(candidate.cometAppearance && ['compact', 'glitter', 'crackling', 'color-changing'].includes(candidate.cometAppearance) ? { cometAppearance: candidate.cometAppearance } : {}),
     caliber,
     pattern,
     leftPreset: isPresetId(candidate.leftPreset) ? candidate.leftPreset : DEFAULT_BURST_LAB_SETTINGS.leftPreset,
@@ -120,7 +124,7 @@ export function swapBurstLabPresets(settings: BurstLabSettings): BurstLabSetting
   return { ...settings, leftPreset: settings.rightPreset, rightPreset: settings.leftPreset };
 }
 
-export function createBurstLabSeed(pattern: BurstPattern, caliber: number, replay: number): number {
+export function createBurstLabSeed(pattern: string, caliber: number, replay: number): number {
   const source = `${pattern}|${caliber}|${replay}`;
   let hash = 2166136261;
   for (let index = 0; index < source.length; index += 1) {

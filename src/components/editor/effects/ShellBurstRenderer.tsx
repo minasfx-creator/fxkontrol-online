@@ -383,6 +383,7 @@ export interface ShellBurstRendererProps {
   deterministicSeed?: number;
   /** Freezes particle integration while retaining the rendered frame. */
   simulationPaused?: boolean;
+  simulationTime?: number;
 }
 
 function createSeededRandom(seed: number): () => number {
@@ -424,6 +425,7 @@ export default function ShellBurstRenderer({
   visualCalibration,
   deterministicSeed,
   simulationPaused = false,
+  simulationTime,
 }: ShellBurstRendererProps) {
   const [, setRenderTick] = useState(0);
 
@@ -686,10 +688,11 @@ export default function ShellBurstRenderer({
 
   useFrame((_, delta) => {
     if (!pointsRef.current || !particlesRef.current || progress <= 0) return;
-    if (simulationPaused) return;
+    if (simulationPaused && simulationTime === undefined) return;
     const particles = particlesRef.current;
 
-    const dt = Math.min(delta, 0.05);
+    const dt = simulationTime === undefined ? Math.min(delta, 0.05) : Math.max(0, simulationTime - initTimeRef.current);
+    if (simulationTime !== undefined && dt === 0) return;
     initTimeRef.current += dt;
     const time = initTimeRef.current;
 

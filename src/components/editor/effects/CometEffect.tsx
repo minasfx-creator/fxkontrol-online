@@ -25,6 +25,8 @@ import { getBehavior } from '@/render/behavior/effectBehaviorMap';
 import { resolveEffectVector } from '@/render/behavior/resolveEffectVector';
 import { effectVectorDebug } from '@/render/behavior/effectVectorDebug';
 import { fastCos, fastSin } from '@/lib/trigLut';
+import type { BurstVisualCalibration } from '@/lib/burstLabCalibration';
+import { cometEnvelope, cometLightIntensity, seededCometRandom, type CometAppearance } from '@/lib/cometVisualState';
 
 
 const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
@@ -69,10 +71,20 @@ export default function CometEffect({
   launchHeading = 0,
   launchPitch = 85,
   vdlPlan,
+  visualCalibration,
+  deterministicSeed,
+  simulationTime,
+  simulationDuration,
+  appearance = 'glitter',
 }: {
   position: [number, number, number];
   color: string;
   progress: number;
+  visualCalibration?: BurstVisualCalibration;
+  deterministicSeed?: number;
+  simulationTime?: number;
+  simulationDuration?: number;
+  appearance?: CometAppearance;
   /** @deprecated use `mode`. 'up' → 'rising', 'down' → 'waterfall'. */
   direction?: 'up' | 'down';
   /** Canonical mode. 'rising' = cometa subindo (default), 'waterfall' = cai do alto. */
@@ -86,6 +98,9 @@ export default function CometEffect({
   vdlPlan?: { adjustments?: { size?: number; spread?: number; brightness?: number; lifetime?: number; speed?: number } };
 }) {
   // VDL adjustment multipliers (Long → lifetime↑, Big → size↑, Fast → speed↑).
+  const rand = useMemo(() => deterministicSeed === undefined ? Math.random : seededCometRandom(deterministicSeed), [deterministicSeed]);
+  const calibration = visualCalibration;
+  const envelope = cometEnvelope(progress, calibration?.lifetimeMultiplier ?? 1);
   const vdlLifetime = vdlPlan?.adjustments?.lifetime ?? 1;
   const vdlSize = vdlPlan?.adjustments?.size ?? 1;
   // Resolve mode (mode wins; direction is legacy alias)
@@ -109,8 +124,8 @@ export default function CometEffect({
   useEffect(() => {
     const ribbon = new RibbonTrail({
       maxPoints: 96,
-      lifetime: 2.2 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
-      baseWidth: (0.3 + caliber * 0.15) * 1.6 * 1.4 * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
+      lifetime: 1.0 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
+      baseWidth: (0.25 + caliber * 0.10) * (calibration?.particleSizeMultiplier ?? 1) * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
       blendMode: 'additive',
       widthCurve: [
         { t: 0, value: 1.0 },
@@ -128,7 +143,7 @@ export default function CometEffect({
       ribbon.dispose();
       ribbonRef.current = null;
     };
-  }, [scene, caliber, vdlLifetime, vdlSize]);
+  }, [scene, caliber, vdlLifetime, vdlSize, calibration]);
 
   // Debug: publish resolved effect vector (arrow overlay) when flag ON.
   const _debugId = useId();
@@ -156,28 +171,28 @@ export default function CometEffect({
 
   // Wobble path
   const wobbleSeeds = useMemo(() => ({
-    freqX: 8 + Math.random() * 6,
-    freqZ: 7 + Math.random() * 5,
-    ampX: 0.08 + Math.random() * 0.15,
-    ampZ: 0.06 + Math.random() * 0.12,
-    phaseX: Math.random() * Math.PI * 2,
-    phaseZ: Math.random() * Math.PI * 2,
-  }), []);
+    freqX: 8 + rand() * 6,
+    freqZ: 7 + rand() * 5,
+    ampX: 0.08 + rand() * 0.15,
+    ampZ: 0.06 + rand() * 0.12,
+    phaseX: rand() * Math.PI * 2,
+    phaseZ: rand() * Math.PI * 2,
+  }), [rand]);
 
   // GPU spark seeds (pre-allocated, zero-GC)
   const sparkSeeds = useMemo(() => {
     const seeds = new Float32Array(SPARK_COUNT * 6); // detachT, spreadAngle, drag, sizeBase, seed, turbAmp
     for (let i = 0; i < SPARK_COUNT; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      seeds[i * 6] = 0.03 + Math.random() * 0.8; // detachT
+      const angle = rand() * Math.PI * 2;
+      seeds[i * 6] = 0.01 + rand() * 0.62; // detachT
       seeds[i * 6 + 1] = angle; // spread angle
-      seeds[i * 6 + 2] = 0.90 + Math.random() * 0.08; // drag
+      seeds[i * 6 + 2] = 0.90 + rand() * 0.08; // drag
       seeds[i * 6 + 3] = 0.04 + hash01(i * 3.7) * 0.10; // size variation (0.04–0.14)
-      seeds[i * 6 + 4] = Math.random() * 999 + i; // seed
-      seeds[i * 6 + 5] = 0.02 + Math.random() * 0.04; // turbulence amplitude
+      seeds[i * 6 + 4] = rand() * 999 + i; // seed
+      seeds[i * 6 + 5] = 0.02 + rand() * 0.04; // turbulence amplitude
     }
     return seeds;
-  }, []);
+  }, [rand]);
 
   // Spark GPU buffers
   const sparkPosBuffer = useMemo(() => new Float32Array(SPARK_COUNT * 3), []);
@@ -188,12 +203,12 @@ export default function CometEffect({
   const smokeWakeSeeds = useMemo(() => {
     const s = new Float32Array(SMOKE_WAKE_COUNT * 3); // spawnProgress, seed, turbAmp
     for (let i = 0; i < SMOKE_WAKE_COUNT; i++) {
-      s[i * 3] = (i / SMOKE_WAKE_COUNT) * 0.9 + 0.03;
-      s[i * 3 + 1] = Math.random() * 999 + i;
-      s[i * 3 + 2] = 0.04 + Math.random() * 0.08; // per-particle turbulence amplitude
+      s[i * 3] = (i / SMOKE_WAKE_COUNT) * 0.62 + 0.01;
+      s[i * 3 + 1] = rand() * 999 + i;
+      s[i * 3 + 2] = 0.04 + rand() * 0.08; // per-particle turbulence amplitude
     }
     return s;
-  }, []);
+  }, [rand]);
 
   const smokePosBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
   const smokeColBuffer = useMemo(() => new Float32Array(SMOKE_WAKE_COUNT * 3), []);
@@ -241,10 +256,11 @@ export default function CometEffect({
 
   // Duração de voo mapeada em progress ∈ [0,1].
   const flightTime = useMemo(() => {
+    if (simulationDuration !== undefined) return simulationDuration;
     if (effectiveMode === 'waterfall') return 1.5;
     // Um pouco além do apogeu — o cometa queima antes de cair de volta.
     return Math.max(0.8, apexTime(v0 * 0.55, axis) * 1.35);
-  }, [effectiveMode, v0, axis]);
+  }, [effectiveMode, v0, axis, simulationDuration]);
 
   // Posição + velocidade da cabeça em coordenadas LOCAIS ao grupo (que está em
   // world `position`). Gravidade é sempre world −Y; o Y local é clampado para
@@ -280,7 +296,7 @@ export default function CometEffect({
     }
 
     // Massa pontual com arrasto + consumo do cometa (forma fechada).
-    cometStateAt(t, v0 * 0.55, axis, _state);
+    cometStateAt(t, v0 * 0.55, axis, _state, 0.42 * (calibration?.dragMultiplier ?? 1));
     // Balloting: o cometa chacoalha no tubo e ondula PERPENDICULAR ao eixo,
     // não em X/Z fixos — por isso a oscilação usa a base perpendicular.
     perpendicularBasis(axis, _perpR, _perpU);
@@ -297,7 +313,7 @@ export default function CometEffect({
   // tempo (dependem só de detachT/spawnProgress e da trajetória). Antes eram
   // resolvidos a cada frame: 242 soluções balísticas/frame/cometa jogadas fora.
   // Agora são pré-calculados uma vez por trajetória.
-  const trajectoryKey = `${effectiveMode}|${v0}|${axis.x},${axis.y},${axis.z}|${flightTime}|${groundLocalY}|${ballistics}|${waterfallApex}`;
+  const trajectoryKey = `${effectiveMode}|${v0}|${axis.x},${axis.y},${axis.z}|${flightTime}|${groundLocalY}|${ballistics}|${waterfallApex}|${calibration?.dragMultiplier ?? 1}`;
 
   const sparkDetachCache = useMemo(() => {
     const cache = new Float32Array(SPARK_COUNT * 6); // x,y,z,vx,vy,vz
@@ -330,62 +346,61 @@ export default function CometEffect({
 
 
 
-  useFrame((_, delta) => {
+  const ribbonHead = useMemo<HeadState>(() => ({ headX: 0, headY: 0, headZ: 0, vx: 0, vy: 0, vz: 0 }), []);
+  const headOrientation = useMemo(() => new THREE.Vector3(), []);
+  const colorScratch = useMemo(() => new THREE.Color(), []);
+  useFrame(() => {
     const { headX, headY, headZ } = writeHeadState(progress, _head);
-    const time = performance.now() / 1000;
-
-    // Wind
+    const time = simulationTime ?? progress * flightTime;
     const { wind } = useProjectStore.getState();
     const windRad = (wind.direction * Math.PI) / 180;
-    const windX = wind.enabled ? Math.sin(windRad) * wind.speed * 0.06 : 0;
-    const windZ = wind.enabled ? Math.cos(windRad) * wind.speed * 0.06 : 0;
+    const windX = simulationTime === undefined && wind.enabled ? Math.sin(windRad) * wind.speed * 0.06 : 0;
+    const windZ = simulationTime === undefined && wind.enabled ? Math.cos(windRad) * wind.speed * 0.06 : 0;
+    const currentEnvelope = cometEnvelope(progress, calibration?.lifetimeMultiplier ?? 1);
+    colorScratch.copy(baseColor);
+    if (appearance === 'color-changing') colorScratch.lerp(_ribbonColor.setRGB(0.2, 0.6, 1), Math.min(1, progress * 1.8));
 
-    // ── Ribbon trail ──
-    // O update SEMPRE roda: se só rodasse dentro da janela de emissão, o rastro
-    // congelava em 0.95 e sumia de golpe no unmount em vez de esmaecer.
-    if (ribbonRef.current) {
-      if (progress > 0.002 && progress < 0.99) {
-        _worldPos.set(
-          position[0] + headX,
-          position[1] + headY,
-          position[2] + headZ
-        );
-
-        const headHeat = Math.max(0.25, 1 - progress * 0.5);
-        // Inner core glow: brighter white-hot at center
-        const coreBoost = 1.0 + headHeat * 0.8;
-        _ribbonColor.setRGB(
-          THREE.MathUtils.lerp(baseColor.r, 1.0, headHeat * 0.6) * coreBoost,
-          THREE.MathUtils.lerp(baseColor.g, 0.95, headHeat * 0.5) * coreBoost,
-          THREE.MathUtils.lerp(baseColor.b, 0.7, headHeat * 0.35) * coreBoost,
-        );
-
-        ribbonRef.current.addPoint(_worldPos, _ribbonColor, headHeat);
+    // Reconstruct a short tail from canonical historical samples. Stable on seek,
+    // pause and different frame rates; no accumulated per-viewport timer.
+    const ribbon = ribbonRef.current;
+    if (ribbon) {
+      ribbon.clear();
+      const tailSeconds = 0.8 * (calibration?.afterglowMultiplier ?? 1);
+      for (let i = 0; i < 48; i++) {
+        const sampleTime = time - tailSeconds + i * tailSeconds / 47;
+        const sampleProgress = sampleTime / flightTime;
+        const sampleEnvelope = cometEnvelope(sampleProgress, calibration?.lifetimeMultiplier ?? 1);
+        if (sampleTime <= 0 || !sampleEnvelope.emitting) continue;
+        writeHeadState(sampleProgress, ribbonHead);
+        _worldPos.set(position[0] + ribbonHead.headX, position[1] + ribbonHead.headY, position[2] + ribbonHead.headZ);
+        ribbon.addPoint(_worldPos, colorScratch, sampleEnvelope.head * (calibration?.hdrMultiplier ?? 1), undefined, time - sampleTime);
       }
-      const camPos = camera instanceof THREE.PerspectiveCamera ? camera.position : undefined;
-      ribbonRef.current.update(delta, camPos);
+      ribbon.update(0, camera.position);
     }
-
 
     // ── Combustion head glow ──
     // Intensidade/opacidade são calculadas AQUI (por frame), no mesmo tick da
     // posição. Antes vinham do render do React (`headFade`), que atualiza em
     // outra cadência — daí a iluminação ficar em descompasso com a subida.
-    const liveFade = Math.max(0, 1 - progress * 0.5);
+    const liveFade = currentEnvelope.head;
     const combFlicker = combustionFlicker(42.7, time, 1.3);
 
     if (glowRef.current) {
       glowRef.current.position.set(headX, headY, headZ);
-      glowRef.current.scale.setScalar((0.2 + (1 - progress) * 0.4) * combFlicker);
+      headOrientation.set(_head.vx, _head.vy, _head.vz).normalize();
+      glowRef.current.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, headOrientation);
+      const size = (calibration?.particleSizeMultiplier ?? 1) * (appearance === 'compact' ? 0.8 : 1);
+      glowRef.current.scale.set(size, size * 2.5, size);
       glowRef.current.visible = liveFade > 0.001;
     }
     if (glowMatRef.current) {
-      glowMatRef.current.opacity = 0.8 * liveFade * combFlicker;
+      glowMatRef.current.opacity = Math.min(1, 0.8 * liveFade * combFlicker * (calibration?.hdrMultiplier ?? 1));
     }
 
     // ── Colored halo ──
     if (haloRef.current) {
       haloRef.current.position.set(headX, headY, headZ);
+      haloMatRef.current?.color.copy(colorScratch);
       haloRef.current.scale.setScalar((0.5 + (1 - progress) * 0.6));
       haloRef.current.visible = liveFade > 0.15;
     }
@@ -395,10 +410,11 @@ export default function CometEffect({
 
     // ── Luz moderada da cabeça; o clarão forte fica restrito à ignição/break. ──
     if (headLightRef.current) {
+      headLightRef.current.color.copy(colorScratch);
       headLightRef.current.position.set(headX, headY, headZ);
       const worldHeight = Math.max(0, position[1] + headY);
-      const heightGate = THREE.MathUtils.smoothstep(worldHeight, 3, 24);
-      headLightRef.current.intensity = caliber * 0.18 * liveFade * combFlicker * heightGate;
+      
+      headLightRef.current.intensity = cometLightIntensity(progress, worldHeight, caliber, calibration?.lifetimeMultiplier ?? 1) * combFlicker;
       headLightRef.current.visible = liveFade > 0.02;
     }
 
@@ -426,7 +442,7 @@ export default function CometEffect({
           continue;
         }
 
-        const elapsed = (progress - detachT) * 2.8;
+        const elapsed = (progress - detachT) * flightTime;
         const dragFactor = Math.pow(drag, elapsed * 60);
 
         // Ponto de detach pré-calculado (constante no tempo) — sem realocação
@@ -474,17 +490,19 @@ export default function CometEffect({
         // Thermal color ramp: orange → red → charcoal (LUT pré-calculada).
         // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
         // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
-        const sparkLife = Math.min(1, elapsed * 0.7);
+        const sparkLife = Math.min(1, elapsed / (0.85 * (calibration?.afterglowMultiplier ?? 1)));
         const lutIdx = ((sparkLife * (THERMAL_LUT_SIZE - 1)) | 0) * 3;
-        const sparkFade = Math.max(0, 1 - sparkLife * sparkLife);
+        const sparkle = appearance === 'glitter' ? 0.65 + 0.35 * hash01(seed + Math.floor(time * 18))
+          : appearance === 'crackling' ? (hash01(seed + Math.floor(time * 28)) > 0.55 ? 1.4 : 0.25) : 1;
+        const sparkFade = Math.max(0, 1 - sparkLife * sparkLife) * sparkle * (calibration?.hdrMultiplier ?? 1);
 
-        colArr[i * 3] = _thermalLut[lutIdx] * sparkFade;
-        colArr[i * 3 + 1] = _thermalLut[lutIdx + 1] * sparkFade;
-        colArr[i * 3 + 2] = _thermalLut[lutIdx + 2] * sparkFade;
+        colArr[i * 3] = THREE.MathUtils.lerp(colorScratch.r, _thermalLut[lutIdx], sparkLife) * sparkFade;
+        colArr[i * 3 + 1] = THREE.MathUtils.lerp(colorScratch.g, _thermalLut[lutIdx + 1], sparkLife) * sparkFade;
+        colArr[i * 3 + 2] = THREE.MathUtils.lerp(colorScratch.b, _thermalLut[lutIdx + 2], sparkLife) * sparkFade;
 
         
         // Per-particle size
-        sizeArr[i] = sizeBase * (1 - sparkLife * 0.5);
+        sizeArr[i] = sizeBase * (1 - sparkLife * 0.5) * (calibration?.particleSizeMultiplier ?? 1) * (appearance === 'compact' ? 0.6 : 1);
 
       }
 
@@ -515,7 +533,7 @@ export default function CometEffect({
           continue;
         }
 
-        const smokeAge = (progress - spawnProg) * 3;
+        const smokeAge = (progress - spawnProg) * flightTime;
         if (smokeAge > 1.5) {
           sPos[base + 1] = -1000;
           sCol[base] = sCol[base + 1] = sCol[base + 2] = 0;
@@ -534,7 +552,7 @@ export default function CometEffect({
         sPos[base + 1] = Math.max(groundLocalY, spawnY + smokeAge * 0.15);
         sPos[base + 2] = spawnZ + turbZ + windZ * smokeAge * 0.5;
 
-        const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09;
+        const smokeFade = Math.max(0, 1 - smokeAge / 1.5) * 0.09 * (calibration?.smokeOpacityMultiplier ?? 1);
         sCol[base] = 0.3 * smokeFade;
         sCol[base + 1] = 0.25 * smokeFade;
         sCol[base + 2] = 0.2 * smokeFade;
@@ -551,7 +569,7 @@ export default function CometEffect({
     lastProgressRef.current = progress;
   });
 
-  const headFade = Math.max(0, 1 - progress * 0.5);
+  const headFade = envelope.head;
   const { headX, headY, headZ } = writeHeadState(progress, _head);
   const screenBlend = useMemo(() => getThreeBlending('screen'), []);
   // launchPitch/launchHeading are now baked into upVec (world-frame trajectory),
@@ -562,19 +580,19 @@ export default function CometEffect({
     <group position={position} renderOrder={50}>
       {/* Ignition flare — aggressive first 3%. Pinned at mortar mouth (local origin),
           which equals world `position` since the group is unrotated. */}
-      {progress < 0.03 && (
+      {progress > 0 && progress < 0.015 && (
         <mesh position={[0, Math.max(0.1, groundLocalY + 0.1), 0]}>
-          <sphereGeometry args={[0.4 + progress * 60, 12, 12]} />
+          <sphereGeometry args={[0.12 + progress * 8, 12, 12]} />
           <meshBasicMaterial
             color="#FFEECC"
             transparent
-            opacity={0.8 * (1 - progress / 0.03)}
+            opacity={0.3 * (1 - progress / 0.015) * (calibration?.flashMultiplier ?? 1)}
             blending={screenBlend.blending}
             blendEquation={screenBlend.blendEquation}
             blendSrc={screenBlend.blendSrc as any}
             blendDst={screenBlend.blendDst as any}
             depthWrite={false}
-            depthTest={false}
+            depthTest={true}
           />
         </mesh>
       )}
@@ -610,7 +628,7 @@ export default function CometEffect({
           `}
           transparent
           depthWrite={false}
-          depthTest={false}
+          depthTest={true}
           blending={THREE.AdditiveBlending}
         />
       </points>
@@ -627,7 +645,7 @@ export default function CometEffect({
           transparent
           opacity={0.09}
           depthWrite={false}
-          depthTest={false}
+          depthTest={true}
           sizeAttenuation
         />
       </points>
@@ -637,7 +655,7 @@ export default function CometEffect({
         ref={headLightRef}
         color={color}
         intensity={0}
-        distance={8 + caliber * 3}
+        distance={6 + caliber}
         decay={2}
       />
 
@@ -654,7 +672,7 @@ export default function CometEffect({
           blendSrc={screenBlend.blendSrc as any}
           blendDst={screenBlend.blendDst as any}
           depthWrite={false}
-          depthTest={false}
+          depthTest={true}
         />
       </mesh>
 
@@ -672,7 +690,7 @@ export default function CometEffect({
           blendSrc={screenBlend.blendSrc as any}
           blendDst={screenBlend.blendDst as any}
           depthWrite={false}
-          depthTest={false}
+          depthTest={true}
         />
       </mesh>
 

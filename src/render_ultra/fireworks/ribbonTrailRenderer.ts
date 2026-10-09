@@ -94,6 +94,13 @@ function sampleWidthCurve(curve: { t: number; value: number }[], t: number): num
 
 export class RibbonTrail {
   private points: RibbonPoint[] = [];
+  private samplePool: RibbonPoint[] = [];
+  private sampleCursor = 0;
+  private tangent = new THREE.Vector3();
+  private toCamera = new THREE.Vector3();
+  private side = new THREE.Vector3();
+  private fallbackCamera = new THREE.Vector3(0, 50, 100);
+  private segmentLengths: Float32Array;
   private config: RibbonConfig;
   private geometry: THREE.BufferGeometry;
   private material: THREE.ShaderMaterial;
@@ -115,6 +122,10 @@ export class RibbonTrail {
       textureRepeat: config.textureRepeat || 1,
     };
 
+    this.segmentLengths = new Float32Array(this.config.maxPoints);
+    this.samplePool = Array.from({ length: this.config.maxPoints }, () => ({
+      position: new THREE.Vector3(), color: new THREE.Color(), width: 0, opacity: 0, age: 0,
+    }));
     // Pre-allocate buffers for triangle strip (2 verts per point)
     const maxVerts = this.config.maxPoints * 2;
     const positions = new Float32Array(maxVerts * 3);
@@ -166,18 +177,22 @@ export class RibbonTrail {
     this.material.uniforms.uHasTexture.value = true;
   }
 
-  addPoint(position: THREE.Vector3, color: THREE.Color = new THREE.Color(1, 1, 1), opacity = 1, width?: number) {
-    this.points.unshift({
-      position: position.clone(),
-      width: width ?? this.config.baseWidth,
-      color: color.clone(),
-      opacity,
-      age: 0,
-    });
+  addPoint(position: THREE.Vector3, color: THREE.Color = new THREE.Color(1, 1, 1), opacity = 1, width?: number, age = 0) {
+    const point = this.samplePool[this.sampleCursor % this.samplePool.length];
+    this.sampleCursor++;
+    point.position.copy(position); point.color.copy(color);
+    point.width = width ?? this.config.baseWidth; point.opacity = opacity; point.age = age;
+    this.points.unshift(point);
 
     if (this.points.length > this.config.maxPoints) {
       this.points.pop();
     }
+  }
+
+  clear() {
+    this.points.length = 0;
+    this.sampleCursor = 0;
+    this.geometry.setDrawRange(0, 0);
   }
 
   update(dt: number, cameraPosition?: THREE.Vector3) {
@@ -201,13 +216,14 @@ export class RibbonTrail {
 
     // Compute total length for UV stretch mode
     let totalLength = 0;
-    const segLengths: number[] = [0];
+    const segLengths = this.segmentLengths;
+    segLengths[0] = 0;
     for (let i = 1; i < this.points.length; i++) {
       totalLength += this.points[i].position.distanceTo(this.points[i - 1].position);
-      segLengths.push(totalLength);
+      segLengths[i] = totalLength;
     }
 
-    const camPos = cameraPosition || new THREE.Vector3(0, 50, 100);
+    const camPos = cameraPosition || this.fallbackCamera;
 
     for (let i = 0; i < this.points.length; i++) {
       const pt = this.points[i];
@@ -216,17 +232,17 @@ export class RibbonTrail {
       const halfWidth = pt.width * widthScale * 0.5;
 
       // Compute ribbon normal: cross of tangent with camera direction
-      let tangent: THREE.Vector3;
+      const tangent = this.tangent;
       if (i === 0 && this.points.length > 1) {
-        tangent = new THREE.Vector3().subVectors(this.points[1].position, pt.position).normalize();
+        tangent.subVectors(this.points[1].position, pt.position).normalize();
       } else if (i === this.points.length - 1) {
-        tangent = new THREE.Vector3().subVectors(pt.position, this.points[i - 1].position).normalize();
+        tangent.subVectors(pt.position, this.points[i - 1].position).normalize();
       } else {
-        tangent = new THREE.Vector3().subVectors(this.points[i + 1].position, this.points[i - 1].position).normalize();
+        tangent.subVectors(this.points[i + 1].position, this.points[i - 1].position).normalize();
       }
 
-      const toCamera = new THREE.Vector3().subVectors(camPos, pt.position).normalize();
-      const side = new THREE.Vector3().crossVectors(tangent, toCamera).normalize().multiplyScalar(halfWidth);
+      const toCamera = this.toCamera.subVectors(camPos, pt.position).normalize();
+      const side = this.side.crossVectors(tangent, toCamera).normalize().multiplyScalar(halfWidth);
 
       const v0 = i * 2;
       const v1 = i * 2 + 1;
