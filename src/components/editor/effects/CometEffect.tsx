@@ -618,7 +618,7 @@ export default function CometEffect({
               vColor = color;
               vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
               gl_PointSize = size * (300.0 / -mvPosition.z);
-              gl_PointSize = clamp(gl_PointSize, 1.0, 48.0);
+              gl_PointSize = clamp(gl_PointSize, 1.5, 48.0);
               gl_Position = projectionMatrix * mvPosition;
             }
           `}
