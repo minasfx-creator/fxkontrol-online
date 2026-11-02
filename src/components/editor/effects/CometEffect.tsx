@@ -29,7 +29,7 @@ import type { BurstVisualCalibration } from '@/lib/burstLabCalibration';
 import { cometEnvelope, cometLightIntensity, seededCometRandom, type CometAppearance } from '@/lib/cometVisualState';
 
 
-const SPARK_COUNT = 192;        // ×1.6 — more visible rising trail (FWsim ref)
+const SPARK_COUNT = 300;        // denser spark wake (Finale-style tail made of sparks)        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
 
 interface HeadState {
@@ -124,8 +124,8 @@ export default function CometEffect({
   useEffect(() => {
     const ribbon = new RibbonTrail({
       maxPoints: 96,
-      lifetime: 1.0 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
-      baseWidth: (0.25 + caliber * 0.10) * (calibration?.particleSizeMultiplier ?? 1) * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
+      lifetime: 0.5 * Math.min(2.2, Math.max(0.5, vdlLifetime)),
+      baseWidth: 0.35 * (0.25 + caliber * 0.10) * (calibration?.particleSizeMultiplier ?? 1) * Math.min(1.8, Math.max(0.6, vdlSize)),  // wider trunk + brighter head (FWsim rising comet)
       blendMode: 'additive',
       widthCurve: [
         { t: 0, value: 1.0 },
@@ -184,10 +184,10 @@ export default function CometEffect({
     const seeds = new Float32Array(SPARK_COUNT * 6); // detachT, spreadAngle, drag, sizeBase, seed, turbAmp
     for (let i = 0; i < SPARK_COUNT; i++) {
       const angle = rand() * Math.PI * 2;
-      seeds[i * 6] = 0.01 + rand() * 0.62; // detachT
+      seeds[i * 6] = 0.01 + rand() * 0.84; // detachT (gated by envelope.emitting)
       seeds[i * 6 + 1] = angle; // spread angle
       seeds[i * 6 + 2] = 0.90 + rand() * 0.08; // drag
-      seeds[i * 6 + 3] = 0.04 + hash01(i * 3.7) * 0.10; // size variation (0.04–0.14)
+      seeds[i * 6 + 3] = 0.08 + hash01(i * 3.7) * 0.14; // size variation (0.04–0.14)
       seeds[i * 6 + 4] = rand() * 999 + i; // seed
       seeds[i * 6 + 5] = 0.02 + rand() * 0.04; // turbulence amplitude
     }
@@ -365,7 +365,7 @@ export default function CometEffect({
     const ribbon = ribbonRef.current;
     if (ribbon) {
       ribbon.clear();
-      const tailSeconds = 0.8 * (calibration?.afterglowMultiplier ?? 1);
+      const tailSeconds = 0.35 * (calibration?.afterglowMultiplier ?? 1);
       for (let i = 0; i < 48; i++) {
         const sampleTime = time - tailSeconds + i * tailSeconds / 47;
         const sampleProgress = sampleTime / flightTime;
@@ -390,7 +390,7 @@ export default function CometEffect({
       headOrientation.set(_head.vx, _head.vy, _head.vz).normalize();
       glowRef.current.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, headOrientation);
       const size = (calibration?.particleSizeMultiplier ?? 1) * (appearance === 'compact' ? 0.8 : 1);
-      glowRef.current.scale.set(size, size * 2.5, size);
+      glowRef.current.scale.set(size, size * 3.2, size);
       glowRef.current.visible = liveFade > 0.001;
     }
     if (glowMatRef.current) {
@@ -401,7 +401,7 @@ export default function CometEffect({
     if (haloRef.current) {
       haloRef.current.position.set(headX, headY, headZ);
       haloMatRef.current?.color.copy(colorScratch);
-      haloRef.current.scale.setScalar((0.5 + (1 - progress) * 0.6));
+      haloRef.current.scale.setScalar(0.35 + (1 - progress) * 0.25);
       haloRef.current.visible = liveFade > 0.15;
     }
     if (haloMatRef.current) {
@@ -433,7 +433,7 @@ export default function CometEffect({
         const sizeBase = sparkSeeds[i * 6 + 3];
         const seed = sparkSeeds[i * 6 + 4];
 
-        if (progress < detachT) {
+        if (progress < detachT || !cometEnvelope(detachT, calibration?.lifetimeMultiplier ?? 1).emitting) {
           posArr[i * 3] = 0;
           posArr[i * 3 + 1] = -1000;
           posArr[i * 3 + 2] = 0;
@@ -467,7 +467,7 @@ export default function CometEffect({
           sparkX = dX + (dVX * inherit + _eject.x * spreadSpeed) * elapsed
             + windX * elapsed * elapsed * 0.3;
           sparkY = dY + (dVY * inherit + _eject.y * spreadSpeed) * elapsed
-            - 0.5 * G * elapsed * elapsed * 0.8;
+            - 0.5 * G * elapsed * elapsed;
           sparkZ = dZ + (dVZ * inherit + _eject.z * spreadSpeed) * elapsed
             + windZ * elapsed * elapsed * 0.3;
         } else {
@@ -490,15 +490,20 @@ export default function CometEffect({
         // Thermal color ramp: orange → red → charcoal (LUT pré-calculada).
         // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
         // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
-        const sparkLife = Math.min(1, elapsed / (0.85 * (calibration?.afterglowMultiplier ?? 1)));
+        const sparkLife = Math.min(1, elapsed / (0.9 * (calibration?.afterglowMultiplier ?? 1)));
         const lutIdx = ((sparkLife * (THERMAL_LUT_SIZE - 1)) | 0) * 3;
         const sparkle = appearance === 'glitter' ? 0.65 + 0.35 * hash01(seed + Math.floor(time * 18))
           : appearance === 'crackling' ? (hash01(seed + Math.floor(time * 28)) > 0.55 ? 1.4 : 0.25) : 1;
         const sparkFade = Math.max(0, 1 - sparkLife * sparkLife) * sparkle * (calibration?.hdrMultiplier ?? 1);
 
-        colArr[i * 3] = THREE.MathUtils.lerp(colorScratch.r, _thermalLut[lutIdx], sparkLife) * sparkFade;
-        colArr[i * 3 + 1] = THREE.MathUtils.lerp(colorScratch.g, _thermalLut[lutIdx + 1], sparkLife) * sparkFade;
-        colArr[i * 3 + 2] = THREE.MathUtils.lerp(colorScratch.b, _thermalLut[lutIdx + 2], sparkLife) * sparkFade;
+        // White-hot at detach (first ~12% of life), then comet colour, then thermal cooling.
+        const hot = Math.max(0, 1 - sparkLife * 8);
+        const cr = colorScratch.r + (1 - colorScratch.r) * hot;
+        const cg = colorScratch.g + (1 - colorScratch.g) * hot;
+        const cb = colorScratch.b + (0.9 - colorScratch.b) * hot;
+        colArr[i * 3] = THREE.MathUtils.lerp(cr, _thermalLut[lutIdx], sparkLife) * sparkFade;
+        colArr[i * 3 + 1] = THREE.MathUtils.lerp(cg, _thermalLut[lutIdx + 1], sparkLife) * sparkFade;
+        colArr[i * 3 + 2] = THREE.MathUtils.lerp(cb, _thermalLut[lutIdx + 2], sparkLife) * sparkFade;
 
         
         // Per-particle size
@@ -613,7 +618,7 @@ export default function CometEffect({
               vColor = color;
               vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
               gl_PointSize = size * (300.0 / -mvPosition.z);
-              gl_PointSize = clamp(gl_PointSize, 1.0, 48.0);
+              gl_PointSize = clamp(gl_PointSize, 1.5, 48.0);
               gl_Position = projectionMatrix * mvPosition;
             }
           `}
@@ -622,8 +627,9 @@ export default function CometEffect({
             void main() {
               float dist = length(gl_PointCoord - vec2(0.5));
               if (dist > 0.5) discard;
-              float alpha = smoothstep(0.5, 0.15, dist);
-              gl_FragColor = vec4(vColor, alpha * 0.9);
+              float alpha = smoothstep(0.5, 0.05, dist);
+              float core = smoothstep(0.18, 0.0, dist);
+              gl_FragColor = vec4(vColor * (1.0 + core * 1.5), alpha * 0.95);
             }
           `}
           transparent
@@ -661,7 +667,7 @@ export default function CometEffect({
 
       {/* Combustion head glow — flickering white core */}
       <mesh ref={glowRef}>
-        <sphereGeometry args={[0.25, 12, 12]} />
+        <sphereGeometry args={[0.18, 12, 12]} />
         <meshBasicMaterial
           ref={glowMatRef}
           color="#FFFFDD"
