@@ -187,7 +187,7 @@ export default function CometEffect({
       seeds[i * 6] = 0.01 + rand() * 0.84; // detachT (gated by envelope.emitting)
       seeds[i * 6 + 1] = angle; // spread angle
       seeds[i * 6 + 2] = 0.90 + rand() * 0.08; // drag
-      seeds[i * 6 + 3] = 0.04 + hash01(i * 3.7) * 0.10; // size variation (0.04–0.14)
+      seeds[i * 6 + 3] = 0.08 + hash01(i * 3.7) * 0.14; // size variation (0.04–0.14)
       seeds[i * 6 + 4] = rand() * 999 + i; // seed
       seeds[i * 6 + 5] = 0.02 + rand() * 0.04; // turbulence amplitude
     }
@@ -490,7 +490,7 @@ export default function CometEffect({
         // Thermal color ramp: orange → red → charcoal (LUT pré-calculada).
         // Vida mais longa (0.7×) + curva de fade suave: antes as faíscas
         // apagavam em ~1/3 do voo e o cometa "sumia" no meio da subida.
-        const sparkLife = Math.min(1, elapsed / (0.6 * (calibration?.afterglowMultiplier ?? 1)));
+        const sparkLife = Math.min(1, elapsed / (0.9 * (calibration?.afterglowMultiplier ?? 1)));
         const lutIdx = ((sparkLife * (THERMAL_LUT_SIZE - 1)) | 0) * 3;
         const sparkle = appearance === 'glitter' ? 0.65 + 0.35 * hash01(seed + Math.floor(time * 18))
           : appearance === 'crackling' ? (hash01(seed + Math.floor(time * 28)) > 0.55 ? 1.4 : 0.25) : 1;
@@ -667,7 +667,7 @@ export default function CometEffect({
 
       {/* Combustion head glow — flickering white core */}
       <mesh ref={glowRef}>
-        <sphereGeometry args={[0.12, 12, 12]} />
+        <sphereGeometry args={[0.18, 12, 12]} />
         <meshBasicMaterial
           ref={glowMatRef}
           color="#FFFFDD"
