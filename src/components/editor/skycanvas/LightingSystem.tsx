@@ -236,11 +236,15 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
 
     for (const burst of scan.illuminatingBursts) {
       if (burst.phase !== 'break') continue;
-      if (burst.intensity > flashIntensity) _reusableColor.set(burst.color);
-      flashIntensity = Math.max(flashIntensity, burst.intensity * burst.energy);
+      // Inverse-square-ish falloff by break height: high shells barely light the ground.
+      const h = Math.max(10, (burst as { y?: number }).y ?? 100);
+      const heightAtt = Math.min(1, (30 / h) * (30 / h));
+      const v = burst.intensity * burst.energy * heightAtt;
+      if (v > flashIntensity) _reusableColor.set(burst.color);
+      flashIntensity = Math.max(flashIntensity, v);
     }
 
-    u.uReflectionIntensity.value = Math.min(0.12, flashIntensity * 0.08);
+    u.uReflectionIntensity.value = Math.min(0.05, flashIntensity * 0.05);
   });
 
   return (
