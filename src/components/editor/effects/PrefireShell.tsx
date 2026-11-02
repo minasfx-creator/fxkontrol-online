@@ -259,18 +259,15 @@ const PrefireShell = React.forwardRef<THREE.Group, {
 
   return (
     <group position={position}>
-      {/* Muzzle flash */}
-      {progress < flashWindow && (
-        <mesh position={[0, 0.15, 0]}>
-          <sphereGeometry args={[
-            (0.3 + caliber * 0.12 + progress * 4) * (flashV2?.sizeMult ?? 1),
-            12,
-            12,
-          ]} />
+      {/* Muzzle spark: tiny, short, no ground wash (light only at break). */}
+      {progress < flashWindow * 0.5 && (
+        <mesh position={[0, 0.1, 0]}>
+          <sphereGeometry args={[0.06 + caliber * 0.02, 8, 8]} />
           <meshBasicMaterial
             color="#FFEECC"
             transparent
-            opacity={0.6 * Math.pow(1 - progress / flashWindow, 2) * (flashV2?.opacityMult ?? 1)}
+            opacity={0.35 * Math.pow(1 - progress / (flashWindow * 0.5), 2) * Math.min(1, flashV2?.opacityMult ?? 1)}
+            depthWrite={false}
             blending={THREE.AdditiveBlending}
           />
         </mesh>
