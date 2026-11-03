@@ -4,6 +4,6 @@
 - [x] Validate tests and the signed-in laboratory (28 tests; pause, four markers and PNG capture verified).
 - [ ] Compare against actual Finale footage — blocked until reference captures/video with known caliber and duration are supplied.- [x] 3D Etapa 1 — no ground light during lift
 - [x] 3D Etapa 2 — comet head/spark tail
-- [ ] 3D Etapa 3 — realistic aerial shells
+- [x] 3D Etapa 3 — realistic aerial shells (streaks, HDR core, backlit smoke, opening flash, full sphere below break)
 - [ ] 3D Etapa 4 — tone/bloom/sky finish
 - [ ] 3D Etapa 5 — mobile quality scaling
