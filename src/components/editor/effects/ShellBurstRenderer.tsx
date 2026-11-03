@@ -93,12 +93,14 @@ const BURST_VERTEX = `
   varying float vBrightness;
   varying float vSpeed;
   varying vec2 vScreenDir;
+  varying float vStretch;
   
   uniform float uTime;
   uniform float uBaseSize;
   uniform float uHDRMultiplier;
   uniform float uCaliberScale;
   uniform float uRealism;
+  uniform float uStretchGain;
   
   void main() {
     vLife = aLife;
@@ -130,8 +132,13 @@ const BURST_VERTEX = `
     float birthPulse = rawRatio < 0.05 ? 1.0 + (1.0 - rawRatio / 0.05) * 0.8 * burstEnvelope : 1.0;
 
     
-    gl_PointSize = uBaseSize * sizeDecay * birthPulse * burstEnvelope * (300.0 / -mvPosition.z);
-    gl_PointSize = clamp(gl_PointSize, 1.0, 64.0 + uCaliberScale * 8.0);
+    // Estiramento por velocidade: o sprite cresce no eixo longo para caber o
+    // traco; o fragment afina o eixo transversal (traco fino, nao bola maior).
+    float streak = clamp(vSpeed * 0.05 * uStretchGain, 0.0, 4.0);
+    vStretch = 1.0 + streak * uRealism;
+    float streakGrow = 1.0 + streak * 0.55 * uRealism;
+    gl_PointSize = uBaseSize * sizeDecay * birthPulse * burstEnvelope * streakGrow * (300.0 / -mvPosition.z);
+    gl_PointSize = clamp(gl_PointSize, 1.0, (64.0 + uCaliberScale * 8.0) * (1.0 + uRealism));
     
     gl_Position = projectionMatrix * mvPosition;
   }
