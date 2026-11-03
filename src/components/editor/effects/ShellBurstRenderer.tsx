@@ -150,6 +150,7 @@ const BURST_FRAGMENT = `
   varying float vBrightness;
   varying float vSpeed;
   varying vec2 vScreenDir;
+  varying float vStretch;
   
   uniform float uRealism;
   uniform vec3 uColor;
@@ -159,22 +160,34 @@ const BURST_FRAGMENT = `
   uniform float uTime;
   uniform float uThermalSpeed;
   uniform float uMaxEnergy;
+  uniform float uCoreHdr;
+  uniform float uHeadBias;
 
   ${GLSL_BLACKBODY}
   ${GLSL_STAR_COOLING}
   ${GLSL_MOTION_STRETCH}
+  ${GLSL_STREAK}
 
   void main() {
-    // Velocity-based sprite elongation (Niagara Sprite Alignment → Velocity)
+    // Velocity-based sprite elongation (Niagara Sprite Alignment -> Velocity)
     float speedFactor = clamp(vSpeed * 0.05, 0.0, 3.0);
     vec2 legacyCoord = gl_PointCoord;
     legacyCoord.y = (legacyCoord.y - 0.5) / (1.0 + speedFactor) + 0.5;
-    // Realismo: estica ao longo da velocidade em tela (silhueta fiel).
-    vec2 realCoord = fxkMotionStretch(gl_PointCoord, vScreenDir, 1.0 + speedFactor);
-    vec2 stretchedCoord = mix(legacyCoord, realCoord, uRealism);
-    
-    float dist = length(stretchedCoord - vec2(0.5));
+    float legacyDist = length(legacyCoord - vec2(0.5));
+
+    // Realismo: traco fino ao longo da velocidade em tela. gl_PointCoord tem
+    // y para baixo; a direcao de tela tem y para cima -> inverte y.
+    vec2 pc = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
+    vec2 s = fxkStreak(pc, vScreenDir, vStretch);
+    // Cabeca (frente) compacta, cauda (tras) longa e esmaecendo.
+    float front = step(0.0, s.x);
+    vec2 sh = vec2(s.x * mix(1.0, 1.0 + uHeadBias * 3.0, front) * mix(1.0, 1.0 / max(vStretch, 1.0), 1.0 - front) * 2.0 * mix(1.0, vStretch * 0.5, 1.0 - front), s.y);
+    float realDist = length(sh);
+    float tailFade = mix(1.0, clamp(1.0 + s.x * 2.0, 0.0, 1.0), uHeadBias * (1.0 - front));
+
+    float dist = mix(legacyDist, realDist, uRealism);
     if (dist > 0.5) discard;
+    vec2 stretchedCoord = mix(legacyCoord, s + vec2(0.5), uRealism);
     
     float rawRatio = clamp(vLife / vMaxLife, 0.0, 1.0);
     float lifeRatio = clamp(rawRatio * uThermalSpeed, 0.0, 1.0);
@@ -182,7 +195,7 @@ const BURST_FRAGMENT = `
     // Color-change
     vec3 baseHue = mix(uColor, uColor2, smoothstep(uColorChangePoint - 0.1, uColorChangePoint + 0.1, rawRatio));
     
-    // Thermal color transition: white-hot → saturated → ember → charcoal
+    // Thermal color transition: white-hot -> saturated -> ember -> charcoal
     vec3 whiteHot = mix(vec3(1.0, 0.95, 0.8), baseHue * 1.2 + vec3(0.08), 0.5) * (0.1 + uHDRMultiplier * 0.02);
     vec3 saturated = baseHue * 0.8;
     vec3 ember = vec3(baseHue.r * 0.5 + 0.25, baseHue.g * 0.15 + 0.05, baseHue.b * 0.05);
@@ -207,13 +220,13 @@ const BURST_FRAGMENT = `
     
     thermalColor = mix(thermalColor, physicalColor, uRealism);
 
-    // Soft particle edge — Gaussian with speed-dependent tightness
+    // Soft particle edge -- Gaussian with speed-dependent tightness
     float coreRadius = mix(28.0, 15.0, clamp(speedFactor * 0.3, 0.0, 1.0));
     float coreGlow = exp(-dist * dist * coreRadius);
     float outerGlow = exp(-dist * dist * 10.0);
-    float glow = coreGlow * 0.6 + outerGlow * 0.4;
+    float glow = (coreGlow * 0.6 + outerGlow * 0.4) * mix(1.0, tailFade, uRealism);
     
-    // Stochastic flicker — hash-based, non-periodic combustion irregularity
+    // Stochastic flicker -- hash-based, non-periodic combustion irregularity
     float flickerHash = fract(sin(dot(vec2(vLife * 31.7 + stretchedCoord.x * 5.3, vBrightness * 17.3 + vSpeed * 0.7), vec2(127.1, 311.7))) * 43758.5453);
     float flickerHash2 = fract(sin(dot(vec2(vLife * 53.1, stretchedCoord.y * 29.7), vec2(269.5, 183.3))) * 43758.5453);
     float flicker = 0.78 + 0.22 * (flickerHash * 0.6 + flickerHash2 * 0.4);
@@ -227,6 +240,14 @@ const BURST_FRAGMENT = `
     float alpha = fadeIn * fade * vBrightness * glow * flicker;
 
     vec3 finalColor = min(thermalColor * glow, vec3(uMaxEnergy));
+
+    // Nucleo HDR: ponto incandescente quase branco na cabeca, acima do teto
+    // do corpo para o bloom pegar; some junto com a radiancia da estrela.
+    float hotCore = exp(-realDist * realDist * 110.0) * bbRad * uCoreHdr * front * uRealism;
+    vec3 coreColor = mix(vec3(1.0, 0.95, 0.84), baseHue + vec3(0.35), 0.25);
+    finalColor += min(coreColor * hotCore * (0.9 + uHDRMultiplier * 0.04), vec3(uMaxEnergy * 1.6));
+    alpha = max(alpha, hotCore * fadeIn * vBrightness * 0.9);
+
     gl_FragColor = vec4(finalColor, alpha);
   }
 `;
