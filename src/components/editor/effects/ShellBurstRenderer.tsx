@@ -35,6 +35,7 @@ import {
   GLSL_MOTION_STRETCH,
   starRadiance,
 } from '@/render/shaders/starRealism';
+import { burstStarLook, GLSL_STREAK, GLSL_HG_PHASE } from '@/render/shaders/burstStarLook';
 
 // ── Pre-allocated singletons (Zero-GC) ──────────────────────────────
 const _warmSmokeColor = new THREE.Color(0.47, 0.40, 0.33);
@@ -181,7 +182,7 @@ const BURST_FRAGMENT = `
     vec2 s = fxkStreak(pc, vScreenDir, vStretch);
     // Cabeca (frente) compacta, cauda (tras) longa e esmaecendo.
     float front = step(0.0, s.x);
-    vec2 sh = vec2(s.x * mix(1.0, 1.0 + uHeadBias * 3.0, front) * mix(1.0, 1.0 / max(vStretch, 1.0), 1.0 - front) * 2.0 * mix(1.0, vStretch * 0.5, 1.0 - front), s.y);
+    vec2 sh = vec2(s.x * mix(1.0, vStretch * (1.0 + uHeadBias), front), s.y);
     float realDist = length(sh);
     float tailFade = mix(1.0, clamp(1.0 + s.x * 2.0, 0.0, 1.0), uHeadBias * (1.0 - front));
 
