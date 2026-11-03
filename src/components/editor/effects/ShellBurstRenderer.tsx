@@ -1046,7 +1046,7 @@ export default function ShellBurstRenderer({
     {
       const flashWin = pattern === 'dahlia' ? 0.07 : 0.05;
       const f = Math.max(0, 1 - progress / flashWin);
-      flashUniforms.uColor.value.set(secondaryColor || color);
+      flashUniforms.uColor.value.copy(secondaryColor ? secondaryColorObj : baseColor);
       flashUniforms.uIntensity.value = calibratedFlash * f * f * (pattern === 'dahlia' ? 1.2 : 0.9);
     }
 
