@@ -291,6 +291,10 @@ const SMOKE_VERTEX = `
   varying float vMaxAge;
   varying float vSeed;
   varying vec2 vUv;
+  varying vec2 vLightDir;
+  varying float vCosTheta;
+  varying float vLightNear;
+  uniform vec3 uBurstWorld;
   
   void main() {
     vAge = aAge;
@@ -306,6 +310,19 @@ const SMOKE_VERTEX = `
     float expansion = aScale * (0.5 + lifeRatio * 3.0);
     
     vec3 vertexPosition = position.x * cameraRight * expansion + position.y * cameraUp * expansion;
+
+    // Retroiluminacao: direcao do puff ate o burst projetada no plano do
+    // billboard (lado que encara a luz) + angulo de espalhamento visto pela camera.
+    vec3 puffWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 toBurst = uBurstWorld - puffWorld;
+    float dBurst = max(length(toBurst), 1e-3);
+    vec2 d2 = vec2(dot(toBurst, cameraRight), dot(toBurst, cameraUp));
+    vLightDir = length(d2) > 1e-4 ? normalize(d2) : vec2(0.0, 1.0);
+    vec3 toCam = normalize(cameraPosition - puffWorld);
+    // cos entre a luz que atravessa o puff (burst->puff) e a direcao ate a camera.
+    vCosTheta = dot(-toBurst / dBurst, toCam);
+    float puffRadius = max(length((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), 1e-3);
+    vLightNear = 1.0 / (1.0 + (dBurst / (puffRadius * 3.0)) * (dBurst / (puffRadius * 3.0)));
     vec4 mvPosition = modelViewMatrix * vec4(vertexPosition, 1.0);
     
     gl_Position = projectionMatrix * mvPosition;
@@ -323,6 +340,12 @@ const SMOKE_FRAGMENT = `
   uniform float uTime;
   uniform vec3 uBurstLight;
   uniform float uBurstLightEnergy;
+  uniform float uBacklight;
+  varying vec2 vLightDir;
+  varying float vCosTheta;
+  varying float vLightNear;
+
+  ${GLSL_HG_PHASE}
   
   // Procedural turbulence noise (GPU-friendly)
   float hash(vec2 p) {
@@ -377,8 +400,17 @@ const SMOKE_FRAGMENT = `
     // Espalhamento: a fumaca e ILUMINADA pelo burst enquanto ele queima.
     // uBurstLightEnergy segue a mesma curva de radiancia das estrelas, entao
     // o brilho da nuvem cai junto com o efeito (sincronizado com o relogio do show).
-    float inscatter = uBurstLightEnergy * (0.55 + 0.45 * wisps) * (1.0 - lifeRatio * 0.6);
-    col += uBurstLight * inscatter;
+    float baseScatter = uBurstLightEnergy * (0.55 + 0.45 * wisps) * (1.0 - lifeRatio * 0.6);
+    // Espalhamento frontal (Henyey-Greenstein g=0.55): fumaca entre a camera
+    // e o burst brilha forte; borda voltada para o burst ganha contorno claro.
+    float phase = fxkHgPhase(vCosTheta, 0.55);
+    float facing = clamp(dot(centered, vLightDir) * 0.5 + 0.5, 0.0, 1.0);
+    float thin = 1.0 - clamp(mask * 1.6, 0.0, 1.0);
+    float rim = facing * facing * (0.35 + 0.65 * thin);
+    float inscatter = baseScatter * mix(1.0, (0.35 + 0.4 * phase + 1.1 * rim) * (0.4 + 0.6 * vLightNear), clamp(uBacklight, 0.0, 1.0)) * max(uBacklight, 0.0);
+    // Luz quente: o centro do burst e mais branco que a cor quimica.
+    vec3 lightCol = mix(uBurstLight, vec3(1.0, 0.9, 0.75), 0.3);
+    col += lightCol * inscatter;
     alpha *= 1.0 + inscatter * 0.35;
 
     gl_FragColor = vec4(col, alpha);
@@ -460,6 +492,8 @@ export default function ShellBurstRenderer({
 
   // Flags e perfil fisico resolvidos uma vez (usados ja na semeadura das particulas).
   const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+  const starLook = useMemo(() => burstStarLook(pattern), [pattern]);
+  const groupRef = useRef<THREE.Group>(null);
   const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
   const emberTailOn = useMemo(() => isEnabled('r_hdr_ember_tail'), []);
   const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
@@ -649,6 +683,9 @@ export default function ShellBurstRenderer({
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
     uRealism: { value: realismOn ? 1 : 0 },
+    uStretchGain: { value: starLook.stretch },
+    uCoreHdr: { value: starLook.coreHdr },
+    uHeadBias: { value: starLook.headBias },
   }), []);
 
   // Pre-compute blend configs (Screen for secondary elements)
@@ -666,6 +703,9 @@ export default function ShellBurstRenderer({
     uThermalSpeed: { value: thermalTransitionSpeed },
     uMaxEnergy: { value: getMaxEnergy(0) },
     uRealism: { value: realismOn ? 1 : 0 },
+    uStretchGain: { value: 0.8 },
+    uCoreHdr: { value: 0.8 },
+    uHeadBias: { value: 0.35 },
   }), []);
 
   const afterglowUniforms = useMemo(() => ({
@@ -682,6 +722,8 @@ export default function ShellBurstRenderer({
     uTime: { value: 0 },
     uBurstLight: { value: new THREE.Color(color) },
     uBurstLightEnergy: { value: 0 },
+    uBurstWorld: { value: new THREE.Vector3() },
+    uBacklight: { value: starLook.smokeBacklight },
   }), []);
 
   // Pre-allocated per-smoke uniform objects to avoid spread allocation per render
@@ -693,6 +735,8 @@ export default function ShellBurstRenderer({
       uTime: smokeUniforms.uTime,
       uBurstLight: smokeUniforms.uBurstLight,
       uBurstLightEnergy: smokeUniforms.uBurstLightEnergy,
+      uBurstWorld: smokeUniforms.uBurstWorld,
+      uBacklight: smokeUniforms.uBacklight,
       aAge: { value: 0 },
       aMaxAge: { value: 1 },
       aScale: { value: 1 },
@@ -945,6 +989,9 @@ export default function ShellBurstRenderer({
     mat.uniforms.uThermalSpeed.value = thermalTransitionSpeed;
     mat.uniforms.uMaxEnergy.value = MAX_ENERGY_0;
     mat.uniforms.uRealism.value = realismOn ? 1 : 0;
+    mat.uniforms.uStretchGain.value = starLook.stretch;
+    mat.uniforms.uCoreHdr.value = starLook.coreHdr;
+    mat.uniforms.uHeadBias.value = starLook.headBias;
 
     // Energia radiativa do burst neste instante — dirige fumaca e luz dinamica.
     // Sai do MESMO relogio do show (progress), entao acompanha audio e fisica.
@@ -953,6 +1000,12 @@ export default function ShellBurstRenderer({
       : 0;
     smokeUniforms.uBurstLight.value.copy(baseColor);
     smokeUniforms.uBurstLightEnergy.value = burstEnergy * 0.5;
+    smokeUniforms.uBacklight.value = realismOn ? starLook.smokeBacklight : 0;
+    if (groupRef.current) {
+      groupRef.current.getWorldPosition(smokeUniforms.uBurstWorld.value);
+    } else {
+      smokeUniforms.uBurstWorld.value.set(px, py, pz);
+    }
     burstEnergyRef.current = burstEnergy;
 
     // ── Afterglow cloud (duration + intensity from store) ──
@@ -1068,7 +1121,7 @@ export default function ShellBurstRenderer({
   const groupRotation: [number, number, number] = [0, 0, angleOffset ? -(angleOffset * Math.PI) / 180 : 0];
 
   return (
-    <group position={position} rotation={groupRotation}>
+    <group ref={groupRef} position={position} rotation={groupRotation}>
       {/* Main burst particles */}
       <points ref={pointsRef} frustumCulled={false}>
         <bufferGeometry drawRange={{ start: 0, count: starCount }}>
