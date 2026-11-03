@@ -272,10 +272,12 @@ const AFTERGLOW_FRAGMENT = `
   
   void main() {
     float dist = length(vUv - vec2(0.5)) * 2.0;
-    float glow = exp(-dist * dist * 2.5);
-    // Subtle color shift over time
+    if (dist > 1.0) discard;
+    // Nuvem suave sem borda (sprite voltado a camera, nao esfera solida).
+    float glow = exp(-dist * dist * 3.5) * (1.0 - dist);
     vec3 warmShift = uColor + vec3(0.1, -0.05, -0.1) * sin(uTime * 0.5);
-    gl_FragColor = vec4(warmShift * glow * 0.6, uOpacity * glow * uAfterglowIntensity * 0.5);
+    float k = uOpacity * uAfterglowIntensity;
+    gl_FragColor = vec4(warmShift * glow * k * 3.0, k * glow * 0.5);
   }
 `;
 
@@ -1289,10 +1291,10 @@ export default function ShellBurstRenderer({
       )}
 
       {/* Afterglow cloud — Screen blending for energy conservation */}
-      <mesh ref={afterglowRef}>
-        <sphereGeometry args={[1, 16, 16]} />
+      <mesh ref={afterglowRef} frustumCulled={false}>
+        <planeGeometry args={[2, 2]} />
         <shaderMaterial
-          vertexShader={AFTERGLOW_VERTEX}
+          vertexShader={FLASH_VERTEX}
           fragmentShader={AFTERGLOW_FRAGMENT}
           uniforms={afterglowUniforms}
           transparent
