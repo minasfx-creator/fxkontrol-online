@@ -255,14 +255,6 @@ const BURST_FRAGMENT = `
 
 // ── Afterglow shader (persistent glow cloud after burst) ────────────
 
-const AFTERGLOW_VERTEX = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
 const AFTERGLOW_FRAGMENT = `
   varying vec2 vUv;
   uniform vec3 uColor;
