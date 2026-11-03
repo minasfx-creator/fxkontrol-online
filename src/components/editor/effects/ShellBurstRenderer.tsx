@@ -417,6 +417,37 @@ const SMOKE_FRAGMENT = `
   }
 `;
 
+// ── Opening flash sprite (camera-facing, soft HDR core) ─────────────
+// Substitui a esfera solida: um clarao curto de abertura, separado das
+// estrelas, que some antes delas se espalharem. Dirigido por progress.
+
+const FLASH_VERTEX = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vec3 cameraRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 cameraUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 center = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    float scale = length((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+    vec3 world = center + (position.x * cameraRight + position.y * cameraUp) * scale;
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  }
+`;
+
+const FLASH_FRAGMENT = `
+  varying vec2 vUv;
+  uniform vec3 uColor;
+  uniform float uIntensity;
+  void main() {
+    float d = length(vUv - vec2(0.5)) * 2.0;
+    if (d > 1.0) discard;
+    float core = exp(-d * d * 40.0);
+    float halo = exp(-d * d * 5.0) * (1.0 - d);
+    vec3 col = vec3(1.0, 0.96, 0.88) * core * 2.2 + mix(uColor, vec3(1.0, 0.9, 0.75), 0.4) * halo;
+    gl_FragColor = vec4(col * uIntensity, (core + halo * 0.6) * uIntensity);
+  }
+`;
+
 // ── Constants ───────────────────────────────────────────────────────
 
 const MAX_PARTICLES = 2000;
@@ -726,6 +757,11 @@ export default function ShellBurstRenderer({
     uBacklight: { value: starLook.smokeBacklight },
   }), []);
 
+  const flashUniforms = useMemo(() => ({
+    uColor: { value: new THREE.Color(secondaryColor || color) },
+    uIntensity: { value: 0 },
+  }), []);
+
   // Pre-allocated per-smoke uniform objects to avoid spread allocation per render
   const SMOKE_POOL_SIZE = 16;
   const perSmokeUniforms = useMemo(() =>
@@ -1007,6 +1043,12 @@ export default function ShellBurstRenderer({
       smokeUniforms.uBurstWorld.value.set(px, py, pz);
     }
     burstEnergyRef.current = burstEnergy;
+    {
+      const flashWin = pattern === 'dahlia' ? 0.07 : 0.05;
+      const f = Math.max(0, 1 - progress / flashWin);
+      flashUniforms.uColor.value.set(secondaryColor || color);
+      flashUniforms.uIntensity.value = calibratedFlash * f * f * (pattern === 'dahlia' ? 1.2 : 0.9);
+    }
 
     // ── Afterglow cloud (duration + intensity from store) ──
     if (afterglowRef.current) {
@@ -1193,8 +1235,24 @@ export default function ShellBurstRenderer({
         <CrossetteSubBurst key={entry.id} particles={entry.particles} color={color} caliber={caliber} windVec={windVec} drag={starDrag} />
       ))}
 
-      {/* Burst flash — Screen blending. Dahlia: 2.5x intensity, faster decay */}
-      {progress < (pattern === 'dahlia' ? 0.12 : 0.08) && (
+      {/* Opening flash (realismo): sprite curto, nucleo HDR, separado das estrelas */}
+      {realismOn && progress < (pattern === 'dahlia' ? 0.07 : 0.05) && (
+        <mesh scale={(2.5 + caliber * 1.6) * (pattern === 'dahlia' ? 1.3 : 1)} frustumCulled={false}>
+          <planeGeometry args={[2, 2]} />
+          <shaderMaterial
+            vertexShader={FLASH_VERTEX}
+            fragmentShader={FLASH_FRAGMENT}
+            uniforms={flashUniforms}
+            transparent
+            depthWrite={false}
+            depthTest
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      )}
+
+      {/* Burst flash (legado) — Screen blending. Dahlia: 2.5x intensity, faster decay */}
+      {!realismOn && progress < (pattern === 'dahlia' ? 0.12 : 0.08) && (
         <mesh>
           <sphereGeometry args={[1.0 + caliber * (pattern === 'dahlia' ? 1.5 : 1.0), 16, 16]} />
           <meshBasicMaterial
@@ -1211,8 +1269,8 @@ export default function ShellBurstRenderer({
         </mesh>
       )}
 
-      {/* Secondary flash ring — Screen blending. Dahlia: 2.5x boost */}
-      {progress < (pattern === 'dahlia' ? 0.18 : 0.12) && (
+      {/* Secondary flash ring (legado) — Screen blending. Dahlia: 2.5x boost */}
+      {!realismOn && progress < (pattern === 'dahlia' ? 0.18 : 0.12) && (
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <ringGeometry args={[caliber * 0.5 + progress * 40, caliber * 0.8 + progress * 45, 32]} />
           <meshBasicMaterial
