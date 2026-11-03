@@ -539,6 +539,12 @@ export interface StepModifiers {
   airCurrent?: number;
   /** Relogio do efeito [s] usado para amostrar o campo de correntes de ar. */
   airTime?: number;
+  /**
+   * Altura do chao no MESMO referencial da particula. Bursts simulam em
+   * coordenadas locais (origem = ponto de abertura), entao o chao fica em
+   * -alturaDeAbertura. Default 0 (referencial de mundo).
+   */
+  groundY?: number;
 }
 
 /** Scratch reutilizado pelo campo de correntes de ar (zero-GC). */
@@ -617,8 +623,9 @@ export function stepParticle(
   p.z += p.vz * dt;
   
   // Ground collision
-  if (p.y < 0) {
-    p.y = 0;
+  const groundY = modifiers?.groundY ?? 0;
+  if (p.y < groundY) {
+    p.y = groundY;
     p.vy = 0;
     p.vx *= 0.5;
     p.vz *= 0.5;
