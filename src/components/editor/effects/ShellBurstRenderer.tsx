@@ -519,6 +519,7 @@ export default function ShellBurstRenderer({
   const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
   const starLook = useMemo(() => burstStarLook(pattern), [pattern]);
   const groupRef = useRef<THREE.Group>(null);
+  const crossetteModsRef = useRef<StepModifiers>({});
   const ballisticsOn = useMemo(() => isEnabled('r_star_ballistics_v1'), []);
   const emberTailOn = useMemo(() => isEnabled('r_hdr_ember_tail'), []);
   const starProfile = useMemo(() => profileForPattern(pattern), [pattern]);
@@ -801,6 +802,10 @@ export default function ShellBurstRenderer({
 
     // Cache position tuple (avoid repeated cast + index per frame)
     const px = position[0], py = position[1], pz = position[2];
+    // Particulas vivem no referencial local do burst: o chao fica abaixo da
+    // abertura, nao no plano da abertura (antes a metade de baixo achatava).
+    stepModsRef.current.groundY = -py;
+    crossetteModsRef.current.groundY = -py;
 
     // Step physics using store-driven drag and wind (formulation override if present)
     // Per-particle drag: base drag * material density coefficient
@@ -991,7 +996,7 @@ export default function ShellBurstRenderer({
     // Step crossette sub-particles with store wind/drag
     for (const entry of crossetteRef.current) {
       for (const sp of entry.particles) {
-        if (sp.life < sp.maxLife) stepParticle(sp, dt, windVec, starDrag * 1.5);
+        if (sp.life < sp.maxLife) stepParticle(sp, dt, windVec, starDrag * 1.5, crossetteModsRef.current);
       }
     }
 
