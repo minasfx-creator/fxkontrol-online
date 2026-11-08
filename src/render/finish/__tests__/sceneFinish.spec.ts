@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { bloomFinish, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
+
+describe('sceneFinish — phone quality', () => {
+  it('a phone gets the light post-processing, no shadows and no clouds', () => {
+    const q = resolveRenderQuality({ viewportWidth: 390, deviceTier: 'high' });
+    expect(q.isPhone).toBe(true);
+    expect(q.postFx).toBe('lite');
+    expect(q.shadows).toBe(false);
+    expect(q.clouds).toBe(false);
+    expect(q.dpr[1]).toBeLessThanOrEqual(1.25);
+    expect(q.particleMultiplier).toBeLessThan(1);
+  });
+
+  it('a weak phone turns post-processing off entirely', () => {
+    const q = resolveRenderQuality({ viewportWidth: 360, deviceTier: 'low' });
+    expect(q.tier).toBe('low');
+    expect(q.postFx).toBe('none');
+    expect(q.dpr).toEqual([1, 1]);
+  });
+
+  it('a strong desktop keeps full quality', () => {
+    const q = resolveRenderQuality({ viewportWidth: 1440, deviceTier: 'high' });
+    expect(q.postFx).toBe('full');
+    expect(q.particleMultiplier).toBe(1);
+    expect(q.shadows).toBe(true);
+  });
+});
+
+describe('sceneFinish — night sky', () => {
+  it('the sky stays far below every bloom threshold', () => {
+    const minThreshold = bloomFinish(1.6, 1, 0).coreThreshold;
+    for (const e of [-0.2, 0, 0.05, 0.3, 1]) {
+      const c = nightSkyColorAt(e, 2, 1);
+      expect(Math.max(...c)).toBeLessThanOrEqual(NIGHT_SKY.maxLinear);
+      expect(Math.max(...c)).toBeLessThan(minThreshold / 10);
+    }
+  });
+
+  it('the zenith is darker than the horizon', () => {
+    const zen = nightSkyColorAt(1);
+    const hor = nightSkyColorAt(0);
+    expect(zen[2]).toBeLessThan(hor[2]);
+  });
+});
+
+describe('sceneFinish — glow', () => {
+  it('glow is nearly off with no bursts and grows with bursts', () => {
+    const none = bloomFinish(1.6, 1, 0);
+    const one = bloomFinish(1.6, 1, 1);
+    expect(none.coreIntensity).toBeLessThan(one.coreIntensity / 5);
+    expect(none.haloIntensity).toBe(0);
+  });
+
+  it('ten bursts are not ten times brighter than one', () => {
+    const one = bloomFinish(1.6, 1, 1).coreIntensity;
+    const ten = bloomFinish(1.6, 1, 10).coreIntensity;
+    expect(ten / one).toBeLessThan(4);
+  });
+});
