@@ -210,7 +210,7 @@ export default function Equipment() {
 
   return (
     <main className="min-h-dvh bg-background text-foreground">
-      <Seo title="Equipamentos · FXKontrol" description="Cadastre seus fogos reais com calibre, velocidade e tempo de queima para programar o show." />
+      <Seo title="Equipamentos · FXKontrol" description="Cadastre seus fogos reais com calibre, velocidade e tempo de queima para programar o show." path="/equipamentos" noindex />
       <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10 space-y-6">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1">
