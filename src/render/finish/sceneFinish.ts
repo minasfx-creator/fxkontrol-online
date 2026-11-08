@@ -1,0 +1,149 @@
+/**
+ * sceneFinish — the single place for the 3D "finish": night sky, glow (bloom),
+ * highlight handling and per-device quality.
+ *
+ * Pure data-in/data-out (no React, no three.js) so the rules can be tested.
+ * SkyCanvas, PostProcessing, the sky dome and the effect renderers only read
+ * these numbers.
+ */
+
+// ── Night sky ────────────────────────────────────────────────────────────
+/** Linear RGB. Kept far below the bloom threshold so the sky never glows. */
+export const NIGHT_SKY = {
+  zenith: [0.0015, 0.0022, 0.0055] as const,
+  horizon: [0.010, 0.016, 0.032] as const,
+  /** Thin light-pollution band just above the horizon. */
+  horizonBand: [0.020, 0.024, 0.036] as const,
+  /** Elevation (sin) where the gradient reaches the zenith colour. */
+  gradientTop: 0.45,
+  /** Hard ceiling for any sky pixel (linear) — well under every bloom threshold. */
+  maxLinear: 0.08,
+};
+
+/** Night-time multiplier applied to the generic grass terrain. */
+export const NIGHT_GROUND_LEVEL = 0.4;
+
+export function nightSkyColorAt(
+  elevationSin: number,
+  skyBrightness = 1,
+  horizonGlow = 0.6,
+): [number, number, number] {
+  const e = Math.max(-1, Math.min(1, elevationSin));
+  const t = Math.min(1, Math.max(0, e) / NIGHT_SKY.gradientTop);
+  const smooth = t * t * (3 - 2 * t);
+  const band = Math.exp(-Math.max(0, e) * 18) * Math.max(0, Math.min(1, horizonGlow));
+  const b = Math.max(0, Math.min(2, skyBrightness));
+  const out: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const base = NIGHT_SKY.horizon[i] + (NIGHT_SKY.zenith[i] - NIGHT_SKY.horizon[i]) * smooth;
+    out[i] = Math.min(NIGHT_SKY.maxLinear, (base + NIGHT_SKY.horizonBand[i] * band) * b);
+  }
+  return out;
+}
+
+// ── Stars ────────────────────────────────────────────────────────────────
+export const STAR_FIELD = {
+  baseCount: 15000,
+  /** drei <Stars factor>: point size. Smaller = finer, more realistic pinpoints. */
+  factor: 3.5,
+  saturation: 0.12,
+};
+
+// ── Glow (bloom) ─────────────────────────────────────────────────────────
+export interface BloomFinish {
+  coreIntensity: number;
+  coreThreshold: number;
+  coreSmoothing: number;
+  haloIntensity: number;
+  haloThreshold: number;
+  haloSmoothing: number;
+}
+
+/**
+ * Bloom grows with burst energy (log curve, so 10 shells are not 10× brighter)
+ * and the threshold rises during heavy volleys so only real flashes glow.
+ * With no bursts the core bloom is nearly off: the night scene must not haze.
+ */
+export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCount: number): BloomFinish {
+  const n = Math.max(0, activeBurstCount);
+  const s = Math.max(0, baseStrength) * Math.max(0, viewMul);
+  const energy = Math.log2(1 + n * 0.6);
+  return {
+    coreIntensity: s * (0.02 + 0.22 * energy),
+    coreThreshold: 1.6 + Math.min(n * 0.15, 1.2),
+    coreSmoothing: 0.3,
+    haloIntensity: s * 0.1 * energy,
+    haloThreshold: 3.0 + Math.min(n * 0.25, 2.0),
+    haloSmoothing: 0.4,
+  };
+}
+
+/** Highlights: keep firework colour; only the hottest pixels go towards white. */
+export const HIGHLIGHT_FINISH = {
+  desaturationIntensity: 0.35,
+  desaturationThreshold: 4.0,
+  desaturationCompression: 1.5,
+  huePreserveStrength: 0.85,
+};
+
+// ── Device quality ───────────────────────────────────────────────────────
+export type DeviceTier = 'low' | 'medium' | 'high';
+export type RenderQualityTier = 'low' | 'medium' | 'high';
+export type PostFxLevel = 'none' | 'lite' | 'full';
+
+export interface RenderQualityInput {
+  viewportWidth: number;
+  deviceTier: DeviceTier;
+}
+
+export interface RenderQualityProfile {
+  tier: RenderQualityTier;
+  isPhone: boolean;
+  dpr: [number, number];
+  antialias: boolean;
+  shadows: boolean;
+  postFx: PostFxLevel;
+  /** Second, wide bloom layer. */
+  bloomHalo: boolean;
+  /** Volumetric cloud layer. */
+  clouds: boolean;
+  starCountMultiplier: number;
+  /** Multiplies particle counts in shells and comets (1 = desktop). */
+  particleMultiplier: number;
+  smokeMultiplier: number;
+  /** R3F `performance.min` — lowest automatic resolution scale. */
+  performanceMin: number;
+}
+
+export const PHONE_MAX_WIDTH = 768;
+
+export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualityInput): RenderQualityProfile {
+  const isPhone = viewportWidth > 0 && viewportWidth < PHONE_MAX_WIDTH;
+
+  if (isPhone && deviceTier === 'low') {
+    return {
+      tier: 'low', isPhone, dpr: [1, 1], antialias: false, shadows: false,
+      postFx: 'none', bloomHalo: false, clouds: false,
+      starCountMultiplier: 0.2, particleMultiplier: 0.45, smokeMultiplier: 0.4, performanceMin: 0.35,
+    };
+  }
+  if (isPhone) {
+    return {
+      tier: 'medium', isPhone, dpr: [1, 1.25], antialias: false, shadows: false,
+      postFx: 'lite', bloomHalo: false, clouds: false,
+      starCountMultiplier: 0.35, particleMultiplier: 0.6, smokeMultiplier: 0.5, performanceMin: 0.4,
+    };
+  }
+  if (deviceTier !== 'high') {
+    return {
+      tier: 'medium', isPhone, dpr: [1, 1.5], antialias: true, shadows: true,
+      postFx: 'full', bloomHalo: true, clouds: true,
+      starCountMultiplier: 0.7, particleMultiplier: 0.85, smokeMultiplier: 0.75, performanceMin: 0.5,
+    };
+  }
+  return {
+    tier: 'high', isPhone, dpr: [1.5, 2], antialias: true, shadows: true,
+    postFx: 'full', bloomHalo: true, clouds: true,
+    starCountMultiplier: 1, particleMultiplier: 1, smokeMultiplier: 1, performanceMin: 0.5,
+  };
+}
