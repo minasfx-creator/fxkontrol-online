@@ -62,6 +62,12 @@ export interface Effect {
   colorPhases?: Array<{ at: number; hex: string; modifier?: 'strobe' | 'crackle' | 'glitter' | 'charcoal' }>;
   /** Where caliber came from: 'xml' explicit, 'inferred' from filename, or 'unknown'. */
   caliberSource?: 'xml' | 'inferred' | 'unknown';
+  /** Real launch velocity (m/s) from the operator's equipment or cue programming. */
+  muzzleVelocity?: number;
+  /** Explicit break height (m); when set, the renderer uses it instead of the caliber table. */
+  breakHeightMeters?: number;
+  /** Explicit burn time (s); when set, the renderer uses it instead of the typed lifetime. */
+  burnTimeSeconds?: number;
 }
 
 export const EFFECT_LIBRARY: Effect[] = [
