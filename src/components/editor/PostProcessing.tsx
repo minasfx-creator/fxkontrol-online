@@ -21,6 +21,9 @@ const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
   'pbr-neutral': ToneMappingMode.AGX,
 };
 
+// Tiny on purpose: star points are 1-3 px, a larger offset splits them into red/blue dots.
+const CA_OFFSET = new Vector2(0.00025, 0.00025);
+
 const BLOOM_SCALE: Record<ViewTransform, number> = {
   'aces-filmic': 1.0,
   'agx': 0.7,
@@ -811,7 +814,7 @@ export default function PostProcessing({ activeBurstCount = 0, quality = 'full' 
       {/* Chromatic aberration — skip when no bursts for GPU savings */}
       {s.chromaticAberration && hasBursts && (
         <ChromaticAberration
-          offset={new Vector2(0.0008, 0.0008)}
+          offset={CA_OFFSET}
           radialModulation
           modulationOffset={0.25}
         />
