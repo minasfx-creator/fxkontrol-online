@@ -86,6 +86,12 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   heading?: number;
   pitch?: number;
   angleOffset?: number;
+  /** Real equipment break height (m); falls back to the caliber table. */
+  breakHeight?: number;
+  /** Real equipment launch velocity (m/s); falls back to the caliber table. */
+  muzzleVelocity?: number;
+  /** Lift time (s) matching muzzleVelocity; falls back to the caliber table. */
+  liftTime?: number;
 }>(function PrefireShell({
   position,
   color,
@@ -94,13 +100,16 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   heading = 0,
   pitch = 85,
   angleOffset = 0,
+  breakHeight,
+  muzzleVelocity,
+  liftTime: liftTimeProp,
 }, _ref) {
   const trailPointsRef = useRef<THREE.Points>(null);
   const sparkPointsRef = useRef<THREE.Points>(null);
   const baseColor = useMemo(() => new THREE.Color(color), [color]);
-  const breakH = useMemo(() => getBreakHeight(caliber), [caliber]);
-  const v0 = useMemo(() => getMortarVelocity(caliber), [caliber]);
-  const liftTime = useMemo(() => getLiftTime(caliber), [caliber]);
+  const breakH = useMemo(() => breakHeight ?? getBreakHeight(caliber), [breakHeight, caliber]);
+  const v0 = useMemo(() => muzzleVelocity ?? getMortarVelocity(caliber), [muzzleVelocity, caliber]);
+  const liftTime = useMemo(() => liftTimeProp ?? getLiftTime(caliber), [liftTimeProp, caliber]);
 
   // Memoized launch direction (Fix 3)
   const launchAxis = useMemo(
