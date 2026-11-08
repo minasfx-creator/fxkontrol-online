@@ -1816,6 +1816,33 @@ export type Database = {
         }
         Relationships: []
       }
+      pyro_equipment: {
+        Row: {
+          created_at: string
+          data: Json
+          equipment_id: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          data?: Json
+          equipment_id: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          data?: Json
+          equipment_id?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       rider_templates: {
         Row: {
           created_at: string
