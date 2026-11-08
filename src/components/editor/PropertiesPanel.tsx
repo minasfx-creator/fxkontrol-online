@@ -9,6 +9,7 @@ import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 import { Separator } from '@/components/ui/separator';
 import { exportVVIZ, exportFiringCSV, downloadFile } from '@/lib/exportEngine';
 import SafetyPanel from './SafetyPanel';
+import CueProgrammingSection from './CueProgrammingSection';
 
 const ExportSection = React.memo(function ExportSection() {
     const timelineItems = useProjectStore(s => s.timelineItems);
@@ -298,6 +299,10 @@ export default function PropertiesPanel({ onToggleEffectEditor, showEffectEditor
                   <span className="text-xs font-mono-code text-muted-foreground/50">{selectedEffect.color}</span>
                 </div>
               </div>
+
+              {selectedItem && selectedEffect.type === 'firework' && (
+                <CueProgrammingSection item={selectedItem} effect={selectedEffect} />
+              )}
 
               {/* ── Position Linking (Finale 3D) ── */}
               {selectedItem && (

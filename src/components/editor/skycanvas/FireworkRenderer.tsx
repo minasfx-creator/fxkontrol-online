@@ -7,6 +7,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { applyCueOverrides } from '@/lib/pyroEquipment';
+import '@/store/useEquipmentStore';
 import { enrichEffectFromFwe } from '@/data/finalePresetEnrichment';
 import {
   resolveMinePresetId,
@@ -1562,6 +1564,8 @@ export function TimelineEffects() {
       // (multibreak→multi_break, dragonegg→dragon_egg, …) so FireworkBurst
       // dispatches the correct geometry case at the correct time.
       effect = enrichEffectFromFwe(effect);
+      // Per-cue programming (caliber / velocity / burn time) wins over the effect.
+      effect = applyCueOverrides(effect, item);
 
       let resolvedPos = item.position;
       let launchHeading = 0;
@@ -1582,7 +1586,9 @@ export function TimelineEffects() {
       const isGroundType = partType === 'gerb' || partType === 'waterfall' || partType === 'flame' || partType === 'fan' || partType === 'ground' || partType === 'sfx' || partType === 'light';
 
       const prefireDuration = getTypedPrefire(partType, caliber, effect.prefire);
-      const typedDuration = getTypedDuration(partType, caliber, effect.duration, effect.shotCount);
+      const typedDuration = effect.burnTimeSeconds && effect.burnTimeSeconds > 0
+        ? effect.burnTimeSeconds
+        : getTypedDuration(partType, caliber, effect.duration, effect.shotCount);
       const weatherDuration = typedDuration * weatherDampening * humidityFactor;
       const totalDuration = (isShellType ? prefireDuration : 0) + weatherDuration;
 
@@ -1641,7 +1647,7 @@ export function TimelineEffects() {
 
   return (
     <>
-      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
+      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
         const pt = effect.partType;
@@ -1661,12 +1667,15 @@ export function TimelineEffects() {
               caliber={caliber}
               heading={launchHeading}
               pitch={launchPitch}
+              breakHeight={effect.breakHeightMeters}
+              muzzleVelocity={effect.muzzleVelocity}
+              liftTime={effect.muzzleVelocity ? prefireDuration : undefined}
             />
           );
         }
 
         const isShell = pt === 'shell' || pt === 'single_shot';
-        const realBreakHeight = getBreakHeight(caliber) * effectScale;
+        const realBreakHeight = (effect.breakHeightMeters ?? getBreakHeight(caliber)) * effectScale;
         
         // A posição do break usa o mesmo vetor canônico da subida, das caudas
         // e do snapshot de iluminação. Pan/Tilt/Spin orientam o efeito após o

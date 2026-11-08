@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
+import { cueProgrammingToJson, cueProgrammingFromJson } from '@/lib/pyroEquipment';
 
 /**
  * Hook to save/load projects from the database.
@@ -90,6 +91,7 @@ export function useProjectPersistence() {
             position_id: (item as any).positionId || null,
             position_name: (item as any).positionName || null,
             notes: (item as any).notes || null,
+            programming: cueProgrammingToJson(item),
           }));
           const { error } = await supabase.from('timeline_items').insert(tlRows);
           if (error) console.warn('Timeline save error:', error.message);
@@ -165,6 +167,7 @@ export function useProjectPersistence() {
             positionId: (item as any).position_id || undefined,
             positionName: (item as any).position_name || undefined,
             notes: (item as any).notes || undefined,
+            ...cueProgrammingFromJson((item as any).programming),
           });
         }
       }

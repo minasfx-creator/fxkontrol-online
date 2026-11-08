@@ -2,6 +2,7 @@
  * SkyCanvas Shared State — Module-level singletons shared across all SkyCanvas sub-modules.
  * Eliminates prop-drilling and enables centralized per-frame scanning.
  */
+import { applyCueOverrides } from '@/lib/pyroEquipment';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
@@ -115,7 +116,8 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
     const elapsed = currentTime - item.startTime;
     if (elapsed < 0) continue;
 
-    const effect = getEffectById(item.effectId);
+    const baseEffect = getEffectById(item.effectId);
+    const effect = baseEffect ? applyCueOverrides(baseEffect, item) : baseEffect;
     const isFirework = !!effect && effect.type === 'firework';
     if (!isFirework || !effect) continue;
     const caliber = effect?.caliber || 4;
@@ -144,7 +146,7 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
       effect.angleOffset || 0,
       40,
     );
-    const breakDistance = getBreakHeight(caliber) * effectScale;
+    const breakDistance = (effect.breakHeightMeters ?? getBreakHeight(caliber)) * effectScale;
     const snapshot = _burstPool[poolIndex++];
     snapshot.id = item.id;
     snapshot.effectId = effect.id;
