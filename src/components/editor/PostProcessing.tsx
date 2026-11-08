@@ -11,7 +11,7 @@ import { ACESHuePreserveEffect } from '@/render_ultra/postprocessing/acesHuePres
 import { LuminanceFilmGrainEffect } from '@/render_ultra/postprocessing/luminanceFilmGrain';
 import { AtmosphericDepthEffect } from '@/render_ultra/postprocessing/atmosphericDepth';
 import { getFwsimGraphics, getFwsimBloomCalibration } from '@/data/fwsimGraphicsConfig';
-import { bloomFinish, HIGHLIGHT_FINISH, type PostFxLevel } from '@/render/finish/sceneFinish';
+import { bloomFinish, finishExposure, HIGHLIGHT_FINISH, type PostFxLevel } from '@/render/finish/sceneFinish';
 
 
 const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
@@ -626,7 +626,7 @@ export default function PostProcessing({ activeBurstCount = 0, quality = 'full' 
         />
         {cameraResponseEnabled ? (
           <ACESHuePreserve
-            exposure={1.0}
+            exposure={finishExposure(s.exposureCompensation)}
             huePreserveStrength={HIGHLIGHT_FINISH.huePreserveStrength}
             highlightThreshold={1.5}
             fwsimContrast={tmLite ? tmLite.contrast : 1.0}
@@ -867,7 +867,7 @@ export default function PostProcessing({ activeBurstCount = 0, quality = 'full' 
         const tm = useFwsimTM ? getFwsimGraphics().tonemapping : null;
         return (
           <ACESHuePreserve
-            exposure={1.0}
+            exposure={finishExposure(s.exposureCompensation)}
             huePreserveStrength={HIGHLIGHT_FINISH.huePreserveStrength}
             highlightThreshold={1.5}
             fwsimContrast={tm ? tm.contrast : 1.0}

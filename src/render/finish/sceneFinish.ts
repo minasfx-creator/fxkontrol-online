@@ -10,14 +10,14 @@
 // ── Night sky ────────────────────────────────────────────────────────────
 /** Linear RGB. Kept far below the bloom threshold so the sky never glows. */
 export const NIGHT_SKY = {
-  zenith: [0.0015, 0.0022, 0.0055] as const,
-  horizon: [0.010, 0.016, 0.032] as const,
+  zenith: [0.0008, 0.0011, 0.0026] as const,
+  horizon: [0.0035, 0.0050, 0.0100] as const,
   /** Thin light-pollution band just above the horizon. */
-  horizonBand: [0.020, 0.024, 0.036] as const,
+  horizonBand: [0.0050, 0.0060, 0.0090] as const,
   /** Elevation (sin) where the gradient reaches the zenith colour. */
   gradientTop: 0.45,
   /** Hard ceiling for any sky pixel (linear) — well under every bloom threshold. */
-  maxLinear: 0.08,
+  maxLinear: 0.03,
 };
 
 /** Night-time multiplier applied to the generic grass terrain. */
@@ -80,11 +80,23 @@ export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCo
 
 /** Highlights: keep firework colour; only the hottest pixels go towards white. */
 export const HIGHLIGHT_FINISH = {
+  /**
+   * Exposure of the post-processing tone map. three.js' own ACES (used when
+   * post-processing is off) pre-scales by 1/0.6; matching it keeps phones
+   * without post-processing and desktops with it at the same brightness.
+   */
+  exposure: 1 / 0.6,
   desaturationIntensity: 0.35,
   desaturationThreshold: 4.0,
   desaturationCompression: 1.5,
   huePreserveStrength: 0.85,
 };
+
+/** Tone-map exposure including the user's EV compensation. */
+export function finishExposure(evCompensation = 0): number {
+  const ev = Number.isFinite(evCompensation) ? Math.max(-3, Math.min(3, evCompensation)) : 0;
+  return HIGHLIGHT_FINISH.exposure * Math.pow(2, ev);
+}
 
 // ── Device quality ───────────────────────────────────────────────────────
 export type DeviceTier = 'low' | 'medium' | 'high';
