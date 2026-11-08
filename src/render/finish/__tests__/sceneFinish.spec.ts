@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bloomFinish, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
+import { bloomFinish, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
 
 describe('sceneFinish — phone quality', () => {
   it('a phone gets the light post-processing, no shadows and no clouds', () => {
@@ -56,5 +56,14 @@ describe('sceneFinish — glow', () => {
     const one = bloomFinish(1.6, 1, 1).coreIntensity;
     const ten = bloomFinish(1.6, 1, 10).coreIntensity;
     expect(ten / one).toBeLessThan(4);
+  });
+});
+
+describe('sceneFinish — brightness', () => {
+  it('post-processing exposure matches three.js ACES (1/0.6) so phones and desktops look equally bright', () => {
+    expect(finishExposure(0)).toBeCloseTo(1 / 0.6, 5);
+  });
+  it('+1 EV doubles the exposure', () => {
+    expect(finishExposure(1)).toBeCloseTo(2 / 0.6, 5);
   });
 });
