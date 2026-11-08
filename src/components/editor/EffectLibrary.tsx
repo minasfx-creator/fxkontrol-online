@@ -15,6 +15,7 @@ import { TAIL_COMPONENTS_META } from '@/data/tailComponentCatalog';
 import { getFinaleEffects, FINALE_LIBRARIES_META } from '@/data/effectsLibraries';
 import { parseFweXml } from '@/data/fweImporter';
 import { useImportedFweStore } from '@/store/useImportedFweStore';
+import { useEquipmentStore, equipmentEffects } from '@/store/useEquipmentStore';
 import { cn } from '@/lib/utils';
 import { resolveEffectThumb } from '@/data/effectThumbnails';
 import { familyIconsForPart } from '@/data/effectFamilyIcons';
@@ -24,6 +25,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const CATEGORIES = [
+  { key: 'meus-equipamentos' as const, label: 'Meus equipamentos', icon: Package, accent: 'hsl(190, 70%, 58%)' },
   { key: 'morteiros' as const, label: 'Shells', icon: Flame, accent: 'hsl(15, 95%, 55%)' },
   { key: 'peonias' as const, label: 'Aerial Effects', icon: Sparkles, accent: 'hsl(45, 90%, 55%)' },
   { key: 'mines' as const, label: 'Mines', icon: Bomb, accent: 'hsl(0, 80%, 50%)' },
@@ -502,7 +504,7 @@ function EffectTableView({ effects }: { effects: Effect[] }) {
 export default function EffectLibrary() {
   const [search, setSearch] = useState('');
   const [vdlInput, setVdlInput] = useState('');
-  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['morteiros', 'drones']));
+  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['meus-equipamentos', 'morteiros', 'drones']));
   const [typeFilter, setTypeFilter] = useState<FilterType>('all');
   const [familyFilter, setFamilyFilter] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -515,6 +517,8 @@ export default function EffectLibrary() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fweInputRef = useRef<HTMLInputElement>(null);
   const importedFweEffects = useImportedFweStore(s => s.effects);
+  const myEquipment = useEquipmentStore(s => s.items);
+  const myEquipmentEffects = useMemo(() => equipmentEffects(myEquipment), [myEquipment]);
   const addImportedFwe = useImportedFweStore(s => s.addOrReplace);
 
   const handleFweUpload = useCallback(async (files: FileList | null) => {
@@ -590,6 +594,7 @@ export default function EffectLibrary() {
     // Order: curated → shell presets → FWsim built-ins → 5 Finale libs (527 parts) →
     // user-uploaded → runtime-imported. First seen wins (curated retains authority).
     for (const e of [
+      ...myEquipmentEffects,
       ...EFFECT_LIBRARY,
       ...FINALE_SHELL_PRESET_EFFECTS,
       ...FWSIM_BUILTIN_EFFECTS,
@@ -604,7 +609,7 @@ export default function EffectLibrary() {
       merged.push(e);
     }
     return merged;
-  }, [importedFweEffects]);
+  }, [importedFweEffects, myEquipmentEffects]);
 
   const filteredEffects = useMemo(() => {
     const q = search.trim().toLowerCase();
