@@ -1,4 +1,5 @@
 import { useRef, useMemo, useEffect, useState } from 'react';
+import { getRenderQuality, scaleParticleCount } from '@/render/finish/renderQuality';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hash01 } from '@/lib/pyroNoise';
@@ -541,7 +542,7 @@ export default function ShellBurstRenderer({
   const initTimeRef = useRef<number>(0);
 
   // ── Smoke billboard system ──
-  const SMOKE_COUNT = 16;
+  const SMOKE_COUNT = Math.max(6, Math.round(16 * getRenderQuality().smokeMultiplier));
   const smokeMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
   const smokeSpawned = useRef(false);
   // Pool de puffs pré-alocado: o spawn muta em vez de criar 16 objetos por burst.
@@ -598,7 +599,7 @@ export default function ShellBurstRenderer({
     const base = getStarCount(caliber);
     // Shape polish v1: +20% star density for fuller silhouette (conservative).
     const polished = isEnabled('r_shape_polish_v1') ? Math.round(base * 1.2) : base;
-    return Math.min(MAX_PARTICLES, polished);
+    return Math.min(MAX_PARTICLES, scaleParticleCount(polished, 24));
   }, [caliber]);
   const breakSpeed = useMemo(() => {
     const base = getBreakSpeed(caliber);
