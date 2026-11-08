@@ -11,6 +11,7 @@ import { ACESHuePreserveEffect } from '@/render_ultra/postprocessing/acesHuePres
 import { LuminanceFilmGrainEffect } from '@/render_ultra/postprocessing/luminanceFilmGrain';
 import { AtmosphericDepthEffect } from '@/render_ultra/postprocessing/atmosphericDepth';
 import { getFwsimGraphics, getFwsimBloomCalibration } from '@/data/fwsimGraphicsConfig';
+import { bloomFinish, finishExposure, HIGHLIGHT_FINISH, type PostFxLevel } from '@/render/finish/sceneFinish';
 
 
 const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
@@ -19,6 +20,9 @@ const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
   'standard': ToneMappingMode.LINEAR,
   'pbr-neutral': ToneMappingMode.AGX,
 };
+
+// Tiny on purpose: star points are 1-3 px, a larger offset splits them into red/blue dots.
+const CA_OFFSET = new Vector2(0.00025, 0.00025);
 
 const BLOOM_SCALE: Record<ViewTransform, number> = {
   'aces-filmic': 1.0,
@@ -563,24 +567,18 @@ const AtmosphericDepth = forwardRef<AtmosphericDepthEffect, { intensity?: number
  * Threshold rises during heavy bursts to prevent constant glow.
  */
 function usePhysicalBloom(baseStrength: number, bloomMul: number, activeBurstCount: number) {
-  // Energy estimate: each burst contributes ~1 unit, salutes ~3x
-  const burstEnergy = Math.max(0, activeBurstCount);
-
-  // Logarithmic intensity: bloom = base * log2(1 + energy)
-  // Prevents linear blowout while preserving peak response
-  const physicalIntensity = baseStrength * 0.04 * bloomMul * Math.log2(1 + burstEnergy * 0.5 + 0.5);
-
-  // Dynamic threshold: raises during heavy bursts, catches only real flashes
-  const dynamicThreshold = 3.0 + Math.min(burstEnergy * 0.3, 2.5);
-
-  // Wide halo intensity: proportional to energy but decays faster
-  const haloIntensity = baseStrength * 0.02 * bloomMul * Math.log2(1 + burstEnergy * 0.3);
-  const haloThreshold = 4.5 + Math.min(burstEnergy * 0.4, 3.0);
-
-  return { physicalIntensity, dynamicThreshold, haloIntensity, haloThreshold };
+  const f = bloomFinish(baseStrength, bloomMul, activeBurstCount);
+  return {
+    physicalIntensity: f.coreIntensity,
+    dynamicThreshold: f.coreThreshold,
+    coreSmoothing: f.coreSmoothing,
+    haloIntensity: f.haloIntensity,
+    haloThreshold: f.haloThreshold,
+    haloSmoothing: f.haloSmoothing,
+  };
 }
 
-export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCount?: number }) {
+export default function PostProcessing({ activeBurstCount = 0, quality = 'full' }: { activeBurstCount?: number; quality?: PostFxLevel }) {
   const s = useSceneStore(st => st.settings);
   const str = s.bloomStrength;
   const vt = s.viewTransform || 'aces-filmic';
@@ -613,6 +611,33 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
 
   // Adaptive: use half-res SSR when enabled for GPU savings
   const ssrResScale = s.ssrHalfRes ? 0.5 : 1.0;
+
+  // Phones: one bloom layer + tone map only (no SSR/SSAO/DOF/grain/heat/CA).
+  if (quality === 'lite') {
+    const tmLite = cameraResponseEnabled && isEnabled('r_fwsim_tonemapping') ? getFwsimGraphics().tonemapping : null;
+    return (
+      <EffectComposer multisampling={0}>
+        <Bloom
+          intensity={physicalBloomEnabled ? pb.physicalIntensity : str * 0.04 * bloomMul * legacyBloomMul}
+          luminanceThreshold={physicalBloomEnabled ? pb.dynamicThreshold : 3.5}
+          luminanceSmoothing={physicalBloomEnabled ? pb.coreSmoothing : 0.05}
+          kernelSize={KernelSize.MEDIUM}
+          mipmapBlur
+        />
+        {cameraResponseEnabled ? (
+          <ACESHuePreserve
+            exposure={finishExposure(s.exposureCompensation)}
+            huePreserveStrength={HIGHLIGHT_FINISH.huePreserveStrength}
+            highlightThreshold={1.5}
+            fwsimContrast={tmLite ? tmLite.contrast : 1.0}
+            fwsimHdrMax={tmLite ? tmLite.hdrMax : 0.0}
+          />
+        ) : (
+          <ToneMapping mode={TONE_MAP[vt]} />
+        )}
+      </EffectComposer>
+    );
+  }
 
   return (
     <EffectComposer multisampling={0} enableNormalPass={s.ssaoEnabled} resolutionScale={s.ssrHalfRes && s.ssrEnabled ? 1.0 : 1.0}>
@@ -691,7 +716,7 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
           <Bloom
             intensity={pb.physicalIntensity}
             luminanceThreshold={pb.dynamicThreshold}
-            luminanceSmoothing={0.05}
+            luminanceSmoothing={pb.coreSmoothing}
             kernelSize={KernelSize.MEDIUM}
             mipmapBlur
           />
@@ -702,7 +727,7 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
             <Bloom
               intensity={pb.haloIntensity}
               luminanceThreshold={pb.haloThreshold}
-              luminanceSmoothing={0.15}
+              luminanceSmoothing={pb.haloSmoothing}
               kernelSize={hasHeavyBursts ? KernelSize.HUGE : KernelSize.LARGE}
               mipmapBlur
             />
@@ -757,9 +782,9 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
       {/* ═══ Highlight Desaturation — Studio Mode camera response ═══ */}
       {cameraResponseEnabled && (
         <HighlightDesaturation
-          intensity={0.75}
-          threshold={2.0}
-          compression={1.5}
+          intensity={HIGHLIGHT_FINISH.desaturationIntensity}
+          threshold={HIGHLIGHT_FINISH.desaturationThreshold}
+          compression={HIGHLIGHT_FINISH.desaturationCompression}
         />
       )}
 
@@ -789,7 +814,7 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
       {/* Chromatic aberration — skip when no bursts for GPU savings */}
       {s.chromaticAberration && hasBursts && (
         <ChromaticAberration
-          offset={new Vector2(0.0008, 0.0008)}
+          offset={CA_OFFSET}
           radialModulation
           modulationOffset={0.25}
         />
@@ -842,8 +867,8 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
         const tm = useFwsimTM ? getFwsimGraphics().tonemapping : null;
         return (
           <ACESHuePreserve
-            exposure={1.0}
-            huePreserveStrength={0.7}
+            exposure={finishExposure(s.exposureCompensation)}
+            huePreserveStrength={HIGHLIGHT_FINISH.huePreserveStrength}
             highlightThreshold={1.5}
             fwsimContrast={tm ? tm.contrast : 1.0}
             fwsimHdrMax={tm ? tm.hdrMax : 0.0}

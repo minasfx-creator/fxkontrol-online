@@ -14,6 +14,9 @@ import { Download, Play, Pause, RotateCcw, ArrowLeftRight } from 'lucide-react';
 import ShellBurstRenderer from '@/components/editor/effects/ShellBurstRenderer';
 import type { BurstPattern } from '@/lib/pyroPhysics';
 import { Button } from '@/components/ui/button';
+import PostProcessing from '@/components/editor/PostProcessing';
+import NightSkyDome from '@/components/editor/skycanvas/NightSkyDome';
+import { getRenderQuality } from '@/render/finish/renderQuality';
 import {
   BURST_LAB_CALIBERS, BURST_LAB_MARKERS, BURST_LAB_PRESETS, type BurstLabPresetId,
   clampBurstLabProgress, createBurstLabSeed, loadBurstLabSettings, saveBurstLabSettings,
@@ -28,7 +31,8 @@ const PERIOD_S = 5;
 const COLOR = '#ff8a3d';
 const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
 
-function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, replay, effect, appearance }: {
+function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, replay, effect, appearance, finish }: {
+  finish: boolean;
   effect: 'shell' | 'comet'; appearance: CometAppearance;
   presetId: BurstLabPresetId; side: 'A' | 'B'; pattern: BurstPattern; caliber: number;
   progress: number; seed: number; paused: boolean; replay: number;
@@ -54,6 +58,8 @@ function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, re
           visualCalibration={c} deterministicSeed={seed} simulationPaused={paused} simulationTime={progress * PERIOD_S}
         />}
         <OrbitControls target={effect === 'comet' ? [0, 45, 0] : [0, 55, 0]} />
+        {finish && <NightSkyDome />}
+        {finish && getRenderQuality().postFx !== 'none' && <PostProcessing activeBurstCount={progress > 0 && progress < 0.95 ? 1 : 0} quality={getRenderQuality().postFx} />}
       </Canvas>
       <div className="absolute top-2 left-2 rounded bg-card/80 px-2 py-1 text-ds-caption ds-mono pointer-events-none">
         <div className="text-foreground font-semibold">{side} · {preset.label}</div>
@@ -75,6 +81,7 @@ export default function DevBurstLab() {
   const clockProgress = useRef(0);
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
+  const [finish, setFinish] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('finish') === '1');
   const last = useRef<number | null>(null);
   const seekTarget = useRef<number | null>(null);
 
@@ -206,6 +213,7 @@ export default function DevBurstLab() {
           </Button>
         ))}
         <Button size="sm" variant="outline" onClick={capture}><Download className="h-4 w-4" />Salvar A/B</Button>
+        <Button size="sm" variant={finish ? 'default' : 'outline'} aria-pressed={finish} onClick={() => setFinish((f) => !f)}>Acabamento (brilho + céu): {finish ? 'ligado' : 'desligado'}</Button>
         <span className="ds-mono text-ds-caption ml-auto" aria-live="polite">
           progresso {(progress * 100).toFixed(1)}% · semente {seed}
         </span>
@@ -214,9 +222,9 @@ export default function DevBurstLab() {
       {captureError && <p role="alert" className="px-3 text-destructive text-ds-caption">{captureError}</p>}
       <div className="flex-1 min-h-0 p-3 flex flex-col md:flex-row gap-3">
         <Viewport side="A" presetId={settings.leftPreset} pattern={settings.pattern} caliber={settings.caliber}
-          effect={settings.effect ?? 'shell'} appearance={settings.cometAppearance ?? 'glitter'} progress={progress} seed={seed} paused={paused} replay={replay} />
+          effect={settings.effect ?? 'shell'} appearance={settings.cometAppearance ?? 'glitter'} progress={progress} seed={seed} paused={paused} replay={replay} finish={finish} />
         <Viewport side="B" presetId={settings.rightPreset} pattern={settings.pattern} caliber={settings.caliber}
-          effect={settings.effect ?? 'shell'} appearance={settings.cometAppearance ?? 'glitter'} progress={progress} seed={seed} paused={paused} replay={replay} />
+          effect={settings.effect ?? 'shell'} appearance={settings.cometAppearance ?? 'glitter'} progress={progress} seed={seed} paused={paused} replay={replay} finish={finish} />
       </div>
     </main>
   );

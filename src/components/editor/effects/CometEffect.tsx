@@ -7,6 +7,7 @@
  * - Ignition flare at launch
  */
 
+import { scaleParticleCount } from '@/render/finish/renderQuality';
 import { useRef, useMemo, useEffect, useId } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -29,7 +30,7 @@ import type { BurstVisualCalibration } from '@/lib/burstLabCalibration';
 import { cometEnvelope, cometLightIntensity, seededCometRandom, type CometAppearance } from '@/lib/cometVisualState';
 
 
-const SPARK_COUNT = 300;        // denser spark wake (Finale-style tail made of sparks)        // ×1.6 — more visible rising trail (FWsim ref)
+const SPARK_COUNT = scaleParticleCount(300, 120); // phones get a smaller spark budget (resolved once per page load)        // denser spark wake (Finale-style tail made of sparks)        // ×1.6 — more visible rising trail (FWsim ref)
 const SMOKE_WAKE_COUNT = 50;
 
 interface HeadState {

@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import PositionPins from './PositionPins';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
+import NightSkyDome from './skycanvas/NightSkyDome';
+import { getRenderQuality } from '@/render/finish/renderQuality';
 import { BoxSelectR3F } from './BoxSelectOverlay';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
@@ -495,7 +497,7 @@ import { evaluateTimeOfDay } from '@/render_ultra/environment/timeOfDay';
 
 // SkyGradient fallback for EnvironmentV2Switcher — no synthetic sky in Google Earth mode
 function SkyGradientFallback() {
-  return null;
+  return <NightSkyDome />;
 }
 
 // Moon, SatelliteOverlay, GrassGround, AtmosphericParticles, FloorLogo, TreelineSilhouette
@@ -1589,6 +1591,7 @@ export default function SkyCanvas() {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768; // eslint-disable-line -- kept as static for perf-sensitive render loop; useIsMobile used at page level
   const deviceProfile = useMemo(() => getDeviceProfile(), []);
   const isLowTierMobile = isMobile && deviceProfile.tier === 'low';
+  const renderQuality = useMemo(() => getRenderQuality(), []);
   const environment = useSceneStore(st => st.environment);
   const google3DTilesEnabled = useSceneStore(st => st.settings.google3DTilesEnabled);
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
@@ -1771,9 +1774,9 @@ export default function SkyCanvas() {
       <Canvas
         key={canvasInstanceKey}
         resize={{ debounce: 50, scroll: false }}
-        shadows
+        shadows={renderQuality.shadows}
         gl={{
-          antialias: !isLowTierMobile,
+          antialias: renderQuality.antialias,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.2,
           powerPreference: isLowTierMobile ? 'default' : 'high-performance',
@@ -1782,8 +1785,8 @@ export default function SkyCanvas() {
           logarithmicDepthBuffer: !isLowTierMobile,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
-        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1.5, 2]}
-        performance={{ min: isLowTierMobile ? 0.35 : 0.5 }}
+        dpr={renderQuality.dpr}
+        performance={{ min: renderQuality.performanceMin }}
         onCreated={() => {
           recoveringContextRef.current = false;
           setTimeout(() => setCanvasReady(true), 100);
@@ -1866,7 +1869,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_getActiveBurstCount(), 8) : _getActiveBurstCount()} />}
+          {renderQuality.postFx !== 'none' && <PostProcessing quality={renderQuality.postFx} activeBurstCount={isMobile ? Math.min(_getActiveBurstCount(), 8) : _getActiveBurstCount()} />}
         </SubsystemBoundary>
         {!isLowTierMobile && <StressTestFireworks />}
         

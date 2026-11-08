@@ -63,10 +63,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     color = min(color, vec3(fwsimHdrMax));
   }
 
-  // FWsim contrast around mid-gray 0.18 (1.0 = neutral)
+  // FWsim contrast around mid-gray 0.18 (1.0 = neutral).
+  // Applied to luminance only and re-scaled per pixel, so the hue is kept:
+  // a per-channel power turned orange stars red and crushed dim colours.
   if (abs(fwsimContrast - 1.0) > 0.001) {
     float mid = 0.18;
-    color = mid * pow(max(color / mid, vec3(0.0001)), vec3(fwsimContrast));
+    float l0 = max(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
+    float l1 = mid * pow(l0 / mid, fwsimContrast);
+    color *= l1 / l0;
   }
 
 
