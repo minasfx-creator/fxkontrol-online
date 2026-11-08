@@ -69,9 +69,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   if (abs(fwsimContrast - 1.0) > 0.001) {
     float mid = 0.18;
     float l0 = max(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
-    // Shadows get a gentler curve so star edges, glow and smoke do not vanish.
-    float k = l0 < mid ? 1.0 + (fwsimContrast - 1.0) * 0.35 : fwsimContrast;
-    float l1 = mid * pow(l0 / mid, k);
+    float l1 = mid * pow(l0 / mid, fwsimContrast);
     color *= l1 / l0;
   }
 
