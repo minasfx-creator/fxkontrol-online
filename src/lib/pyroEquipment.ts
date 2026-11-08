@@ -185,6 +185,28 @@ export interface CueProgramming {
   burnTimeOverride?: number;
 }
 
+const PROGRAMMING_KEYS = ['caliberOverrideMm', 'velocityOverride', 'burnTimeOverride', 'durationOverride'] as const;
+
+/** Serialise per-cue programming for cloud storage (null when nothing set). */
+export function cueProgrammingToJson(item: CueProgramming & { durationOverride?: number }): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  for (const k of PROGRAMMING_KEYS) {
+    const v = item[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function cueProgrammingFromJson(raw: unknown): CueProgramming & { durationOverride?: number } {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: CueProgramming & { durationOverride?: number } = {};
+  for (const k of PROGRAMMING_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
 export function hasCueOverrides(item: CueProgramming | null | undefined): boolean {
   return !!item && (item.caliberOverrideMm != null || item.velocityOverride != null || item.burnTimeOverride != null);
 }
