@@ -10,14 +10,14 @@
 // ── Night sky ────────────────────────────────────────────────────────────
 /** Linear RGB. Kept far below the bloom threshold so the sky never glows. */
 export const NIGHT_SKY = {
-  zenith: [0.0008, 0.0011, 0.0026] as const,
-  horizon: [0.0035, 0.0050, 0.0100] as const,
+  zenith: [0.0012, 0.0016, 0.0040] as const,
+  horizon: [0.0090, 0.0130, 0.0260] as const,
   /** Thin light-pollution band just above the horizon. */
-  horizonBand: [0.0050, 0.0060, 0.0090] as const,
+  horizonBand: [0.0120, 0.0150, 0.0220] as const,
   /** Elevation (sin) where the gradient reaches the zenith colour. */
   gradientTop: 0.45,
   /** Hard ceiling for any sky pixel (linear) — well under every bloom threshold. */
-  maxLinear: 0.03,
+  maxLinear: 0.05,
 };
 
 /** Night-time multiplier applied to the generic grass terrain. */
