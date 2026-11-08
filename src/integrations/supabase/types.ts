@@ -2238,6 +2238,7 @@ export type Database = {
           pos_z: number
           position_id: string | null
           position_name: string | null
+          programming: Json | null
           project_id: string
           start_time: number
           track_index: number
@@ -2252,6 +2253,7 @@ export type Database = {
           pos_z?: number
           position_id?: string | null
           position_name?: string | null
+          programming?: Json | null
           project_id: string
           start_time?: number
           track_index?: number
@@ -2266,6 +2268,7 @@ export type Database = {
           pos_z?: number
           position_id?: string | null
           position_name?: string | null
+          programming?: Json | null
           project_id?: string
           start_time?: number
           track_index?: number
