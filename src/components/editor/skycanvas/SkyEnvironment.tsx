@@ -13,6 +13,8 @@ import { createVolumetricCloudLayer } from '@/render_ultra/environment/volumetri
 import { createWaterSystem, WATER_PRESETS } from '@/render_ultra/environment/waterRendering';
 import { evaluateTimeOfDay } from '@/render_ultra/environment/timeOfDay';
 import { createDecalSystem, updateDecals, clearDecals } from '@/render_ultra/environment/groundDecals';
+import { STAR_FIELD } from '@/render/finish/sceneFinish';
+import { getRenderQuality } from '@/render/finish/renderQuality';
 
 // ── Sky Atmosphere V2 ──
 export function SkyAtmosphereV2Layer() {
@@ -189,8 +191,9 @@ export function SceneStarsWired() {
   const density = useSceneStore(st => st.settings.starDensity);
   const lowQ = useSceneStore(st => st.environment.lowQualityMode);
   if (density <= 0.05) return null;
-  const mult = lowQ ? 0.5 : 1.0;
-  return <Stars radius={100000} depth={40000} count={Math.round(15000 * density * mult)} factor={6 * mult} saturation={0.2} fade speed={0.03} />;
+  const mult = (lowQ ? 0.5 : 1.0) * getRenderQuality().starCountMultiplier;
+  const count = Math.max(600, Math.round(STAR_FIELD.baseCount * density * mult));
+  return <Stars radius={100000} depth={40000} count={count} factor={STAR_FIELD.factor} saturation={STAR_FIELD.saturation} fade speed={0.03} />;
 }
 
 /**
@@ -207,7 +210,7 @@ export function EnvironmentV2Switcher({ SkyGradientComponent }: { SkyGradientCom
   return (
     <>
       {skyEngineV2 ? <SkyAtmosphereV2Layer /> : <SkyGradientComponent />}
-      {cloudCoverage > 0.05 && <VolumetricCloudLayer />}
+      {cloudCoverage > 0.05 && getRenderQuality().clouds && <VolumetricCloudLayer />}
       {waterEnabled && <WaterLayer />}
       {decalsEnabled && <GroundDecalManager />}
       {timeOfDayEnabled && <TimeOfDayController />}
