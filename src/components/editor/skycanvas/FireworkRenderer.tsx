@@ -30,6 +30,7 @@ import { clampNiagaraHDR, getNiagaraBudgets } from '@/lib/niagaraBlenderRules';
 import { isEnabled } from '@/lib/featureFlags';
 import { thermalColor, autoMatchFormulation } from '@/render_ultra/fireworks/particleChemistry';
 import { getBurstConfig, type BurstPattern } from '@/render_ultra/fireworks/burstSimulation';
+import { shellStarLife, shellBurnSeconds, starLifeFromBurn, burnOutFade, strobePulse, smileyPoint } from '@/render/shells/shellBurnTime';
 import {
   hexToCompound,
   getEffectById,
@@ -423,6 +424,14 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
 // ═══════════════════════════════════════════════════════════════════════
 // FireworkBurst — Niagara-inspired GPU particle system
 // ═══════════════════════════════════════════════════════════════════════
+/** Same preset lookup the render branch uses (kept in one place). */
+function resolveShellPresetForEffect(effect: { id: string; name?: string }): ShellPreset | undefined {
+  const id = (effect as any).presetId as string | undefined
+    ?? resolveShellPresetId((effect as any).name)
+    ?? (effect.id.startsWith('finale-shell-') ? effect.id.slice('finale-shell-'.length) : undefined);
+  return id ? FINALE_SHELL_PRESETS[id] : undefined;
+}
+
 export const FireworkBurst = React.forwardRef<THREE.Group, {
   position: [number, number, number]; color: string; progress: number; 
   caliber?: number; pattern?: string;
@@ -430,6 +439,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   secondaryColor?: string; colorTransition?: string;
   hasPistil?: boolean; pistilColor?: string;
   presetId?: string;
+  /** Real-time burn after the break (s). Drives the star clock 1:1. */
+  burnSeconds?: number;
   niagaraProfile?: {
     starCount: number; lifetime: number; velocity: number;
     drag: number; gravityScale: number; sparkleRate: number;
@@ -438,7 +449,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
 }>(function FireworkBurst({ 
   position, color, progress, caliber = 4, pattern = 'peony',
   angleOffset = 0, trailType, noTrail, secondaryColor, colorTransition,
-  hasPistil, pistilColor, niagaraProfile, presetId,
+  hasPistil, pistilColor, niagaraProfile, presetId, burnSeconds,
 }, _ref) {
   const pointsRef = useRef<THREE.Points>(null);
   const trailRef = useRef<THREE.LineSegments>(null);
@@ -482,30 +493,12 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   const gravityMult = burstCfg?.gravityMult ?? 1.0;
   const tailFactor = burstCfg?.tailFactor ?? 1.0;
   
+  // Star clock = real time: the timeline window comes from the same helper,
+  // so willow/kamuro play at their true slow speed (up to 12 s).
   const starLife = useMemo(() => {
-    const baseLife = caliber <= 3 ? 1.6 : caliber <= 4 ? 2.2 : caliber <= 5 ? 2.8
-      : caliber <= 6 ? 3.5 : caliber <= 8 ? 4.5 : caliber <= 10 ? 6.0 : 7.5;
-    if (shellPreset) {
-      // Use the preset's own MaximumLifetime; tail/decay margin handled outside.
-      return Math.max(0.6, shellPreset.lifeMax);
-    }
-    if (pattern === 'willow' || pattern === 'kamuro') return baseLife * 3.0;
-    if (pattern === 'palm' || pattern === 'brocade') return baseLife * 1.6;
-    if (pattern === 'chrysanthemum') return baseLife * 1.2;
-    if (pattern === 'salute') return baseLife * 0.45;
-    if (pattern === 'dahlia') return baseLife * 0.35;
-    if (pattern === 'dragon_egg') return baseLife * 1.8;
-    if (pattern === 'multi_break') return baseLife * 1.4;
-    if (pattern === 'time_rain') return baseLife * 4.0;
-    if (pattern === 'falling_leaves') return baseLife * 3.5;
-    if (pattern === 'glitter') return baseLife * 2.5;
-    if (pattern === 'horsetail') return baseLife * 3.5;
-    if (pattern === 'brocade_crown') return baseLife * 1.8;
-    if (pattern === 'saturn') return baseLife * 1.3;
-    if (pattern === 'coconut_tree') return baseLife * 2.8;
-    if (pattern === 'spider_web') return baseLife * 1.6;
-    return baseLife;
-  }, [caliber, pattern, shellPreset]);
+    if (burnSeconds && burnSeconds > 0) return starLifeFromBurn(burnSeconds);
+    return shellStarLife({ caliber, pattern, presetLifeMax: shellPreset?.lifeMax });
+  }, [caliber, pattern, shellPreset, burnSeconds]);
   
   const baseColor = useMemo(() => new THREE.Color(color), [color]);
   const secondaryBaseColor = useMemo(() => secondaryColor ? new THREE.Color(secondaryColor) : null, [secondaryColor]);
@@ -591,6 +584,22 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           vx = hx * scale_h + (Math.random() - 0.5) * 0.8;
           vy = hy * scale_h + (Math.random() - 0.5) * 0.8;
           vz = (Math.random() - 0.5) * breakSpeed * 0.06;
+          break;
+        }
+        case 'smiley': {
+          // Pattern shell: face outline + 2 eyes + smile, in the shell's face plane.
+          const sp = smileyPoint(i, STAR_COUNT, Math.random);
+          const scale_s = breakSpeed * 0.72;
+          vx = sp.x * scale_s + (Math.random() - 0.5) * 0.5;
+          vy = sp.y * scale_s + (Math.random() - 0.5) * 0.5;
+          vz = (Math.random() - 0.5) * breakSpeed * 0.05;
+          life = starLife * (0.85 + Math.random() * 0.15);
+          break;
+        }
+        case 'strobe': {
+          // Strobe: slower round burst whose stars hang and flash on/off.
+          vx = sx * breakSpeed * 0.8 * speedVar; vy = sy * breakSpeed * 0.8 * speedVar + 0.4; vz = sz * breakSpeed * 0.8 * speedVar;
+          life = starLife * (0.85 + Math.random() * 0.25);
           break;
         }
         case 'multi_break': {
@@ -828,6 +837,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       if (k < 0.001) return v0 * t;
       return v0 * (1 - Math.exp(-k * t)) / k;
     };
+    // Stars die out over the last 20% of the burn instead of popping off.
+    const burnOut = burnOutFade(progress);
 
     for (let i = 0; i < STAR_COUNT; i++) {
       const vx = velocities[i * 3], vy = velocities[i * 3 + 1], vz = velocities[i * 3 + 2];
@@ -980,7 +991,10 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       const compoundStr = String(compound);
       const isMagnaliumOrDragonEgg = compoundStr.includes('magnalium') || pattern === 'dragon_egg';
       
-      if (pattern === 'glitter') {
+      if (pattern === 'strobe') {
+        // Strobe: hard on/off flashes on simulation time (pause/scrub freezes it).
+        twinkle = strobePulse(sparkleSeeds[i], twinklePhases[i] / (Math.PI * 2), t, starAge);
+      } else if (pattern === 'glitter') {
         // Glitter: delayed stochastic flashes — each star ignites at a random time
         // Per-star random flash interval and brightness for cascade effect
         const igniteTime = 0.25 + (sparkleSeeds[i] % 100) / 180; // 25-80% of life
@@ -1024,7 +1038,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           twinkle *= blinkVal > 0.0 ? 1.0 : 0.08; // 50% duty, strong blink
         } else if (pattern === 'peony' || pattern === 'chrysanthemum') {
           twinkle *= blinkVal > -0.4 ? 1.0 : 0.35; // 70% duty, subtle
-        } else if (pattern === 'heart') {
+        } else if (pattern === 'heart' || pattern === 'smiley') {
           twinkle *= blinkVal > -0.6 ? 1.0 : 0.5; // 80% duty, gentle
         }
       }
@@ -1068,7 +1082,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       const dist = Math.sqrt(px * px + py * py + pz * pz);
       const maxRadius = breakSpeed * starLife * 0.4;
       const extinctionT = maxRadius > 0 ? THREE.MathUtils.clamp((dist / maxRadius - 0.7) / 0.3, 0, 1) : 0;
-      const heightExtinction = 1 - extinctionT;
+      const heightExtinction = (1 - extinctionT) * burnOut;
       
       const [safeR, safeG, safeB] = clampNiagaraHDR(
         r * twinkle * brightnessScale * niagaraGlow * heightExtinction,
@@ -1151,8 +1165,8 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         tPos[base2 + 5] = sz1 + wTrail[2] * t1 * t1 * 0.3;
         
         const segFrac = s / TRAIL_LENGTH;
-        const segFade = fadeCubed * Math.pow(1 - segFrac, 2.5) * 0.95;
-        const endFade = fadeCubed * Math.pow(1 - (s + 1) / TRAIL_LENGTH, 2.5) * 0.95;
+        const segFade = fadeCubed * Math.pow(1 - segFrac, 2.5) * 0.95 * burnOut;
+        const endFade = fadeCubed * Math.pow(1 - (s + 1) / TRAIL_LENGTH, 2.5) * 0.95 * burnOut;
         
         const trailWarmth = Math.pow(segFrac, 0.4);
         // Ember glow: late-phase stars (>60% life) get warm amber trail instead of fading out
@@ -1586,9 +1600,16 @@ export function TimelineEffects() {
       const isGroundType = partType === 'gerb' || partType === 'waterfall' || partType === 'flame' || partType === 'fan' || partType === 'ground' || partType === 'sfx' || partType === 'light';
 
       const prefireDuration = getTypedPrefire(partType, caliber, effect.prefire);
+      // Aerial shells: same burn-time helper as FireworkBurst so the burst
+      // plays 1:1 in real time (willow/kamuro were fast-forwarded before).
+      const shellPresetForBurn = isShellType && effect.type === 'firework'
+        ? resolveShellPresetForEffect(effect)
+        : undefined;
       const typedDuration = effect.burnTimeSeconds && effect.burnTimeSeconds > 0
         ? effect.burnTimeSeconds
-        : getTypedDuration(partType, caliber, effect.duration, effect.shotCount);
+        : (isShellType && effect.type === 'firework'
+          ? shellBurnSeconds({ caliber, pattern: effect.pattern || 'peony', presetLifeMax: shellPresetForBurn?.lifeMax })
+          : getTypedDuration(partType, caliber, effect.duration, effect.shotCount));
       const weatherDuration = typedDuration * weatherDampening * humidityFactor;
       const totalDuration = (isShellType ? prefireDuration : 0) + weatherDuration;
 
@@ -1601,7 +1622,7 @@ export function TimelineEffects() {
         ? Math.max(0, (elapsed - prefireDuration) / weatherDuration)
         : elapsed / weatherDuration;
 
-      return { item, effect, progress: burstProgress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness: sceneSettings.effectBrightness, launchHeading, launchPitch };
+      return { item, effect, progress: burstProgress, inPrefire, prefireProgress, caliber, prefireDuration, burnSeconds: isShellType ? weatherDuration : undefined, resolvedPos, effectScale, effectBrightness: sceneSettings.effectBrightness, launchHeading, launchPitch };
     }).filter(Boolean) as {
       item: typeof timelineItems[0];
       effect: typeof EFFECT_LIBRARY[0];
@@ -1610,6 +1631,7 @@ export function TimelineEffects() {
       prefireProgress: number;
       caliber: number;
       prefireDuration: number;
+      burnSeconds?: number;
       resolvedPos: { x: number; y: number; z: number };
       effectScale: number;
       effectBrightness: number;
@@ -1647,7 +1669,7 @@ export function TimelineEffects() {
 
   return (
     <>
-      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
+      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, prefireDuration, burnSeconds, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
         const pt = effect.partType;
@@ -1763,6 +1785,7 @@ export function TimelineEffects() {
                   noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
                   hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
                   presetId={shellPresetId}
+                  burnSeconds={burnSeconds}
                 />
                 {vdlPlan?.withModifiers?.length > 0 && (
                   <ShellBurstVdlOverlay
@@ -1797,6 +1820,7 @@ export function TimelineEffects() {
               pistilColor={vdlPistilColor}
               niagaraProfile={effect.niagaraProfile}
               presetId={shellPresetId}
+              burnSeconds={burnSeconds}
             />
             {vdlPlan?.withModifiers?.length > 0 && (
               <ShellBurstVdlOverlay
