@@ -425,7 +425,7 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
 // FireworkBurst — Niagara-inspired GPU particle system
 // ═══════════════════════════════════════════════════════════════════════
 /** Same preset lookup the render branch uses (kept in one place). */
-function resolveShellPresetForEffect(effect: { id: string; name?: string; presetId?: string } & Record<string, unknown>): ShellPreset | undefined {
+function resolveShellPresetForEffect(effect: { id: string; name?: string }): ShellPreset | undefined {
   const id = (effect as any).presetId as string | undefined
     ?? resolveShellPresetId((effect as any).name)
     ?? (effect.id.startsWith('finale-shell-') ? effect.id.slice('finale-shell-'.length) : undefined);

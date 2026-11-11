@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 
-export type BurstPattern = 'peony' | 'chrysanthemum' | 'willow' | 'palm' | 'ring' | 'heart' | 'crossette' | 'kamuro' | 'brocade' | 'dragon_egg' | 'multi_break' | 'time_rain' | 'falling_leaves' | 'glitter' | 'horsetail' | 'brocade_crown' | 'saturn' | 'dahlia' | 'coconut_tree' | 'spider_web';
+export type BurstPattern = 'peony' | 'chrysanthemum' | 'willow' | 'palm' | 'ring' | 'heart' | 'crossette' | 'kamuro' | 'brocade' | 'dragon_egg' | 'multi_break' | 'time_rain' | 'falling_leaves' | 'glitter' | 'horsetail' | 'brocade_crown' | 'saturn' | 'dahlia' | 'coconut_tree' | 'spider_web' | 'strobe' | 'smiley';
 
 interface BurstConfig {
   starCount: number;
@@ -39,6 +39,8 @@ const BURST_CONFIGS: Record<BurstPattern, BurstConfig> = {
   dahlia:        { starCount: 60,  velocity: 42, spread: 0.9, tailFactor: 0.2, gravityMult: 1.1, symmetry: 0 },
   coconut_tree:  { starCount: 40,  velocity: 22, spread: 0.5, tailFactor: 1.8, gravityMult: 1.5, symmetry: 5 },
   spider_web:    { starCount: 120, velocity: 32, spread: 1.0, tailFactor: 1.4, gravityMult: 0.6, symmetry: 0 },
+  strobe:        { starCount: 160, velocity: 21, spread: 1.0, tailFactor: 0.05, gravityMult: 0.6, symmetry: 0 },  // NBC/Macy's: flickering stars that hang
+  smiley:        { starCount: 110, velocity: 24, spread: 0.0, tailFactor: 0.3, gravityMult: 0.7, symmetry: 0 },   // Pattern shell (face)
 };
 
 // Aerodynamic-drag-like attenuation factor — breaks perfect CGI sphere.
