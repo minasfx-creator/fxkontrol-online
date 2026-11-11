@@ -424,6 +424,14 @@ function AscentFlash({ progress, colorHex, width, lifeS, caliber }: {
 // ═══════════════════════════════════════════════════════════════════════
 // FireworkBurst — Niagara-inspired GPU particle system
 // ═══════════════════════════════════════════════════════════════════════
+/** Same preset lookup the render branch uses (kept in one place). */
+function resolveShellPresetForEffect(effect: { id: string; name?: string; presetId?: string } & Record<string, unknown>): ShellPreset | undefined {
+  const id = (effect as any).presetId as string | undefined
+    ?? resolveShellPresetId((effect as any).name)
+    ?? (effect.id.startsWith('finale-shell-') ? effect.id.slice('finale-shell-'.length) : undefined);
+  return id ? FINALE_SHELL_PRESETS[id] : undefined;
+}
+
 export const FireworkBurst = React.forwardRef<THREE.Group, {
   position: [number, number, number]; color: string; progress: number; 
   caliber?: number; pattern?: string;
@@ -1592,9 +1600,16 @@ export function TimelineEffects() {
       const isGroundType = partType === 'gerb' || partType === 'waterfall' || partType === 'flame' || partType === 'fan' || partType === 'ground' || partType === 'sfx' || partType === 'light';
 
       const prefireDuration = getTypedPrefire(partType, caliber, effect.prefire);
+      // Aerial shells: same burn-time helper as FireworkBurst so the burst
+      // plays 1:1 in real time (willow/kamuro were fast-forwarded before).
+      const shellPresetForBurn = isShellType && effect.type === 'firework'
+        ? resolveShellPresetForEffect(effect)
+        : undefined;
       const typedDuration = effect.burnTimeSeconds && effect.burnTimeSeconds > 0
         ? effect.burnTimeSeconds
-        : getTypedDuration(partType, caliber, effect.duration, effect.shotCount);
+        : (isShellType && effect.type === 'firework'
+          ? shellBurnSeconds({ caliber, pattern: effect.pattern || 'peony', presetLifeMax: shellPresetForBurn?.lifeMax })
+          : getTypedDuration(partType, caliber, effect.duration, effect.shotCount));
       const weatherDuration = typedDuration * weatherDampening * humidityFactor;
       const totalDuration = (isShellType ? prefireDuration : 0) + weatherDuration;
 
@@ -1607,7 +1622,7 @@ export function TimelineEffects() {
         ? Math.max(0, (elapsed - prefireDuration) / weatherDuration)
         : elapsed / weatherDuration;
 
-      return { item, effect, progress: burstProgress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness: sceneSettings.effectBrightness, launchHeading, launchPitch };
+      return { item, effect, progress: burstProgress, inPrefire, prefireProgress, caliber, prefireDuration, burnSeconds: isShellType ? weatherDuration : undefined, resolvedPos, effectScale, effectBrightness: sceneSettings.effectBrightness, launchHeading, launchPitch };
     }).filter(Boolean) as {
       item: typeof timelineItems[0];
       effect: typeof EFFECT_LIBRARY[0];
@@ -1616,6 +1631,7 @@ export function TimelineEffects() {
       prefireProgress: number;
       caliber: number;
       prefireDuration: number;
+      burnSeconds?: number;
       resolvedPos: { x: number; y: number; z: number };
       effectScale: number;
       effectBrightness: number;
@@ -1653,7 +1669,7 @@ export function TimelineEffects() {
 
   return (
     <>
-      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
+      {cappedEffects.map(({ item, effect, progress, inPrefire, prefireProgress, caliber, prefireDuration, burnSeconds, resolvedPos, effectScale, effectBrightness, launchHeading, launchPitch }) => {
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
         const pt = effect.partType;
@@ -1769,6 +1785,7 @@ export function TimelineEffects() {
                   noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
                   hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
                   presetId={shellPresetId}
+                  burnSeconds={burnSeconds}
                 />
                 {vdlPlan?.withModifiers?.length > 0 && (
                   <ShellBurstVdlOverlay
@@ -1803,6 +1820,7 @@ export function TimelineEffects() {
               pistilColor={vdlPistilColor}
               niagaraProfile={effect.niagaraProfile}
               presetId={shellPresetId}
+              burnSeconds={burnSeconds}
             />
             {vdlPlan?.withModifiers?.length > 0 && (
               <ShellBurstVdlOverlay
