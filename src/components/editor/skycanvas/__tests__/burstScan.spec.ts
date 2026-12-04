@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/store/useProjectStore', () => ({ useProjectStore: { getState: () => ({}) } }));
 vi.mock('@/data/effectLibrary', () => ({ EFFECT_LIBRARY: [] }));
 vi.mock('@/data/effectLibraryMap', () => ({ getEffectById: () => undefined }));
-vi.mock('@/render_ultra/fireworks/particleChemistry', () => ({ getCompound: () => ({}) }));
+vi.mock('@/lib/pyroChemistry', () => ({ getCompound: () => ({}) }));
 
 import { burstDelay, burstHeight, computeBurstScan } from '../sharedState';
 import { getBreakHeight, getRocketApogee, getTypedPrefire } from '@/lib/pyroPhysics';

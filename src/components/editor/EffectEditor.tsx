@@ -10,7 +10,7 @@ import { parseVDL, toVDL, getVDLColors, type VDLResult } from '@/lib/vdlParser';
 import { useProjectStore } from '@/store/useProjectStore';
 import { getBreakHeight } from '@/lib/pyroPhysics';
 import { cn } from '@/lib/utils';
-import { getRealFormulation, formulationToCompound } from '@/render_ultra/fireworks/particleChemistry';
+import { getRealFormulation, formulationToCompound } from '@/lib/pyroChemistry';
 
 const VDL_COLORS = getVDLColors();
 

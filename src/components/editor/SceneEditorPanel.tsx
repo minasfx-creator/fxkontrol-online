@@ -492,10 +492,6 @@ export default function SceneEditorPanel({ onClose }: { onClose: () => void }) {
           {settings.vignetteEnabled && (
             <SliderRow label="Vignette Intensity" value={settings.vignetteIntensity} onChange={v => updateSettings({ vignetteIntensity: v })} />
           )}
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] text-muted-foreground font-medium">Chromatic Aberration</span>
-            <Switch checked={settings.chromaticAberration} onCheckedChange={v => updateSettings({ chromaticAberration: v })} className="scale-[0.65]" />
-          </div>
           <SliderRow label="Film Grain" value={settings.filmGrain} onChange={v => updateSettings({ filmGrain: v })} />
 
           {/* ═══ ADVANCED POST-PROCESSING (AAA) ═══ */}

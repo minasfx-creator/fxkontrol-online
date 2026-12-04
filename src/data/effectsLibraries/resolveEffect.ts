@@ -2,7 +2,8 @@
  * resolveEffect — canonical unified Effect lookup across all 5 sources.
  *
  * Precedence (first-wins): curated EFFECT_LIBRARY > FWsim builtin > FWE Mine
- * catalog > Standard Effects > Finale parts. Memoised singleton Map.
+ * catalog > Standard Effects > Finale parts > Finale shell presets. Memoised
+ * singleton Map.
  *
  * Also exposes `resolveEffectLedAccurate(id)` which quantizes color/secondaryColor
  * to the VDL palette so renderer matches LED behavior.
@@ -14,6 +15,7 @@ import { FWSIM_BUILTIN_EFFECTS } from '@/data/fwsimBuiltinPresets';
 import { FWE_MINE_EFFECTS } from '@/data/fweMineCatalog';
 import { getStandardEffects } from '@/data/standardEffectsCatalog';
 import { getFinaleEffects } from './registry';
+import { FINALE_SHELL_PRESET_EFFECTS } from '@/data/finaleShellPresetEffects';
 import { rgbToNearestVdl } from '@/lib/vdlQuantizer';
 
 let _byId: Map<string, Effect> | null = null;
@@ -27,6 +29,8 @@ function buildIndex(): Map<string, Effect> {
     FWE_MINE_EFFECTS,
     getStandardEffects(),
     getFinaleEffects(),
+    // Finale shell presets listed in the library: cues made from them must resolve too.
+    FINALE_SHELL_PRESET_EFFECTS,
   ];
   for (const list of sources) {
     for (const e of list) {

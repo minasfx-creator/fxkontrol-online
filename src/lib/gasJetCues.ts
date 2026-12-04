@@ -4,7 +4,7 @@
  */
 import type { Effect } from '@/data/effectLibrary';
 import { effectFamily } from '@/data/effectTaxonomy';
-import type { GasJetKind } from '@/components/editor/effects/GasJetEffect';
+import type { GasJetKind } from '@/components/editor/pyro/GasJetEffect';
 
 export function gasJetKindOf(effect: Pick<Effect, 'type' | 'partType' | 'name'>): GasJetKind | null {
   const fam = effectFamily(effect);
