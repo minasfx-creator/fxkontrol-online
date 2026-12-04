@@ -773,7 +773,7 @@ function GroundClickPlane() {
         name: `${prefix}-${count.toString().padStart(3, '0')}`,
         type,
         x: clickX,
-        y: posY,
+        y: 0, // Stored height is relative to the terrain sampled by the viewport.
         z: clickZ,
         heading: 0, pitch: 85, roll: 0,
         color: type === 'drone-pad' ? '#00B4D8' : '#FF6B35',
