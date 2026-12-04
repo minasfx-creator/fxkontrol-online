@@ -1,0 +1,21 @@
+import React from 'react';
+import { expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import Wizard from '../components/editor/AddPositionWizard';
+const state = vi.hoisted(() => ({ selectedPositionIds: [], setEditorMode: vi.fn() }));
+vi.mock('@/store/useProjectStore', () => ({useProjectStore: (select: Function) => select(state)}));
+vi.mock('@/lib/haptics', () => ({haptics:{tap:vi.fn(),select:vi.fn()}}));
+vi.mock('@/data/effectLibrary', () => ({EFFECT_LIBRARY:[]}));
+vi.mock('@/store/useUndoStore', () => ({useUndoStore:{}}));
+vi.mock('../components/editor/AngleQuickEditor', () => ({default: () => null}));
+it('exposes the map during placement, counts a placed point and exits placement mode', () => {
+  const {container} = render(<Wizard open onClose={() => {}} />);
+  expect(screen.queryByText('Efeito em Existente')).toBeNull();
+  fireEvent.click(screen.getByText('Nova Posição Pyro'));
+  expect(state.setEditorMode).toHaveBeenCalledWith('add-pyro');
+  expect(container.querySelector('.absolute.inset-0.pointer-events-auto')).toBeNull();
+  act(() => window.dispatchEvent(new CustomEvent('position-placed', {detail:{id:'preview-point'}})));
+  expect(screen.getByText('1 criada')).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Próximo" }));
+  expect(state.setEditorMode).toHaveBeenLastCalledWith('select');
+});
