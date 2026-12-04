@@ -39,7 +39,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const [roll, setRoll] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const setEditorMode = useProjectStore(s => s.setEditorMode);
-  const positions = useProjectStore(s => s.positions);
+  const selectedIds = useProjectStore(s => s.selectedPositionIds);
 
   // Listen for position-placed events from GroundClickPlane
   useEffect(() => {
@@ -59,6 +59,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   useEffect(() => {
     if (open && step === 2) {
       setEditorMode(posType === 'pyro' ? 'add-pyro' : 'add-drone');
+      return () => setEditorMode('select');
     }
   }, [open, step, posType, setEditorMode]);
 
@@ -138,7 +139,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   return (
     <div className="fixed inset-0 z-[60] flex flex-col justify-end pointer-events-none">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40 pointer-events-auto" onClick={handleClose} />
+      {step !== 2 && <div className="absolute inset-0 bg-black/40 pointer-events-auto" onClick={handleClose} />}
 
       {/* Bottom sheet */}
       <div
@@ -215,9 +216,9 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
               ))}
 
               {/* Add effect to existing */}
-              {positions.length > 0 && (
+              {selectedIds.length > 0 && (
                 <button
-                  onClick={() => { haptics.select(); setPlacedIds(useProjectStore.getState().selectedPositionIds); setStep(3); }}
+                  onClick={() => { haptics.select(); setPlacedIds([...selectedIds]); setStep(3); }}
                   className="w-full flex items-center gap-3 p-3 rounded-xl border border-accent/20 bg-accent/5 transition-all active:scale-[0.98]"
                 >
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'hsl(var(--accent) / 0.1)' }}>
@@ -225,7 +226,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
                   </div>
                   <div className="text-left">
                     <div className="text-sm font-semibold text-foreground">Efeito em Existente</div>
-                    <div className="text-[10px] text-muted-foreground">{positions.length} posições disponíveis</div>
+                    <div className="text-[10px] text-muted-foreground">{selectedIds.length} posições selecionadas</div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-muted-foreground/40 ml-auto" />
                 </button>
