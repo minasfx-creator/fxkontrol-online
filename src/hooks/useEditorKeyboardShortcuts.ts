@@ -30,11 +30,17 @@ export function useEditorKeyboardShortcuts(opts: ShortcutOptions) {
     onOpenPositionEditor,
   } = opts;
 
-  // Viewport maximize: F / Escape
+  // F: frame the selection (or every position when nothing is selected)
+  // Shift+F: maximize the viewport · Escape: leave maximized
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
-      if (e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !activePanel) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.key === 'f' || e.key === 'F') && !e.shiftKey) {
+        e.preventDefault();
+        const hasSelection = useProjectStore.getState().selectedPositionIds.length > 0;
+        window.dispatchEvent(new Event(hasSelection ? 'viewport-frame-selection' : 'viewport-frame-all'));
+      } else if (e.key === 'F' && e.shiftKey && !activePanel) {
         e.preventDefault();
         setViewportMaximized(v => !v);
       }

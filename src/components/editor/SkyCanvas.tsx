@@ -8,9 +8,10 @@ import { PerfCollector, PerformanceHUD, type PerfStats } from './PerformanceHUD'
 import ViewportTerminal, { pushLog } from './ViewportTerminal';
 import * as THREE from 'three';
 import PositionPins from './PositionPins';
+import { PositionBeaconsDriver, PositionBeaconsLayer } from './PositionBeacons';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
-import { BoxSelectR3F } from './BoxSelectOverlay';
+import { frameView, anchorPivot } from '@/lib/viewport/cameraFraming';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
@@ -622,7 +623,8 @@ function DelayedMount({ delay = 2000, children }: { delay?: number; children: Re
 }
 
 // Session-level flag: intro only plays once per browser session
-let __cameraIntroPlayed = false;
+// The cinematic intro is off: it ended in a jump on the first click.
+let __cameraIntroPlayed = true;
 
 // --- Camera controller with persistent state + cinematic intro ---
 // Apple-smooth easing: cubic bezier for uniform camera movement
@@ -979,44 +981,50 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     return () => window.removeEventListener('viewport-cancel-animation', handler);
   }, []);
 
-  // ── Frame selection handler ──
+  // ── Frame selection / all: fit the positions in view ──
+  // Keeps the current viewing direction (only lifted to a comfortable angle)
+  // and fits the positions' bounding sphere, so the operator always gets
+  // every point back on screen with one key or button.
   useEffect(() => {
-    const handler = () => {
-      // If there's a selected position, focus on it
-      const { selectedPositionId, positions } = useProjectStore.getState();
-      if (selectedPositionId) {
-        const pos = positions.find(p => p.id === selectedPositionId);
-        if (pos) {
-          window.dispatchEvent(new CustomEvent('focus-camera-on-point', { detail: { x: pos.x, y: pos.y || 0, z: pos.z } }));
-        }
-      }
-    };
-    window.addEventListener('viewport-frame-selection', handler);
-    return () => window.removeEventListener('viewport-frame-selection', handler);
-  }, []);
-
-  // ── Frame all handler ──
-  useEffect(() => {
-    const handler = () => {
-      const { positions } = useProjectStore.getState();
-      if (positions.length === 0) {
-        // Reset to default
+    const fit = (onlySelected: boolean) => {
+      const { positions, selectedPositionIds } = useProjectStore.getState();
+      const pts = onlySelected && selectedPositionIds.length > 0
+        ? positions.filter(p => selectedPositionIds.includes(p.id))
+        : positions;
+      const view = frameView(pts, camera as THREE.PerspectiveCamera, controlsRef.current?.target);
+      if (!view) {
         targetPos.current.set(...targetPosition);
         targetLook.current.set(...targetLookAt);
-        animating.current = true;
-        return;
+      } else {
+        targetPos.current.copy(view.position);
+        targetLook.current.copy(view.target);
       }
-      // Compute bounding box center
-      let cx = 0, cy = 0, cz = 0;
-      for (const p of positions) {
-        cx += p.x; cy += (p.y || 0); cz += p.z;
-      }
-      cx /= positions.length; cy /= positions.length; cz /= positions.length;
-      window.dispatchEvent(new CustomEvent('focus-camera-on-point', { detail: { x: cx, y: cy, z: cz } }));
+      animating.current = true;
+      explicitView.current = true;
+      lastUserInteractionAt.current = 0;
     };
-    window.addEventListener('viewport-frame-all', handler);
-    return () => window.removeEventListener('viewport-frame-all', handler);
-  }, [targetPosition, targetLookAt]);
+    const onSel = () => fit(true);
+    const onAll = () => fit(false);
+    window.addEventListener('viewport-frame-selection', onSel);
+    window.addEventListener('viewport-frame-all', onAll);
+    return () => {
+      window.removeEventListener('viewport-frame-selection', onSel);
+      window.removeEventListener('viewport-frame-all', onAll);
+    };
+  }, [camera, targetPosition, targetLookAt]);
+
+  // Open on the show: frame the positions once when the editor starts with some.
+  const framedOnce = useRef(false);
+  const positionCount = useProjectStore(s => s.positions.length);
+  useEffect(() => {
+    if (framedOnce.current || positionCount === 0 || !controlsRef.current) return;
+    framedOnce.current = true;
+    const view = frameView(useProjectStore.getState().positions, camera as THREE.PerspectiveCamera, controlsRef.current.target);
+    if (!view) return;
+    camera.position.copy(view.position);
+    controlsRef.current.target.copy(view.target);
+    controlsRef.current.update();
+  }, [positionCount, camera]);
 
   const presetKey = `${targetPosition.join(',')}_${targetLookAt.join(',')}`;
 
@@ -1046,6 +1054,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     const c = controlsRef.current;
     if (!c) return;
     const onStart = () => {
+      anchorPivot(camera, c);
       userActive.current = true;
       explicitView.current = false;
       // Cancel any in-flight preset/focus animation the moment the user grabs
@@ -1141,8 +1150,10 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       clampToWorldBounds();
       return;
     }
-    camera.position.lerp(targetPos.current, focusAnimating.current ? 0.08 : 0.06);
-    controlsRef.current.target.lerp(targetLook.current, focusAnimating.current ? 0.08 : 0.06);
+    // Time-based easing (~0.5 s), the same on a slow phone as on a desktop.
+    const k = 1 - Math.exp(-Math.min(delta, 0.25) * (focusAnimating.current ? 7 : 6));
+    camera.position.lerp(targetPos.current, k);
+    controlsRef.current.target.lerp(targetLook.current, k);
     controlsRef.current.update();
     if (camera.position.distanceTo(targetPos.current) < 0.1) {
       animating.current = false;
@@ -1202,25 +1213,14 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
   const editorMode = useProjectStore(s => s.editorMode);
   const isSelectMode = editorMode === 'select';
 
-  // Standard mapping: Middle=Orbit, Right=Pan in ALL modes
-  // In select mode: Left is disabled (for box-select). Otherwise Left=Orbit.
-  useEffect(() => {
-    if (!controlsRef.current) return;
-    if (isSelectMode) {
-      controlsRef.current.mouseButtons = {
-        LEFT: -1,
-        MIDDLE: THREE.MOUSE.ROTATE,
-        RIGHT: THREE.MOUSE.PAN,
-      };
-    } else {
-      controlsRef.current.mouseButtons = {
-        LEFT: THREE.MOUSE.ROTATE,
-        MIDDLE: THREE.MOUSE.ROTATE,
-        RIGHT: THREE.MOUSE.PAN,
-      };
-    }
-  }, [isSelectMode]);
-
+  // Select mode: left-drag draws the selection box, right-drag orbits,
+  // middle-drag (or Shift+right) pans, the wheel zooms towards the cursor.
+  // Other modes: left-drag orbits too.
+  const mouseButtons = useMemo(() => ({
+    LEFT: isSelectMode ? -1 : THREE.MOUSE.ROTATE,
+    MIDDLE: THREE.MOUSE.PAN,
+    RIGHT: THREE.MOUSE.ROTATE,
+  }), [isSelectMode]);
 
   if (flyMode) return null;
 
@@ -1237,6 +1237,8 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       minDistance={2}
       maxDistance={90000}
       enablePan
+      zoomToCursor
+      mouseButtons={mouseButtons as never}
     />
   );
 }
@@ -1841,6 +1843,7 @@ export default function SkyCanvas() {
         <DoubleClickFocus />
         <SiteModelRenderer />
         <PositionPins />
+        <PositionBeaconsDriver />
         {google3DTilesEnabled && <VenueGeoOverlay />}
 
         <PyroLaunchAngles />
@@ -1870,7 +1873,6 @@ export default function SkyCanvas() {
         <SubsystemBoundary name="PostProcessing">
           {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(activeBurstCount, 8) : activeBurstCount} />}
         </SubsystemBoundary>
-        <BoxSelectR3F />
         <PerfCollector statsRef={perfStatsRef} />
 
         {/* ═══ Google Earth Geo Tools ═══ */}
@@ -1889,6 +1891,7 @@ export default function SkyCanvas() {
         />
       </Canvas>
       </WebGLErrorBoundary>
+      <PositionBeaconsLayer />
 
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
       <ViewportBar />

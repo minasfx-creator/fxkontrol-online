@@ -941,6 +941,8 @@ function GroundDeselectPlane() {
   const selectPosition = useProjectStore(s => s.selectPosition);
   const handleClick = useCallback((e: any) => {
     if (e.nativeEvent?.shiftKey || e.shiftKey) return;
+    // A click that ends a drag (box selection, camera) is not a deselect.
+    if (typeof e.delta === 'number' && e.delta > 6) return;
     if (editorMode === 'select') selectPosition(null);
   }, [editorMode, selectPosition]);
 
