@@ -75,8 +75,8 @@ export function useTerrainHeightCache(
   });
 
   const getHeight = useCallback((x: number, z: number): number => {
-    return cacheRef.current.get(posKey(x, z)) ?? 0;
-  }, []);
+    return enabled ? cacheRef.current.get(posKey(x, z)) ?? 0 : 0;
+  }, [enabled]);
 
   return { getHeight, heights: cacheRef.current };
 }
