@@ -35,3 +35,15 @@ release/win-unpacked/
 release/fxkontrol-1.0.0-x64.nsis/
 release/*.7z
 release/builder-debug.yml
+
+# All local environment variants; only value-free templates may be tracked.
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Electron generated outputs (legacy tracked files require separate migration).
+release/*
+!release/Install-FXKontrol.ps1
+!release/LEIA-ME.txt
+!release/Setup.bat

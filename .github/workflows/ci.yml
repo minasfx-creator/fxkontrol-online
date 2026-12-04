@@ -30,6 +30,9 @@ jobs:
       - name: Test repository audit
         run: npm run test:repo-audit
 
+      - name: Tracked path hygiene
+        run: npm run audit:tracked
+
       - name: Local import inventory (report only during migration)
         run: npm run audit:imports
 

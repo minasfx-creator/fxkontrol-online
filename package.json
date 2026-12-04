@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "audit:imports": "node scripts/audit-local-imports.mjs",
     "audit:imports:strict": "node scripts/audit-local-imports.mjs --strict",
-    "test:repo-audit": "node --test scripts/audit-local-imports.test.mjs scripts/sitemap-registry.test.mjs"
+    "test:repo-audit": "node --test scripts/audit-local-imports.test.mjs scripts/sitemap-registry.test.mjs scripts/audit-tracked-paths.test.mjs",
+    "audit:tracked": "node scripts/audit-tracked-paths.mjs"
   },
   "build": {
     "appId": "com.fxkontrol.app",
