@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useViewportStore } from '@/store/useViewportStore';
 import { isLassoActive } from './SelectionModeBar';
 
 /**
@@ -105,7 +106,7 @@ export default function BoxSelectOverlay() {
     const onDown = (e: MouseEvent) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      if (e.button !== 0) return;
+      if (e.button !== 0 || useViewportStore.getState().interactionState === 'transforming') return;
       const store = useProjectStore.getState();
       if (store.editorMode !== 'select') return;
 
