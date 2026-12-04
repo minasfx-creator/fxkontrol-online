@@ -5,9 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { lazy, Suspense } from "react";
-import MainLayout from "@/layouts/MainLayout";
+const MainLayout = lazy(() => import("@/layouts/MainLayout"));
 import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
-import Auth from "./pages/Auth";
+const Auth = lazy(() => import("./pages/Auth"));
 import NotFound from "./pages/NotFound";
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.
