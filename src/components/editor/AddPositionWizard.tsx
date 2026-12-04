@@ -42,6 +42,7 @@ const CATEGORIES: { key: 'all' | EffectFamily; label: string }[] = [
 ];
 
 export default function AddPositionWizard({ open, onClose }: AddPositionWizardProps) {
+  const [usingExisting, setUsingExisting] = useState(false);
   const [step, setStep] = useState<WizardStep>(1);
   const [posType, setPosType] = useState<PositionType>('pyro');
   const [placedIds, setPlacedIds] = useState<string[]>([]);
@@ -130,6 +131,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   useEffect(() => {
     if (!open) {
       setStep(1);
+      setUsingExisting(false);
       setPlacedIds([]);
       setHeading(0);
       setPitch(85);
@@ -146,7 +148,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
 
   const handleUndoLast = useCallback(() => {
     const last = placedIds[placedIds.length - 1];
-    if (!last) return;
+    if (!last || usingExisting) return;
     haptics.tap();
     useProjectStore.getState().removePosition(last);
     setPlacedIds(prev => prev.slice(0, -1));
@@ -154,7 +156,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
     comboRef.current = 0;
     setCelebration(null);
     setPlaceHint(null);
-  }, [placedIds]);
+  }, [placedIds, usingExisting]);
 
   const handlePlaceAtCenter = useCallback(() => {
     window.dispatchEvent(new Event('position-place-center'));
@@ -231,9 +233,15 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const handlePrev = useCallback(() => {
     if (step > 1) {
       haptics.tap();
-      setStep((step - 1) as WizardStep);
+      if (usingExisting && step === 3) {
+        setPlacedIds([]);
+        setUsingExisting(false);
+        setStep(1);
+      } else {
+        setStep((step - 1) as WizardStep);
+      }
     }
-  }, [step]);
+  }, [step, usingExisting]);
 
   if (!open) return null;
 
@@ -326,7 +334,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
               {/* Add effect to existing */}
               {selectedIds.length > 0 && (
                 <button
-                  onClick={() => { haptics.select(); setPlacedIds([...selectedIds]); setStep(3); }}
+                  onClick={() => { haptics.select(); setUsingExisting(true); setPlacedIds([...selectedIds]); setStep(3); }}
                   className="w-full flex items-center gap-3 p-3 rounded-xl border border-accent/20 bg-accent/5 transition-all active:scale-[0.98]"
                 >
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'hsl(var(--accent) / 0.1)' }}>
