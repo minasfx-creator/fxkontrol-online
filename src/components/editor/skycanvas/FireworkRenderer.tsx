@@ -19,6 +19,7 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { useLOD } from '@/hooks/useLOD';
 import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
+import { useAuth } from '@/hooks/useAuth';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
@@ -1685,7 +1686,9 @@ export function estimateFireworkStarCost(
 // ═══════════════════════════════════════════════════════════════════════
 // TimelineEffects — renders all timeline-driven VFX
 // ═══════════════════════════════════════════════════════════════════════
-export function TimelineEffects() {
+export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (count: number) => void } = {}) {
+  const { user } = useAuth();
+  const projectId = useProjectStore(s => s.projectId);
   useRenderCounter('TimelineEffects');
   const { camera } = useThree();
   const timelineItems = useProjectStore(s => s.timelineItems);
@@ -1838,7 +1841,9 @@ export function TimelineEffects() {
   }, [activeEffects, sceneSettings.particleDensity]);
 
   // Export burst count for PostProcessing
-  TimelineEffects._activeBurstCount = cappedEffects.filter(e => e.effect.type === 'firework').length;
+  const visibleBurstCount = cappedEffects.filter(e => e.effect.type === 'firework').length;
+  useEffect(() => { onBurstCountChange?.(visibleBurstCount); }, [onBurstCountChange, visibleBurstCount]);
+  useEffect(() => () => onBurstCountChange?.(0), [onBurstCountChange]);
 
   // Update frustum once per render (not per-burst)
   updateFrustum(camera);
@@ -2035,7 +2040,7 @@ export function TimelineEffects() {
 }
 
 // Static property to expose burst count to parent
-TimelineEffects._activeBurstCount = 0;
+
 
 // ═══════════════════════════════════════════════════════════════════════
 // LiveSFXEffects — renders effects fired from the Live SFX Console
