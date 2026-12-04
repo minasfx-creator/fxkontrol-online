@@ -33,7 +33,9 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
         if (mesh.material) {
-          mesh.material = (mesh.material as THREE.Material).clone();
+          mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(material => material.clone())
+            : mesh.material.clone();
         }
       }
     });
@@ -78,8 +80,9 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
     <>
       <group
         ref={groupRef}
+        userData={{ equipmentSurface: true }}
         position={model.position}
-        rotation={[0, model.rotation[1] * (Math.PI / 180), 0]}
+        rotation={[THREE.MathUtils.degToRad(model.rotation[0]), THREE.MathUtils.degToRad(model.rotation[1]), THREE.MathUtils.degToRad(model.rotation[2])]}
         scale={[model.scale, model.scale, model.scale]}
         onClick={handleClick}
         onPointerDown={handleClick}
