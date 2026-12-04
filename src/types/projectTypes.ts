@@ -69,6 +69,7 @@ export interface PositionGeo {
 }
 
 export interface Position {
+  scenicEquipment?: 'flame' | 'case';
   id: string;
   name: string;
   type: PositionType;
