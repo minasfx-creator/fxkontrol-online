@@ -841,6 +841,7 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
 }
 
 function EquipmentDropSurface() {
+  const ghost = useRef<THREE.Mesh>(null);
   const { camera, scene, gl } = useThree();
   useEffect(() => {
     const ray = new THREE.Raycaster();
@@ -858,6 +859,10 @@ function EquipmentDropSurface() {
       });
       const hit = ray.intersectObjects(surfaces, true)[0]?.point ?? ray.ray.intersectPlane(floor, new THREE.Vector3());
       if (!hit) return;
+      if (detail.preview) {
+        if (ghost.current) { ghost.current.position.copy(hit); ghost.current.position.y += 0.24; ghost.current.visible = true; }
+        return;
+      }
       const terrain = scene.getObjectByName('GoogleTilesGroup');
       let base = 0;
       if (terrain?.visible) {
@@ -866,10 +871,30 @@ function EquipmentDropSurface() {
       }
       detail.point = { x: hit.x, y: hit.y - base, z: hit.z };
     };
+    const hide = () => { if (ghost.current) ghost.current.visible = false; };
+    const hover = (e: DragEvent) => {
+      hide();
+      if (e.dataTransfer?.types.includes('application/showven-equipment') || e.dataTransfer?.types.includes('application/effect-id')) {
+        pick(new CustomEvent('preview', { detail: { x: e.clientX, y: e.clientY, preview: true } }));
+      }
+    };
     window.addEventListener('fxk-pick-drop-surface', pick);
-    return () => window.removeEventListener('fxk-pick-drop-surface', pick);
+    window.addEventListener('dragover', hover);
+    window.addEventListener('dragleave', hide);
+    window.addEventListener('dragend', hide);
+    window.addEventListener('drop', hide);
+    return () => {
+      window.removeEventListener('fxk-pick-drop-surface', pick);
+      window.removeEventListener('dragover', hover);
+      window.removeEventListener('dragleave', hide);
+      window.removeEventListener('dragend', hide);
+      window.removeEventListener('drop', hide);
+    };
   }, [camera, scene, gl]);
-  return null;
+  return <mesh ref={ghost} visible={false} renderOrder={10}>
+    <boxGeometry args={[0.62, 0.48, 0.5]} />
+    <meshBasicMaterial color="#57dbd4" wireframe depthWrite={false} />
+  </mesh>;
 }
 
 function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: { targetPosition: [number, number, number]; targetLookAt: [number, number, number]; freeLook: boolean; flyMode: boolean }) {
