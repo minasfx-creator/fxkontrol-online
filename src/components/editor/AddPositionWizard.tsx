@@ -48,6 +48,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const [heading, setHeading] = useState(0);
   const [pitch, setPitch] = useState(85);
   const [roll, setRoll] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(30);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const setEditorMode = useProjectStore(s => s.setEditorMode);
   const selectedIds = useProjectStore(s => s.selectedPositionIds);
@@ -134,6 +135,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       setPitch(85);
       setRoll(0);
       setSelectedCategory('all');
+      setVisibleCount(30);
       setCombo(0);
       comboRef.current = 0;
       lastPlacedAtRef.current = null;
@@ -426,7 +428,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
                 {CATEGORIES.map(({ key, label }) => (
                   <button
                     key={key}
-                    onClick={() => { haptics.tap(); setSelectedCategory(key); }}
+                    onClick={() => { haptics.tap(); setSelectedCategory(key); setVisibleCount(30); }}
                     className={cn(
                       "shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all active:scale-95",
                       selectedCategory === key
@@ -441,7 +443,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
 
               {/* Effects grid */}
               <div className="grid grid-cols-3 gap-1.5 max-h-[35vh] overflow-y-auto no-scrollbar">
-                {filteredEffects.slice(0, 30).map(effect => (
+                {filteredEffects.slice(0, visibleCount).map(effect => (
                   <button
                     key={effect.id}
                     onClick={() => handleSelectEffect(effect.id)}
@@ -458,6 +460,13 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
                   </button>
                 ))}
               </div>
+
+              {visibleCount < filteredEffects.length && (
+                <button type="button" className="w-full py-3 text-sm text-primary"
+                  onClick={() => setVisibleCount(count => count + 30)}>
+                  Mostrar mais efeitos ({filteredEffects.length - visibleCount} restantes)
+                </button>
+              )}
 
               {/* Skip effect */}
               <button
