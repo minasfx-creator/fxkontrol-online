@@ -252,7 +252,7 @@ export default React.memo(function MobileTabBar({
               {/* Central FAB */}
               <div className="flex items-center justify-center px-1">
                 <button
-                  onClick={() => { haptics.select(); setWizardOpen(true); }}
+                  onClick={() => { haptics.select(); onTabChange(null); onPanelHeightChange('collapsed'); setWizardOpen(true); }}
                   className="relative w-11 h-11 -translate-y-1.5 rounded-full flex items-center justify-center active:scale-90 transition-all fab-glow-pulse"
                   style={{
                     background: 'linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary) / 0.8))',
