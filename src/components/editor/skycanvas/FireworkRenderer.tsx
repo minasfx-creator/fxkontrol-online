@@ -858,7 +858,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     };
   }, []);
 
-  useFrame(({ clock, camera }) => {
+  useFrame(({ camera }) => {
     if (!pointsRef.current || !trailRef.current) return;
     // Frustum culling: skip if burst center is off-screen
     // Note: updateFrustum(camera) is called once per frame in TimelineEffects
@@ -877,7 +877,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     const trailDt = (pattern === 'willow' || pattern === 'kamuro' || pattern === 'brocade') ? 0.020
       : pattern === 'palm' ? 0.025 : 0.035;
     const w = getWindForce('ember', position[1]);
-    const time = clock.getElapsedTime();
+    const time = t; // Keep shimmer and drift on the same timeline as the particles.
     const _adaptiveExposure = getAdaptiveExposure();
     
     // Reduced drag for larger calibers — heavier stars travel further
