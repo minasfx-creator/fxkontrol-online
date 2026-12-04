@@ -9,6 +9,8 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { useGeoPositionsTerrainSnap } from '@/hooks/useGeoPositionsTerrainSnap';
 import { useUndoStore } from '@/store/useUndoStore';
+import { makeFountainNozzle } from '@/lib/fountainShow';
+import { useFountainPlacementStore } from '@/store/useFountainPlacementStore';
 import { useAddressingStore } from '@/store/useAddressingStore';
 import { getBreakHeight } from '@/lib/pyroPhysics';
 import * as THREE from 'three';
@@ -770,7 +772,7 @@ function GroundClickPlane() {
   const drawHeight = useProjectStore(s => s.drawHeight);
   const { scene, camera, gl } = useThree();
   const [vfxList, setVfxList] = useState<{ id: string; pos: [number, number, number]; color: string }[]>([]);
-  const isActive = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-waypoint';
+  const isActive = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain' || editorMode === 'add-waypoint';
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -837,6 +839,20 @@ function GroundClickPlane() {
       const vfxColor = type === 'drone-pad' ? DRONE_COLOR : PYRO_COLOR;
       const vfxId = `vfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       setVfxList(prev => [...prev, { id: vfxId, pos: [clickX, Math.round(terrainY * 100) / 100, clickZ], color: vfxColor }]);
+      return;
+    }
+
+    if (mode === 'add-fountain') {
+      // Nozzles sit on the water surface when the lake is on.
+      const water = useSceneStore.getState().settings;
+      const y = water.waterEnabled ? water.waterLevel : 0;
+      useUndoStore.getState().checkpoint();
+      const nozzle = makeFountainNozzle(useFountainPlacementStore.getState().spec, { x: clickX, z: clickZ, y }, useProjectStore.getState().positions);
+      addPosition(nozzle);
+      useProjectStore.getState().selectPosition(nozzle.id);
+      window.dispatchEvent(new CustomEvent('position-placed', { detail: { id: nozzle.id, type: 'fountain', name: nozzle.name, x: clickX, z: clickZ, clamped } }));
+      const vfxId = `vfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      setVfxList(prev => [...prev, { id: vfxId, pos: [clickX, y, clickZ], color: nozzle.color }]);
       return;
     }
 

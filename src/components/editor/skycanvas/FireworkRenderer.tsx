@@ -68,6 +68,10 @@ import {
 } from '../effects';
 import { DEFAULT_PUMP_RAMP_S } from '@/lib/fountainPhysics';
 import { fountainCueSpan, resolveFountainCue } from '@/lib/fountainCues';
+import { withCaliber } from '@/lib/effectCaliber';
+import { CO2_PROFILE, FLAME_PROFILE, gasJetSpan } from '@/lib/gasJetPhysics';
+import { gasJetKindOf } from '@/lib/gasJetCues';
+import GasJetEffect from '@/components/editor/effects/GasJetEffect';
 import QuadcopterModel from '../QuadcopterModel';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
@@ -1753,12 +1757,16 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         const parsed = parseVDL(effect.vdl);
         if (parsed.valid) {
           const vdlDerived = vdlToEffect(parsed);
+          // The manufacturer's declared size, height and device type win over
+          // what the VDL text implies: "Flame Projector" parsed as a 55 m
+          // effect and "CO2 Jet" as a shell. VDL still adds the look (colours,
+          // pattern, trails…).
           effect = {
             ...effect,
-            caliber: vdlDerived.caliber || effect.caliber,
-            heightMeters: vdlDerived.heightMeters || effect.heightMeters,
+            caliber: effect.caliber || vdlDerived.caliber,
+            heightMeters: effect.heightMeters || vdlDerived.heightMeters,
             prefire: vdlDerived.prefire ?? effect.prefire,
-            partType: (vdlDerived.partType || effect.partType) as (typeof EFFECT_LIBRARY)[number]['partType'],
+            partType: (effect.partType || vdlDerived.partType) as (typeof EFFECT_LIBRARY)[number]['partType'],
             pattern: vdlDerived.pattern || effect.pattern,
             shotCount: vdlDerived.shotCount || effect.shotCount,
             angleOffset: vdlDerived.angleOffset ?? effect.angleOffset,
@@ -1781,6 +1789,8 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
       // (multibreak→multi_break, dragonegg→dragon_egg, …) so FireworkBurst
       // dispatches the correct geometry case at the correct time.
       effect = enrichEffectFromFwe(effect);
+      // Caliber picked for this cue (library chips / Properties) resizes the effect.
+      effect = withCaliber(effect, item.caliberOverride);
 
       let resolvedPos = item.position;
       let launchHeading = 0;
@@ -1805,14 +1815,20 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
       const weatherDuration = typedDuration * weatherDampening * humidityFactor;
       // Water jets: pump time + water still falling; weather doesn't shorten them.
       const isWater = effect.type === 'water';
-      const totalDuration = isWater ? fountainCueSpan(effect, item) : (isShellType ? prefireDuration : 0) + weatherDuration;
+      // Flames and CO2 run on the GPU gas-jet engine: the gas stays visible after the valve closes.
+      const gasKind = gasJetKindOf(effect);
+      const totalDuration = isWater
+        ? fountainCueSpan(effect, item)
+        : gasKind
+          ? gasJetSpan(typedDuration, gasKind === 'flame' ? FLAME_PROFILE : CO2_PROFILE)
+          : (isShellType ? prefireDuration : 0) + weatherDuration;
 
       if (currentTime < item.startTime || currentTime > item.startTime + totalDuration) return null;
       const elapsed = currentTime - item.startTime;
 
       const inPrefire = isShellType && elapsed < prefireDuration;
       const prefireProgress = prefireDuration > 0 ? Math.min(1, elapsed / prefireDuration) : 0;
-      const burstProgress = isWater
+      const burstProgress = isWater || gasKind
         ? elapsed / totalDuration
         : isShellType && prefireDuration > 0
           ? Math.max(0, (elapsed - prefireDuration) / weatherDuration)
@@ -2014,7 +2030,26 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         if (pt === 'candle') return <RomanCandleEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 8} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
         if (pt === 'waterfall') return <WaterfallEffect key={item.id} position={pos} color={effect.color} progress={progress} width={scaledHeight} caliber={caliber} formulationId={effFormulationId} />;
         if (pt === 'gerb') return <GerbEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight} caliber={caliber} formulationId={effFormulationId} />;
-        if (pt === 'flame') return <FlameEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight} />;
+        const gasKind = gasJetKindOf(effect);
+        if (gasKind) {
+          return (
+            <GasJetEffect
+              key={item.id}
+              position={pos}
+              color={effect.color}
+              kind={gasKind}
+              elapsed={currentTime - item.startTime}
+              duration={getTypedDuration((pt || 'flame') as FinalePartType, caliber, effect.duration, effect.shotCount)}
+              height={scaledHeight || (gasKind === 'flame' ? 6 : 6)}
+              heading={launchHeading}
+              pitch={eid === 'sfx-02' ? 0 : gasKind === 'flame' ? (launchPitch ?? 90) : 90}
+              windSpeed={wind.enabled ? wind.speed : 0}
+              windDirection={wind.direction}
+              brightness={sceneSettings.effectBrightness}
+              lowQuality={typeof window !== 'undefined' && window.innerWidth < 768}
+            />
+          );
+        }
         if (pt === 'girandola') return <GirandolaEffect key={item.id} position={pos} color={effect.color} progress={progress} caliber={caliber} />;
         if (pt === 'cake') return <CakeEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 25} pattern={vdlFiringPattern} caliber={caliber} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} presetId={cakePresetId} />;
         if (pt === 'laser') return <LaserEffect key={item.id} position={pos} color={effect.color} progress={progress} pattern={effect.laserPattern || 'fan'} beamCount={effect.beamCount || 8} />;
@@ -2026,8 +2061,6 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
           return <GenericFXFallback key={item.id} position={pos} color={effect.color} progress={progress} kind="light" id={eid} />;
         }
 
-        if (eid === 'sfx-01') return <CryoJetEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight || 6} />;
-        if (eid === 'sfx-02') return <CryoJetEffect key={item.id} position={pos} color={effect.color} progress={progress} height={scaledHeight || 8} horizontal />;
         if (eid === 'sfx-06' || eid === 'sfx-07') return <ConfettiEffect key={item.id} position={pos} color={effect.color} progress={progress} />;
         if (eid === 'sfx-08') return <FogMachineEffect key={item.id} position={pos} color={effect.color} progress={progress} spread={8 + (scaledHeight || 4)} />;
         if (eid === 'sfx-09') return <HazeMachineEffect key={item.id} position={pos} color={effect.color} progress={progress} radius={16 + (scaledHeight || 4)} />;

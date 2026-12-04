@@ -32,6 +32,8 @@ export interface TimelineItem {
   universe?: string;
   customField?: string;
   durationOverride?: number;
+  /** Shell/tube size chosen for this cue (inches); overrides the effect's default caliber. */
+  caliberOverride?: number;
   positionId?: string;
   positionIds?: string[];
   cueHeading?: number;
@@ -120,7 +122,7 @@ export interface Trajectory {
   name: string;
 }
 
-export type EditorMode = 'select' | 'add-pyro' | 'add-drone' | 'add-waypoint' | 'adjust-angles';
+export type EditorMode = 'select' | 'add-pyro' | 'add-drone' | 'add-fountain' | 'add-waypoint' | 'adjust-angles';
 export type SelectionMode = 'positions' | 'events' | 'both';
 
 export interface DroneFormation {

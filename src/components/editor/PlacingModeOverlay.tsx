@@ -6,13 +6,14 @@ import { useProjectStore } from '@/store/useProjectStore';
 
 export default React.memo(function PlacingModeOverlay() {
   const editorMode = useProjectStore(s => s.editorMode);
-  const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone';
+  const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain';
 
   if (!isPlacing) return null;
 
   const isPyro = editorMode === 'add-pyro';
-  const typeLabel = isPyro ? 'PYRO' : 'DRONE';
-  const typeColor = isPyro ? 'hsl(25, 95%, 55%)' : 'hsl(190, 100%, 50%)';
+  const isFountain = editorMode === 'add-fountain';
+  const typeLabel = isPyro ? 'PYRO' : isFountain ? 'FONTE · toque na água' : 'DRONE';
+  const typeColor = isPyro ? 'hsl(25, 95%, 55%)' : isFountain ? 'hsl(200, 90%, 58%)' : 'hsl(190, 100%, 50%)';
 
   return (
     <div className="absolute inset-0 z-40 pointer-events-none flex flex-col items-center justify-center animate-fade-in">

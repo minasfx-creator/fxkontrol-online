@@ -35,3 +35,4 @@ export { default as VolumetricSmoke } from './VolumetricSmoke';
 export { default as GirandolaEffect } from './GirandolaEffect';
 export { default as WaterFountainEffect } from './WaterFountainEffect';
 export { default as GenericFXFallback } from './GenericFXFallback';
+export { default as GasJetEffect } from './GasJetEffect';

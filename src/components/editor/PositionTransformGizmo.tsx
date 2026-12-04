@@ -46,7 +46,7 @@ export default function PositionTransformGizmo() {
 
   // While placing, every tap must create a position — hide the gizmo so its
   // handles neither cover the scene nor swallow placement taps.
-  const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-waypoint';
+  const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain' || editorMode === 'add-waypoint';
   if (!selectedPos || lockPositions || isPlacing) return null;
 
   // 'scale' not meaningful for a launch position — fall back to translate

@@ -1,6 +1,7 @@
 /**
  * FountainPanel — choreographed water fountains in three steps:
- *  1. insert a rig (the 19-nozzle Geiser line of Lagoa da Pampulha);
+ *  1. insert a rig (the 19-nozzle Geiser line of Lagoa da Pampulha) or build
+ *     one nozzle at a time (FountainNozzleEditor);
  *  2. pick a pattern + LED colour + length and drop it at the playhead;
  *  3. tune the pump latency measured at rehearsal and check the wind spray
  *     against the pyro barges.
@@ -18,6 +19,7 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useUndoStore } from '@/store/useUndoStore';
 import { FOUNTAIN_COLORS, type FountainColorKey } from '@/data/fountainEffects';
 import { DEFAULT_PUMP_RAMP_S } from '@/lib/fountainPhysics';
+import FountainNozzleEditor from './FountainNozzleEditor';
 import {
   FOUNTAIN_PATTERNS, fountainNozzles, generateFountainPattern, pampulhaRigPositions, sprayRisks,
   type FountainPatternId,
@@ -134,6 +136,7 @@ export default function FountainPanel({ onClose }: FountainPanelProps) {
           <Button size="sm" variant={hasRig ? 'outline' : 'default'} className="w-full h-8 text-xs gap-1.5" onClick={insertRig}>
             <Plus className="w-3.5 h-3.5" /> Inserir layout Geiser Pampulha (19 bicos)
           </Button>
+          <FountainNozzleEditor />
         </Step>
 
         <Step n={2} title="Padrão">

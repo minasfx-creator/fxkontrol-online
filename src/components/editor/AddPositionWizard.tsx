@@ -3,6 +3,7 @@
  * Inspired by Finale 3D workflow: Type → Place → Angles → Effect
  */
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { effectFamily, type EffectFamily } from '@/data/effectTaxonomy';
 import { X, MapPin, Plane, Sparkles, ChevronRight, ChevronLeft, Target, Undo2, Crosshair, Flame } from 'lucide-react';
 import { toast } from 'sonner';
 import { createPortal } from 'react-dom';
@@ -28,15 +29,16 @@ interface AddPositionWizardProps {
   onClose: () => void;
 }
 
-const CATEGORIES = [
+// Pyro families only: the wizard places pyro positions (drones/SFX tabs were always empty).
+const CATEGORIES: { key: 'all' | EffectFamily; label: string }[] = [
   { key: 'all', label: 'Todos' },
-  { key: 'morteiros', label: 'Shells' },
-  { key: 'cakes_batteries', label: 'Cakes' },
-  { key: 'roman_candles', label: 'Candles' },
-  { key: 'mines', label: 'Mines' },
-  { key: 'waterfalls', label: 'Falls' },
-  { key: 'sfx', label: 'SFX' },
-  { key: 'drones', label: 'Drones' },
+  { key: 'bombas', label: 'Bombas' },
+  { key: 'baterias', label: 'Cakes' },
+  { key: 'velas', label: 'Velas' },
+  { key: 'minas', label: 'Minas' },
+  { key: 'cometas', label: 'Cometas' },
+  { key: 'cascatas', label: 'Cascatas' },
+  { key: 'girandolas', label: 'Girândolas' },
 ];
 
 export default function AddPositionWizard({ open, onClose }: AddPositionWizardProps) {
@@ -213,7 +215,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const filteredEffects = useMemo(() => {
     const effects = EFFECT_LIBRARY.filter(e => e.type === 'firework');
     if (selectedCategory === 'all') return effects;
-    return effects.filter(e => e.category === selectedCategory);
+    return effects.filter(e => effectFamily(e) === selectedCategory);
   }, [selectedCategory]);
 
   const handleNext = useCallback(() => {

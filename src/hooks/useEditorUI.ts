@@ -30,7 +30,7 @@ export function usePlaybackState() {
 export function useEditorMode() {
   const editorMode = useProjectStore(s => s.editorMode);
   const setEditorMode = useProjectStore(s => s.setEditorMode);
-  const isPlacingMode = editorMode === 'add-pyro' || editorMode === 'add-drone';
+  const isPlacingMode = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain';
   return { editorMode, setEditorMode, isPlacingMode };
 }
 

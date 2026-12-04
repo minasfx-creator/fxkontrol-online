@@ -132,12 +132,49 @@ function lineCoord(n: Nozzle, center: { x: number; z: number }): number {
   return (n.pos.x - center.x) * Math.cos(h) + (n.pos.z - center.z) * Math.sin(h);
 }
 
-/** Lean that crosses an X nozzle towards its pair partner. */
+/**
+ * Direction (+1 / −1) an X nozzle crosses towards: its pair partner in a
+ * preset rig, otherwise the nearest other X nozzle along the line (nozzles
+ * added one by one have no unit numbers).
+ */
 function crossLean(n: Nozzle, all: Nozzle[], center: { x: number; z: number }): number {
   const me = lineCoord(n, center);
-  const partner = all.find(o => o !== n && o.info.kind === 'x' && o.info.side === n.info.side && o.info.unit === n.info.unit);
+  const xs = all.filter(o => o !== n && o.info.kind === 'x');
+  const partner = n.info.unit !== undefined
+    ? xs.find(o => o.info.side === n.info.side && o.info.unit === n.info.unit)
+    : xs.reduce<Nozzle | undefined>((best, o) => (!best || Math.abs(lineCoord(o, center) - me) < Math.abs(lineCoord(best, center) - me) ? o : best), undefined);
   if (!partner) return 0;
   return lineCoord(partner, center) > me ? 1 : -1;
+}
+
+/**
+ * Side and unit of a nozzle, derived from where it stands when it was added
+ * by hand: side from the centre of the line, unit counted from the outermost
+ * nozzle on that side (1 = outermost), like the Geiser rig numbering.
+ */
+function withLayout(nozzles: Nozzle[], center: { x: number; z: number }): Nozzle[] {
+  if (nozzles.every(n => n.info.unit !== undefined && n.info.side !== undefined)) return nozzles;
+  const sideOf = (n: Nozzle): 'L' | 'R' | 'C' => {
+    if (n.info.kind === 'central') return 'C';
+    const c = lineCoord(n, center);
+    return Math.abs(c) < 0.5 ? 'C' : c < 0 ? 'L' : 'R';
+  };
+  const unitOf = new Map<Nozzle, number>();
+  for (const side of ['L', 'R'] as const) {
+    const onSide = nozzles.filter(n => sideOf(n) === side);
+    // distinct distances from the centre, outermost first; pairs within 2 m share a unit
+    const ds = onSide.map(n => Math.abs(lineCoord(n, center))).sort((a, b) => b - a);
+    const groups: number[] = [];
+    for (const d of ds) if (!groups.length || groups[groups.length - 1] - d > 2) groups.push(d);
+    for (const n of onSide) {
+      const d = Math.abs(lineCoord(n, center));
+      unitOf.set(n, groups.findIndex(g => g - d <= 2 && g - d >= -1e-6) + 1);
+    }
+  }
+  return nozzles.map(n => ({
+    ...n,
+    info: { ...n.info, side: n.info.side ?? sideOf(n), unit: n.info.unit ?? unitOf.get(n) ?? 1 },
+  }));
 }
 
 /**
@@ -145,10 +182,11 @@ function crossLean(n: Nozzle, all: Nozzle[], center: { x: number; z: number }): 
  * nozzles a pattern leaves dark get no cue.
  */
 export function generateFountainPattern(positions: readonly Position[], opts: FountainPatternOptions): TimelineItem[] {
-  const nozzles = fountainNozzles(positions);
-  if (nozzles.length === 0) return [];
-  const center = nozzles.find(n => n.info.kind === 'central')?.pos
-    ?? { x: nozzles.reduce((s, n) => s + n.pos.x, 0) / nozzles.length, z: nozzles.reduce((s, n) => s + n.pos.z, 0) / nozzles.length };
+  const raw = fountainNozzles(positions);
+  if (raw.length === 0) return [];
+  const center = raw.find(n => n.info.kind === 'central')?.pos
+    ?? { x: raw.reduce((s, n) => s + n.pos.x, 0) / raw.length, z: raw.reduce((s, n) => s + n.pos.z, 0) / raw.length };
+  const nozzles = withLayout(raw, center);
   const coords = nozzles.map(n => lineCoord(n, center));
   const minC = Math.min(...coords);
   const width = Math.max(1, Math.max(...coords) - minC);
@@ -184,7 +222,8 @@ export function generateFountainPattern(positions: readonly Position[], opts: Fo
 
   for (const n of nozzles) {
     const k = n.info.kind;
-    const cross = k === 'x' ? crossLean(n, nozzles, center) * X_CROSS_DEG : 0;
+    const rest = 90 - n.pos.pitch;
+    const cross = k === 'x' ? (Math.abs(rest) > 0.5 ? rest : crossLean(n, nozzles, center) * X_CROSS_DEG) : 0;
     const unit = n.info.unit ?? 1;
     switch (opts.pattern) {
       case 'cheio':
@@ -280,4 +319,60 @@ export function sprayRisks(positions: readonly Position[], windSpeed: number, wi
     if (worst) risks.push(worst);
   }
   return risks;
+}
+
+// ── Point-by-point nozzles ────────────────────────────────────────────
+
+export interface NozzleSpec2 {
+  kind: 'v' | 'x' | 'central';
+  /** Max jet height (m). */
+  maxHeight: number;
+  /** Rest lean of an X nozzle (deg, + towards the line direction). */
+  lean?: number;
+  /** Compass heading of the line the nozzle belongs to. */
+  heading?: number;
+}
+
+export const NOZZLE_DEFAULT_HEIGHT: Record<NozzleSpec2['kind'], number> = { v: 12, x: 12, central: 25 };
+
+/** One nozzle at (x, z), named in sequence after the fountain nozzles already in the project. */
+export function makeFountainNozzle(
+  spec: NozzleSpec2,
+  at: { x: number; z: number; y?: number },
+  existing: readonly Position[],
+): Position {
+  const n = existing.filter(p => p.type === 'fountain').length + 1;
+  const kind = spec.kind;
+  const lean = kind === 'x' ? Math.max(-40, Math.min(40, spec.lean ?? 0)) : 0;
+  const height = Math.max(1, Math.min(60, spec.maxHeight || NOZZLE_DEFAULT_HEIGHT[kind]));
+  return {
+    id: `fonte-pt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: `FT-${String(n).padStart(3, '0')} · ${kind === 'central' ? 'Central' : kind.toUpperCase()} ${Math.round(height)} m`,
+    type: 'fountain',
+    x: Math.round(at.x * 100) / 100,
+    y: at.y ?? 0,
+    z: Math.round(at.z * 100) / 100,
+    heading: spec.heading ?? 0,
+    pitch: 90 - lean,
+    roll: 0,
+    color: NOZZLE_COLOR,
+    section: 'Fonte',
+    fountain: { kind, maxHeight: height },
+  };
+}
+
+/** Apply an edit to a nozzle (kind, height, lean) keeping its name in step. */
+export function editFountainNozzle(pos: Position, patch: Partial<NozzleSpec2>): Partial<Position> {
+  const cur = pos.fountain ?? { kind: 'v' as const, maxHeight: 12 };
+  const kind = patch.kind ?? cur.kind;
+  const maxHeight = Math.max(1, Math.min(60, patch.maxHeight ?? (patch.kind && patch.kind !== cur.kind ? NOZZLE_DEFAULT_HEIGHT[kind] : cur.maxHeight)));
+  const lean = kind === 'x' ? Math.max(-40, Math.min(40, patch.lean ?? 90 - pos.pitch)) : 0;
+  const label = `${kind === 'central' ? 'Central' : kind.toUpperCase()} ${Math.round(maxHeight)} m`;
+  const name = /·/.test(pos.name) && /^FT-\d+/.test(pos.name) ? pos.name.replace(/·.*$/, `· ${label}`) : pos.name;
+  return {
+    name,
+    pitch: 90 - lean,
+    ...(patch.heading !== undefined ? { heading: patch.heading } : {}),
+    fountain: { ...cur, kind, maxHeight },
+  };
 }

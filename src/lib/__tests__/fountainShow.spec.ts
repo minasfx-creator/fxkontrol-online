@@ -101,3 +101,64 @@ describe('sprayRisks', () => {
     expect(sprayRisks([...rig, barge], 4, 180)).toEqual([]);
   });
 });
+
+import { editFountainNozzle, makeFountainNozzle } from '../fountainShow';
+
+describe('point-by-point nozzles', () => {
+  it('creates a numbered nozzle at the tapped point', () => {
+    const a = makeFountainNozzle({ kind: 'x', maxHeight: 10, lean: -15 }, { x: 3.456, z: -2, y: 0.5 }, rig);
+    expect(a.type).toBe('fountain');
+    expect(a.name).toBe('FT-020 · X 10 m');
+    expect(a.x).toBe(3.46);
+    expect(a.y).toBe(0.5);
+    expect(90 - a.pitch).toBe(-15);
+    expect(a.fountain).toEqual({ kind: 'x', maxHeight: 10 });
+  });
+
+  it('keeps V and central nozzles vertical and clamps the lean', () => {
+    expect(makeFountainNozzle({ kind: 'v', maxHeight: 8, lean: 20 }, { x: 0, z: 0 }, []).pitch).toBe(90);
+    expect(90 - makeFountainNozzle({ kind: 'x', maxHeight: 8, lean: 70 }, { x: 0, z: 0 }, []).pitch).toBe(40);
+  });
+
+  it('edits kind/height/lean and renames', () => {
+    const a = makeFountainNozzle({ kind: 'v', maxHeight: 12 }, { x: 0, z: 0 }, []);
+    const patch = editFountainNozzle(a, { kind: 'central' });
+    expect(patch.fountain).toEqual({ kind: 'central', maxHeight: 25 });
+    expect(patch.name).toBe('FT-001 · Central 25 m');
+    const x = editFountainNozzle({ ...a, ...patch }, { kind: 'x', lean: 12 });
+    expect(90 - x.pitch!).toBe(12);
+  });
+
+  it('new nozzles are driven by the pattern generator like the preset rig', () => {
+    const own = [
+      makeFountainNozzle({ kind: 'v', maxHeight: 12 }, { x: -5, z: 0 }, []),
+      makeFountainNozzle({ kind: 'central', maxHeight: 25 }, { x: 0, z: 0 }, []),
+      makeFountainNozzle({ kind: 'v', maxHeight: 12 }, { x: 5, z: 0 }, []),
+    ];
+    const items = generateFountainPattern(own, { pattern: 'cheio', startTime: 0, duration: 5, color: 'azul' });
+    expect(items).toHaveLength(3);
+  });
+});
+
+describe('hand-placed nozzles in patterns', () => {
+  const line = [-20, -10, -9, 0, 9, 10, 20].map((x, i) => makeFountainNozzle(
+    { kind: x === 0 ? 'central' : Math.abs(x) === 20 ? 'v' : 'x', maxHeight: x === 0 ? 25 : 12 },
+    { x, z: 0 }, Array.from({ length: i }, () => ({ type: 'fountain' }) as never),
+  ));
+
+  it('escada climbs from the outermost nozzles inwards', () => {
+    const items = generateFountainPattern(line, { pattern: 'escada', startTime: 0, duration: 6, color: 'azul' });
+    const at = (x: number) => items.find(i => i.position.x === x)!.startTime;
+    expect(at(-20)).toBe(0);
+    expect(at(-10)).toBeCloseTo(0.45);
+    expect(at(-9)).toBeCloseTo(0.45);
+    expect(at(0)).toBeGreaterThan(at(-9));
+  });
+
+  it('X nozzles cross towards their nearest neighbour', () => {
+    const items = generateFountainPattern(line, { pattern: 'cheio', startTime: 0, duration: 6, color: 'azul' });
+    const lean = (x: number) => items.find(i => i.position.x === x)!.fountain!.leanDeg;
+    expect(lean(-10)).toBe(8);
+    expect(lean(-9)).toBe(-8);
+  });
+});

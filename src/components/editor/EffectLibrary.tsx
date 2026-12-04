@@ -19,25 +19,22 @@ import { cn } from '@/lib/utils';
 import { resolveEffectThumb } from '@/data/effectThumbnails';
 import { familyIconsForPart } from '@/data/effectFamilyIcons';
 import EffectPreview3D from './EffectPreview3D';
+import { EFFECT_FAMILIES, compareEffectsForLibrary, effectFamily, effectSource, familyInfo, type EffectFamily, type EffectSource } from '@/data/effectTaxonomy';
+import { CALIBER_OPTIONS, hasCaliber, withCaliber } from '@/lib/effectCaliber';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
-const CATEGORIES = [
-  { key: 'morteiros' as const, label: 'Shells', icon: Flame, accent: 'hsl(15, 95%, 55%)' },
-  { key: 'peonias' as const, label: 'Aerial Effects', icon: Sparkles, accent: 'hsl(45, 90%, 55%)' },
-  { key: 'mines' as const, label: 'Mines', icon: Bomb, accent: 'hsl(0, 80%, 50%)' },
-  { key: 'roman_candles' as const, label: 'Roman Candles', icon: Candle, accent: 'hsl(30, 85%, 55%)' },
-  { key: 'waterfalls' as const, label: 'Waterfalls', icon: Waves, accent: 'hsl(195, 90%, 55%)' },
-  { key: 'cakes_batteries' as const, label: 'Cakes & Batteries', icon: Box, accent: 'hsl(280, 70%, 55%)' },
-  { key: 'sfx' as const, label: 'Special FX', icon: Droplets, accent: 'hsl(190, 90%, 55%)' },
-  { key: 'lasers' as const, label: 'Lasers', icon: Zap, accent: 'hsl(120, 80%, 50%)' },
-  { key: 'iluminacao' as const, label: 'Lighting', icon: Lightbulb, accent: 'hsl(50, 95%, 55%)' },
-  { key: 'drones' as const, label: 'Drone Units', icon: Radio, accent: 'hsl(200, 80%, 55%)' },
-  { key: 'formacoes' as const, label: 'Formations', icon: Shapes, accent: 'hsl(270, 70%, 60%)' },
-  { key: 'ground_effects' as const, label: 'Ground Effects', icon: RotateCw, accent: 'hsl(35, 85%, 55%)' },
-  { key: 'fontes' as const, label: 'Fontes (água)', icon: Droplets, accent: 'hsl(200, 90%, 58%)' },
-];
+// Library drawers: one per device family, whatever library the effect came from.
+const FAMILY_ICONS: Partial<Record<EffectFamily, typeof Flame>> = {
+  bombas: Flame, baterias: Box, minas: Bomb, cometas: Sparkles, velas: Candle, foguetes: Sparkles,
+  leques: Sparkles, cascatas: Waves, vulcoes: RotateCw, girandolas: RotateCw, chamas: Flame,
+  co2: Droplets, faiscas_frias: Sparkles, confete: Sparkles, atmosfera: Droplets, fontes: Waves,
+  laser: Zap, luz: Lightbulb, drones: Radio,
+};
+const CATEGORIES = EFFECT_FAMILIES.map(f => ({ key: f.key, label: f.label, icon: FAMILY_ICONS[f.key] ?? Box, accent: f.accent }));
+const SOURCES: EffectSource[] = ['FXKontrol', 'Finale', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon', 'Importado'];
+
 
 type FilterType = 'all' | 'firework' | 'drone' | 'sfx' | 'laser' | 'light' | 'water';
 type ViewMode = 'list' | 'table';
@@ -52,7 +49,6 @@ const FILTER_CHIPS: { key: FilterType; label: string; icon: typeof Flame }[] = [
   { key: 'drone', label: 'DRONE', icon: Radio },
 ];
 
-const CALIBER_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12];
 
 /** Display label for a partType (Finale/FWsim canonical names). */
 const FAMILY_LABEL: Record<string, string> = {
@@ -192,7 +188,7 @@ function EffectTableRow({ effect, index, usageCount }: { effect: Effect; index: 
       <td className="px-1 py-[5px] w-10">
         {isPyro && (
           <span className="text-[7px] font-bold px-1 py-0.5 rounded bg-accent/12 text-accent uppercase tracking-wider">
-            {effect.category === 'mines' ? 'MINE' : effect.category === 'roman_candles' ? 'RC' : effect.category === 'cakes_batteries' ? 'CAKE' : effect.category === 'waterfalls' ? 'FALL' : 'SHELL'}
+            {familyInfo(effectFamily(effect)).short}
           </span>
         )}
       </td>
@@ -255,6 +251,7 @@ function EffectCard({ effect }: { effect: Effect }) {
   const [isDragging, setIsDragging] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [selectedCaliber, setSelectedCaliber] = useState(effect.caliber || 4);
+  const canPickCaliber = hasCaliber(effect);
   const [fireTime, setFireTime] = useState<number | ''>('');
   const isSelected = selectedEffectId === effect.id;
 
@@ -309,12 +306,16 @@ function EffectCard({ effect }: { effect: Effect }) {
         positionId: posId,
         positionIds: targetIds.length > 1 ? targetIds : undefined,
         positionName: pos.name,
-        notes: `VDL: ${selectedCaliber}" ${effect.name}`,
+        ...(canPickCaliber && selectedCaliber !== (effect.caliber || 4) ? { caliberOverride: selectedCaliber } : {}),
+        notes: canPickCaliber ? `${selectedCaliber}" ${effect.name}` : undefined,
       });
     });
 
-    toast.success(`${effect.name} ${selectedCaliber}" → ${targetIds.length} pos @ ${actualTime.toFixed(1)}s`);
-  }, [effect, selectedCaliber, currentTime, positions, selectedPositionId, selectedPositionIds, addTimelineItem]);
+    const shown = canPickCaliber ? withCaliber(effect, selectedCaliber) : effect;
+    toast.success(`${shown.name} → ${targetIds.length} pos @ ${actualTime.toFixed(1)}s`, {
+      description: canPickCaliber && shown.heightMeters ? `Altura ≈ ${shown.heightMeters} m${shown.safetyDistance ? ` · segurança ${shown.safetyDistance} m` : ''}` : undefined,
+    });
+  }, [effect, selectedCaliber, canPickCaliber, currentTime, positions, selectedPositionId, selectedPositionIds, addTimelineItem]);
 
   const handleDoubleClick = () => handleAdd();
 
@@ -370,13 +371,16 @@ function EffectCard({ effect }: { effect: Effect }) {
           <div className="flex-1 min-w-0">
           <p className="truncate text-[11px] font-medium leading-tight text-foreground">{effect.name}</p>
           <div className="flex items-center gap-1.5 mt-0.5">
-            {isPyro && <span className="text-[9px] text-accent/60 font-mono-code font-semibold">{effect.caliber || 4}"</span>}
+            {isPyro && effect.caliber ? <span className="text-[9px] text-accent/60 font-mono-code font-semibold">{effect.caliber}"</span> : null}
             {isPyro && (
               <span className="text-[7px] px-1 py-0.5 rounded bg-accent/10 text-accent/60 font-bold uppercase">
-                {effect.category === 'mines' ? 'MINE' : effect.category === 'roman_candles' ? 'RC' : effect.category === 'cakes_batteries' ? 'CAKE' : effect.category === 'waterfalls' ? 'FALL' : 'SHELL'}
+                {familyInfo(effectFamily(effect)).short}
               </span>
             )}
             <span className="text-[9px] text-muted-foreground/50 font-mono-code">{effect.duration}s</span>
+            {effectSource(effect) !== 'FXKontrol' && (
+              <span className="text-[8px] text-muted-foreground/40 truncate" title="Biblioteca de origem">{effectSource(effect)}</span>
+            )}
           </div>
         </div>
         <ChevronRight className={cn("w-3 h-3 text-muted-foreground/30 transition-transform", expanded && isSelected && "rotate-90")} />
@@ -394,11 +398,19 @@ function EffectCard({ effect }: { effect: Effect }) {
               <EffectPreview3D effect={effect} height={132} />
             </div>
           )}
-          {isPyro && (
+          {isPyro && canPickCaliber && (
             <div className="space-y-1">
               <div className="flex items-center gap-1 text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
                 <Ruler className="w-3 h-3" />
                 Calibre
+                {(() => {
+                  const sized = withCaliber(effect, selectedCaliber);
+                  return sized.heightMeters ? (
+                    <span className="ml-auto normal-case tracking-normal font-mono-code text-accent/80">
+                      ≈{sized.heightMeters} m{sized.safetyDistance ? ` · seg. ${sized.safetyDistance} m` : ''}
+                    </span>
+                  ) : null;
+                })()}
               </div>
               <div className="flex gap-1">
                 {CALIBER_OPTIONS.map(cal => (
@@ -458,7 +470,7 @@ function EffectCard({ effect }: { effect: Effect }) {
             className="w-full h-8 rounded-xl bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25 transition-all flex items-center justify-center gap-1.5 border border-primary/20"
           >
             <Flame className="w-3.5 h-3.5" />
-            Adicionar {isPyro ? `${selectedCaliber}" ` : ''}{effect.name}
+            Adicionar {canPickCaliber ? withCaliber(effect, selectedCaliber).name : effect.name}
           </button>
         </div>
       )}
@@ -504,9 +516,10 @@ function EffectTableView({ effects }: { effects: Effect[] }) {
 export default function EffectLibrary() {
   const [search, setSearch] = useState('');
   const [vdlInput, setVdlInput] = useState('');
-  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['morteiros', 'drones']));
+  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['bombas']));
   const [typeFilter, setTypeFilter] = useState<FilterType>('all');
   const [familyFilter, setFamilyFilter] = useState<Set<string>>(new Set());
+  const [sourceFilter, setSourceFilter] = useState<EffectSource | 'all'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [createVdl, setCreateVdl] = useState('');
@@ -612,6 +625,7 @@ export default function EffectLibrary() {
     const q = search.trim().toLowerCase();
     return fullLibrary.filter((e) => {
       if (typeFilter !== 'all' && e.type !== typeFilter) return false;
+      if (sourceFilter !== 'all' && effectSource(e) !== sourceFilter) return false;
       if (familyFilter.size > 0) {
         const fam = e.partType ?? e.type;
         if (!familyFilter.has(fam)) return false;
@@ -623,20 +637,39 @@ export default function EffectLibrary() {
           e.partType ?? '',
           e.pattern ?? '',
           FAMILY_LABEL[e.partType ?? ''] ?? '',
+          familyInfo(effectFamily(e)).label,
+          effectSource(e),
         ].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [fullLibrary, typeFilter, familyFilter, search]);
+  }, [fullLibrary, typeFilter, familyFilter, sourceFilter, search]);
 
+  // Effects per drawer, ordered by caliber then name.
+  const effectsByFamily = useMemo(() => {
+    const groups = new Map<string, Effect[]>();
+    for (const e of filteredEffects) {
+      const fam = effectFamily(e);
+      const list = groups.get(fam);
+      if (list) list.push(e); else groups.set(fam, [e]);
+    }
+    for (const list of groups.values()) list.sort(compareEffectsForLibrary);
+    return groups;
+  }, [filteredEffects]);
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    filteredEffects.forEach(e => {
-      counts[e.category] = (counts[e.category] || 0) + 1;
-    });
+    effectsByFamily.forEach((list, fam) => { counts[fam] = list.length; });
     return counts;
-  }, [filteredEffects]);
+  }, [effectsByFamily]);
+  const sourceCounts = useMemo(() => {
+    const counts: Partial<Record<EffectSource, number>> = {};
+    for (const e of fullLibrary) {
+      const src = effectSource(e);
+      counts[src] = (counts[src] ?? 0) + 1;
+    }
+    return counts;
+  }, [fullLibrary]);
 
   /**
    * Family chip catalog: distinct partTypes present in the library after
@@ -790,6 +823,27 @@ export default function EffectLibrary() {
           })}
         </div>
 
+        {/* Source library filter — where each effect came from */}
+        <div className="mt-1.5 flex items-center gap-1 overflow-x-auto scrollbar-none" role="radiogroup" aria-label="Biblioteca de origem">
+          <span className="text-[8px] font-semibold uppercase tracking-wider text-muted-foreground/40 shrink-0">Origem</span>
+          {(['all', ...SOURCES] as const).filter(src => src === 'all' || (sourceCounts[src] ?? 0) > 0).map(src => (
+            <button
+              key={src}
+              type="button"
+              role="radio"
+              aria-checked={sourceFilter === src}
+              onClick={() => setSourceFilter(src)}
+              className={cn(
+                'shrink-0 px-1.5 py-0.5 rounded-md text-[8px] font-semibold transition-colors',
+                sourceFilter === src ? 'bg-surface-2 text-foreground' : 'text-muted-foreground/50 hover:text-muted-foreground',
+              )}
+            >
+              {src === 'all' ? 'Todas' : src}
+              {src !== 'all' && <span className="ml-0.5 font-mono-code opacity-60">{sourceCounts[src]}</span>}
+            </button>
+          ))}
+        </div>
+
         {/* Family filter chips (partType) — multi-select, derived from data */}
         {familyChips.length > 0 && (
           <div className="mt-1.5 flex items-center gap-1">
@@ -856,7 +910,7 @@ export default function EffectLibrary() {
               const isOpen = openCategories.has(key);
               const count = categoryCounts[key] || 0;
               if (count === 0) return null;
-              const effects = filteredEffects.filter((e) => e.category === key);
+              const effects = effectsByFamily.get(key) ?? [];
 
               return (
                 <div key={key} className="mb-0.5">
