@@ -489,7 +489,20 @@ const Pin = forwardRef<THREE.Group, { position: Position; terrainY: number; onRi
           <sphereGeometry args={[0.6, 8, 8]} />
           <meshBasicMaterial visible={false} />
         </mesh>
-        {position.type === 'pyro' ? (
+        {position.scenicEquipment ? (
+          <group rotation={[0, THREE.MathUtils.degToRad(position.heading), 0]}>
+            <mesh position={[0, 0.24, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.62, 0.48, 0.50]} />
+              <meshStandardMaterial color="#323842" metalness={0.65} roughness={0.42} />
+            </mesh>
+            {position.scenicEquipment === 'flame' && (
+              <mesh position={[0, 0.51, 0]}>
+                <cylinderGeometry args={[0.09, 0.13, 0.07, 20]} />
+                <meshStandardMaterial color="#17191c" metalness={0.8} roughness={0.4} />
+              </mesh>
+            )}
+          </group>
+        ) : position.type === 'pyro' ? (
           <group rotation={[
             (position.pitch || 85) * (Math.PI / 180) - Math.PI / 2,
             -position.heading * (Math.PI / 180),
