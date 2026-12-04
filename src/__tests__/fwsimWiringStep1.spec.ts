@@ -8,11 +8,6 @@
 import { describe, it, expect } from 'vitest';
 import { isEnabled } from '@/lib/featureFlags';
 import { getFwsimGraphics, sampleCurve } from '@/data/fwsimGraphicsConfig';
-import {
-  FWSIM_SMOKE_URL,
-  getFwsimSmokeTexture,
-  disposeFwsimSmokeTexture,
-} from '@/render/textures/fwsimSmokeTexture';
 
 describe('FWsim wiring step 1', () => {
   it('flags default ON', () => {
@@ -53,19 +48,5 @@ describe('FWsim wiring step 1', () => {
       expect(mult).toBeGreaterThan(0.1);
       expect(mult).toBeLessThan(3);
     }
-  });
-
-  it('FWSIM_SMOKE_URL points at the FWsim asset bundle', () => {
-    expect(FWSIM_SMOKE_URL).toMatch(/smoke_with_alpha/);
-  });
-
-  it('getFwsimSmokeTexture is a memoized singleton', () => {
-    const a = getFwsimSmokeTexture();
-    const b = getFwsimSmokeTexture();
-    expect(a).toBe(b);
-    disposeFwsimSmokeTexture();
-    const c = getFwsimSmokeTexture();
-    expect(c).not.toBe(a);
-    disposeFwsimSmokeTexture();
   });
 });

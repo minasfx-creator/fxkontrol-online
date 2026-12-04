@@ -26,7 +26,7 @@
  */
 
 import type { TimelineItem, Position } from '@/types/projectTypes';
-import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
+import { buildFiringCues, type FiringIssue } from '@/lib/firingCues';
 
 // ─── tipos ──────────────────────────────────────────────────────────
 
@@ -50,7 +50,7 @@ export interface BuildIcetOptions {
   title?: string;
   /** Frame rate. ICET V1.5 = 30 non-drop. Editável só pra futuros firmwares. */
   fps?: 30;
-  /** Abertura default (ms) se não houver duração no efeito. Default 200. */
+  /** Abertura default (ms) se o efeito não declarar duração. Default 200. */
   defaultAberturaMs?: number;
   /** Abertura mínima permitida pelo equipamento (ms). Default 100. */
   minAberturaMs?: number;
@@ -64,6 +64,8 @@ export interface BuildIcetOptions {
 
 export interface BuildIcetResult {
   csv: string;
+  /** Problemas do show (endereços, efeitos ausentes) — mesmos de todas as exportações. */
+  issues: FiringIssue[];
   title: string;
   cues: IcetCue[];
   warnings: string[];
@@ -180,76 +182,56 @@ export function buildIcetScript(
   const warnings: string[] = [];
   const errors: string[] = [];
 
-  // 1. filtra pyro + ordena por tempo
-  const pyro = items
-    .filter(i => {
-      const e = findEffectById(i.effectId);
-      return e?.type === 'firework';
-    })
-    .sort((a, b) => a.startTime - b.startTime);
+  // 1. cues pirotécnicos com endereço (Endereçamento) ou próximo canal livre,
+  //    em ordem de tempo. O timecode é o instante da ignição — o mesmo em que
+  //    o simulador lança o efeito.
+  const script = buildFiringCues(items, positions, {
+    pinsPerSlat: canalsPerModulo,
+    maxModulePin: ICET_CANALS_DEFAULT,
+  });
+  for (const issue of script.issues) {
+    (issue.level === 'error' ? errors : warnings).push(issue.message);
+  }
 
   // 2. cap em 9999 (mesma mensagem do app)
   let truncated = false;
-  let effective = pyro;
-  if (pyro.length > ICET_MAX_CUES) {
+  let effective = script.cues;
+  if (effective.length > ICET_MAX_CUES) {
     truncated = true;
     warnings.push(
-      `Arquivo possui mais de ${ICET_MAX_CUES} disparos — ${pyro.length - ICET_MAX_CUES} cues truncados.`,
+      `Arquivo possui mais de ${ICET_MAX_CUES} disparos — ${effective.length - ICET_MAX_CUES} cues truncados.`,
     );
-    effective = pyro.slice(0, ICET_MAX_CUES);
+    effective = effective.slice(0, ICET_MAX_CUES);
   }
 
   // 3. mapeia para IcetCue
-  const cues: IcetCue[] = effective.map((item, idx) => {
-    const effect = findEffectById(item.effectId);
-    const effectName = effect?.name;
+  const cues: IcetCue[] = effective.map((c) => {
+    const { tc, warning: tcWarn } = secondsToIcetTimecode(c.fireTime, fps);
+    if (tcWarn) warnings.push(`cue ${c.seq}: ${tcWarn}`);
 
-    // posição mais próxima (apenas diagnóstico)
-    let posName: string | undefined;
-    const pyroPos = positions.filter(p => p.type === 'pyro');
-    if (pyroPos.length > 0) {
-      let best = Infinity;
-      for (const p of pyroPos) {
-        const d = Math.hypot(p.x - item.position.x, p.z - item.position.z);
-        if (d < best) {
-          best = d;
-          posName = p.name;
-        }
-      }
-    }
-
-    // timecode
-    const { tc, warning: tcWarn } = secondsToIcetTimecode(item.startTime, fps);
-    if (tcWarn) warnings.push(`cue ${idx + 1}: ${tcWarn}`);
-
-    // canal/módulo derivados linearmente (1..canalsPerModulo por módulo)
-    const linear = idx;
-    const canal = (linear % canalsPerModulo) + 1;
-    const modulo = Math.floor(linear / canalsPerModulo) + 1;
-
-    if (modulo > ICET_MODULO_MAX) {
+    if (c.module > ICET_MODULO_MAX) {
       errors.push(
-        `cue ${idx + 1}: Valor de modulo deve estar entre 1 e ${ICET_MODULO_MAX} (calculado ${modulo}). Excede capacidade ICET.`,
+        `cue ${c.seq}: Valor de modulo deve estar entre 1 e ${ICET_MODULO_MAX} (calculado ${c.module}). Excede capacidade ICET.`,
       );
     }
 
-    // abertura a partir da duração do efeito, quantizada
-    const rawMs = effect?.duration ? Math.round(effect.duration * 1000) : defaultAbertura;
+    // abertura a partir da duração declarada do efeito, quantizada
+    const rawMs = c.declaredDuration ? Math.round(c.declaredDuration * 1000) : defaultAbertura;
     const { value: abertura, snapped } = quantizeAbertura(rawMs, minAbertura, maxAbertura);
     if (snapped) {
       warnings.push(
-        `cue ${idx + 1}: abertura ${rawMs}ms ajustada para ${abertura}ms (múltiplo de ${ICET_ABERTURA_STEP}, range ${minAbertura}-${maxAbertura}).`,
+        `cue ${c.seq}: abertura ${rawMs}ms ajustada para ${abertura}ms (múltiplo de ${ICET_ABERTURA_STEP}, range ${minAbertura}-${maxAbertura}).`,
       );
     }
 
     return {
       timecode: tc,
-      modulo: Math.min(modulo, ICET_MODULO_MAX),
-      canal,
+      modulo: Math.min(c.module, ICET_MODULO_MAX),
+      canal: c.modulePin,
       abertura,
-      seq: idx + 1,
-      effectName,
-      posName,
+      seq: c.seq,
+      effectName: c.effectName,
+      posName: c.posName,
     };
   });
 
@@ -274,5 +256,5 @@ export function buildIcetScript(
   );
   const csv = [header, ...lines].join('\n');
 
-  return { csv, title, cues, warnings, errors, truncated };
+  return { csv, issues: script.issues, title, cues, warnings, errors, truncated };
 }

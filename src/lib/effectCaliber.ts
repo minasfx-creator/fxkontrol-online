@@ -9,7 +9,7 @@
  * height and safety distance with the size of the tube.
  */
 import type { Effect } from '@/data/effectLibrary';
-import { getBreakHeight } from '@/lib/pyroPhysics';
+import { getBreakHeight, getLiftTime } from '@/lib/pyroPhysics';
 
 /** Calibers offered in the UI (inches). */
 export const CALIBER_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12] as const;
@@ -19,6 +19,8 @@ const CALIBER_PART_TYPES = new Set([
   'shell', 'single_shot', 'rocket', 'cake', 'candle', 'comet', 'mine', 'girandola', 'fan',
 ]);
 const BALLISTIC = new Set(['shell', 'single_shot', 'rocket']);
+/** Part types whose prefire is the lift of a shell out of the tube. */
+const LIFTED = new Set(['shell', 'single_shot', 'cake', 'candle']);
 
 /** True when choosing a caliber makes sense for this effect. */
 export function hasCaliber(effect: Pick<Effect, 'type' | 'partType' | 'caliber'>): boolean {
@@ -40,6 +42,11 @@ export function withCaliber<E extends Effect>(effect: E, caliber: number | undef
     caliber,
     heightMeters: effect.heightMeters ? Math.round(effect.heightMeters * heightRatio) : effect.heightMeters,
     safetyDistance: effect.safetyDistance ? Math.round(effect.safetyDistance * (caliber / from)) : effect.safetyDistance,
+    // A declared prefire is the lift of the default size: a bigger shell climbs
+    // longer, and the firing script must fire it earlier by the same amount.
+    prefire: effect.prefire && effect.prefire > 0 && LIFTED.has(pt)
+      ? +(effect.prefire * getLiftTime(caliber) / getLiftTime(from)).toFixed(3)
+      : effect.prefire,
     name: /\d+(\.\d+)?"/.test(effect.name) ? effect.name.replace(/\d+(\.\d+)?"/, fmt(caliber)) : `${effect.name} ${fmt(caliber)}`,
   };
 }

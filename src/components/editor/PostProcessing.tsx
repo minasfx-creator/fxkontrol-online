@@ -1,7 +1,8 @@
-import { EffectComposer, Bloom, Vignette, ChromaticAberration, SMAA, Noise, ToneMapping, SSAO, DepthOfField, BrightnessContrast, HueSaturation, SSR } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, SMAA, Noise, ToneMapping, SSAO, DepthOfField, BrightnessContrast, HueSaturation, SSR } from '@react-three/postprocessing';
 import { KernelSize, BlendFunction, ToneMappingMode, Effect } from 'postprocessing';
 import { Vector2, Uniform } from 'three';
 import { useSceneStore } from '@/store/useSceneStore';
+import { useProjectStore } from '@/store/useProjectStore';
 import type { ViewTransform } from '@/lib/niagaraBlenderRules';
 import { forwardRef, useMemo } from 'react';
 import { isEnabled } from '@/lib/featureFlags';
@@ -540,7 +541,11 @@ const ACESHuePreserve = forwardRef<ACESHuePreserveEffect, { exposure?: number; h
 
 const LuminanceFilmGrain = forwardRef<LuminanceFilmGrainEffect, { intensity?: number; luminanceResponse?: number }>(
   function LuminanceFilmGrain({ intensity = 0.08, luminanceResponse = 0.3 }, ref) {
-    const effect = useMemo(() => new LuminanceFilmGrainEffect({ intensity, luminanceResponse }), []);
+    const effect = useMemo(() => {
+      const e = new LuminanceFilmGrainEffect({ intensity, luminanceResponse });
+      e.clock = () => useProjectStore.getState().currentTime;
+      return e;
+    }, []);
     useMemo(() => { effect.intensity = intensity; effect.luminanceResponse = luminanceResponse; }, [effect, intensity, luminanceResponse]);
     return <primitive ref={ref} object={effect} />;
   }
@@ -783,15 +788,6 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
           offset={0.2}
           darkness={s.vignetteIntensity * 2.8}
           blendFunction={BlendFunction.NORMAL}
-        />
-      )}
-
-      {/* Chromatic aberration — skip when no bursts for GPU savings */}
-      {s.chromaticAberration && hasBursts && (
-        <ChromaticAberration
-          offset={new Vector2(0.0008, 0.0008)}
-          radialModulation
-          modulationOffset={0.25}
         />
       )}
 

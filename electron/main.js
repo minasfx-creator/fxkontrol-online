@@ -24,7 +24,7 @@ function createWindow() {
     minWidth: 1280,
     minHeight: 720,
     title: 'FX KONTROL',
-    icon: path.join(__dirname, '../public/pwa-icon-512.png'),
+    icon: path.join(app.getAppPath(), 'dist', 'pwa-icon-512.png'), // public/ is not packaged; Vite copies it to dist/
     backgroundColor: '#0a0a0f',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -38,13 +38,10 @@ function createWindow() {
     titleBarStyle: 'default',
   });
 
-  // dist/index.html built with --base ./ so all assets are relative
-  const indexPath = path.join(
-    app.isPackaged
-      ? path.join(process.resourcesPath, 'app', 'dist')
-      : path.join(__dirname, '..', 'dist'),
-    'index.html'
-  );
+  // dist/index.html built with --base ./ so all assets are relative.
+  // app.getAppPath() is the project folder in development and app.asar when
+  // packaged (asar: true), and Electron reads file:// URLs inside the archive.
+  const indexPath = path.join(app.getAppPath(), 'dist', 'index.html');
 
   mainWindow.loadURL(pathToFileURL(indexPath).toString());
 

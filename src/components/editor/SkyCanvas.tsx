@@ -14,9 +14,7 @@ import { BoxSelectR3F } from './BoxSelectOverlay';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
-import { StressTestFireworks, StressTestButton } from './effects/GPUFireworkStressTest';
 
-import PostExplosionSmokeManager from './effects/PostExplosionSmokeManager';
 import PositionTransformGizmo from './PositionTransformGizmo';
 import KeybindingCheatSheet, { KeybindingTrigger } from './KeybindingCheatSheet';
 import { useKeybindings } from '@/hooks/useKeybindings';
@@ -52,53 +50,23 @@ import ViewportBar from './ViewportBar';
 import { useViewportStore } from '@/store/useViewportStore';
 
 import { cn } from '@/lib/utils';
-import {
-  CometEffect,
-  ShockwaveEffect,
-  MultiBurstEffect,
-  FanEffect,
-  MineEffect,
-  RomanCandleEffect,
-  WaterfallEffect,
-  GerbEffect,
-  FlameEffect,
-  CryoJetEffect,
-  LaserEffect,
-  CakeEffect,
-  ConfettiEffect,
-  MovingHeadEffect,
-  PrefireShell,
-  SmokeTrail,
-  EmberParticles,
-  SparkShower,
-  FogMachineEffect,
-  HazeMachineEffect,
-  SnowMachineEffect,
-  BubbleMachineEffect,
-} from './effects';
 import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker } from '@/lib/pyroNoise';
 // MiniMap removed per user request
-import NiagaraVFXController from './NiagaraVFXController';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 // ═══ render_ultra integrations — Blender/Cycles-grade tech ═══
 import { createExposureController, updateExposure, flashEvent } from '@/render_ultra/postprocessing/exposure';
-import { getCompound, thermalColor, autoMatchFormulation, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
 import { GlobalIlluminationSystem } from '@/render_ultra/lighting/globalIllumination';
-// SmokeSystem removed — handled by NiagaraVFXController
 import { createLensFlareSprite, flashLensFlare, decayLensFlare } from '@/render_ultra/postprocessing/lensFlare';
-import { getBurstConfig, type BurstPattern } from '@/render_ultra/fireworks/burstSimulation';
-// sparkTrailsGPU removed — handled by NiagaraVFXController
 import { createHDRLightingRig } from '@/render_ultra/lighting/hdrLighting';
 import { createVolumetricFogPlane } from '@/render_ultra/environment/volumetricFog';
 import { createReflectionPlane } from '@/render_ultra/environment/reflections';
 // ═══ LOD System — distance-based quality scaling + adaptive FPS ═══
 import { useLOD, calculateLOD, useSceneLOD, updateAdaptiveLOD, getAdaptiveTier, type LODFactors } from '@/hooks/useLOD';
 import VolumetricGodRays from './skycanvas/VolumetricGodRays';
-import VolumetricSmoke from './effects/VolumetricSmoke';
 // ═══ AAA Engine: Frustum Culling + Object Pooling ═══
 import { isInFrustum } from '@/lib/spatialCuller';
 import { resetPools } from '@/lib/geometryPool';
@@ -129,7 +97,6 @@ import {
   getActiveBurstCount as _getActiveBurstCount,
   runActiveBurstScan,
   getActiveBurstScan,
-  hexToCompound,
   getEffectById,
   getWindForce,
   getAdaptiveExposure,
@@ -165,8 +132,6 @@ const GlobalIlluminationController = lzn(() => import('./skycanvas/LightingSyste
 const LensFlareController = lzn(() => import('./skycanvas/LightingSystem'), 'LensFlareController');
 const GroundReflections = lzn(() => import('./skycanvas/LightingSystem'), 'GroundReflections');
 
-// estimateFireworkStarCost is a function, import eagerly from barrel (tiny)
-import { estimateFireworkStarCost } from './skycanvas/FireworkRenderer';
 
 // Re-export for external consumers
 export function getActiveBurstCount() { return _getActiveBurstCount(); }
@@ -484,7 +449,7 @@ let _adaptiveExposure = 1.2;
 let _activeBurstScan: ActiveBurstScanResult | null = null;
 
 
-// FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
+// TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
 
 // ════════════════════════════════════════════════════════════════════════
@@ -534,7 +499,7 @@ function SceneLighting() {
 
     scene.add(rig.group);
 
-    // Expose HDR rig globally for NiagaraVFXController burst lights
+    // Expose the HDR rig globally for burst lights
     (window as any).__hdrLightingRig = rig;
 
     return () => {
@@ -1901,9 +1866,6 @@ export default function SkyCanvas() {
           <ContactShadowsLayer />
           <DebugFeed />
         </Suspense>
-        <DelayedMount delay={2000}>
-          <NiagaraVFXController />
-        </DelayedMount>
 
         {/* ═══ Synthetic sky/atmosphere — suppressed in Digital Twin mode ═══ */}
         <Suspense fallback={null}>
@@ -1962,9 +1924,6 @@ export default function SkyCanvas() {
         <SubsystemBoundary name="PostProcessing">
           {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(activeBurstCount, 8) : activeBurstCount} />}
         </SubsystemBoundary>
-        {!isLowTierMobile && <StressTestFireworks />}
-        
-        {!isLowTierMobile && <PostExplosionSmokeManager />}
         <BoxSelectR3F />
         <PerfCollector statsRef={perfStatsRef} />
 
@@ -2162,11 +2121,6 @@ export default function SkyCanvas() {
       {!isMobile && <AlignmentTools />}
 
       {/* FinaleToolbar replaced by TacticalDock */}
-      {!isMobile && showDebugOverlay && (
-        <div className="absolute bottom-20 left-3 z-40">
-          <StressTestButton />
-        </div>
-      )}
 
       {/* ViewportPlaybackControls removed — redundant with Timeline playback */}
 

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { getEffectById as getEffectByIdFromMap } from '@/data/effectLibraryMap';
-import { getCompound, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
+import { getCompound, type ChemicalCompound } from '@/lib/pyroChemistry';
 import { getBreakHeight, getRocketApogee, getTypedPrefire, type FinalePartType } from '@/lib/pyroPhysics';
 
 // ═══ Module-level active burst counter for conditional PostProcessing ═══

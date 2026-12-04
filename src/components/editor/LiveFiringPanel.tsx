@@ -385,6 +385,12 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
   const showModeTapRef = useRef<number>(0);
   const sequenceRef = useRef(0);
   const fireTimers = useRef(new globalThis.Map<string, ReturnType<typeof setTimeout>>());
+  // Arm state read at the instant a channel fires (not when a chase step was
+  // scheduled), so a disarm or PANIC also stops steps that are still pending.
+  const pyroArmRef = useRef(false);
+  const dmxArmRef = useRef(false);
+  const pendingFires = useRef(new globalThis.Set<ReturnType<typeof setTimeout>>());
+  const handlePyroArmRef = useRef<(armed: boolean) => void>(() => {});
   const relayWs = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -441,8 +447,10 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
         }
       } else if (type === 'scene-change' && typeof scene === 'number') {
         setActiveScene(scene);
-      } else if (type === 'arm' && typeof armed === 'boolean') {
-        setPyroArm(armed);
+      } else if (type === 'arm' && armed === false) {
+        // A remote can make the console safer, never arm it: arming pyro is a
+        // local action at the console.
+        handlePyroArmRef.current(false);
       } else if (type === 'channel-adjust' && channelId && field) {
         setChannels((prev: SFXChannel[]) =>
           prev.map((c: SFXChannel) => c.id === channelId ? { ...c, [field]: value } : c)
@@ -552,8 +560,15 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
   }, [settings.artNetIp, settings.artNetPort]);
 
   // ─── ARM controls ───
+  const cancelPendingFires = useCallback(() => {
+    pendingFires.current.forEach(t => clearTimeout(t));
+    pendingFires.current.clear();
+  }, []);
+
   const handlePyroArm = useCallback((armed: boolean) => {
+    pyroArmRef.current = armed;
     setPyroArm(armed);
+    if (!armed && !dmxArmRef.current) cancelPendingFires();
     if (armed) {
       toast.warning('⚠️ PYRO ARMED — LIVE SYSTEM', { duration: 3000 });
       if (fireone.isConnected) fireone.armAll().catch(() => {});
@@ -564,18 +579,24 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
       if (fireone.isConnected) fireone.disarmAll().catch(() => {});
       if (pbus.isConnected) pbus.disarmAll().catch(() => {});
     }
-  }, [fireone, pbus]);
+  }, [fireone, pbus, cancelPendingFires]);
+  handlePyroArmRef.current = handlePyroArm;
 
   const handleDmxArm = useCallback((armed: boolean) => {
+    dmxArmRef.current = armed;
+    if (!armed && !pyroArmRef.current) cancelPendingFires();
     setDmxArm(armed);
     setChannels(prev => prev.map(ch => ({ ...ch, armed: ch.locked ? false : armed })));
     if (armed) toast.warning('DMX ARMED', { duration: 2000 });
     else { toast.info('DMX disarmed'); setLockedKeys(new Set()); }
-  }, []);
+  }, [cancelPendingFires]);
 
   const handlePanic = useCallback(() => {
     // Strong haptic burst for PANIC
     haptics.panic();
+    pyroArmRef.current = false;
+    dmxArmRef.current = false;
+    cancelPendingFires();
     setChannels(prev => { const updated = prev.map(ch => ({ ...ch, firing: false })); sendArtNetPacket(updated); return updated; });
     fireTimers.current.forEach(t => clearTimeout(t));
     fireTimers.current.clear();
@@ -589,40 +610,58 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
     if (fireone.isConnected) fireone.emergencyStop().catch(() => {});
     if (pbus.isConnected) pbus.emergencyStop().catch(() => {});
     toast.error('🚨 PANIC — ALL STOP', { duration: 5000 });
-  }, [sendArtNetPacket, fireone, pbus]);
+  }, [sendArtNetPacket, fireone, pbus, cancelPendingFires]);
 
   // ─── Fire logic ───
-  const fireChannel = useCallback((id: string) => {
-    // Haptic feedback on mobile
-    haptics.fire();
-    setChannels(prev => { const updated = prev.map(ch => ch.id === id ? { ...ch, firing: true } : ch); sendArtNetPacket(updated); return updated; });
+  /**
+   * Fire one channel.
+   *  - 'operator': a press at this console. Needs the console armed at the
+   *    moment it fires; pyro hardware needs PYRO ARM (DMX arm alone is not
+   *    enough). Drives hardware, DMX and the 3D preview.
+   *  - 'mirror': an echo of something that already fired elsewhere (a remote
+   *    device, a hardware fire confirmation, a panel that fired the module
+   *    itself). Only the 3D preview — never hardware or DMX, so an echo can
+   *    neither fire twice nor fire a different pin.
+   */
+  const fireChannel = useCallback((id: string, source: 'operator' | 'mirror' = 'operator') => {
     const ch = channels.find(c => c.id === id);
-    if (ch) {
-      // Route to bound hardware
-      if (ch.hardwareBinding) {
-        const { system, address, pin } = ch.hardwareBinding;
-        if (system === 'fireone' && fireone.isConnected) {
-          fireone.fireIgniter(address, pin).catch(() => {});
-        } else if ((system === 'pbus' || system === 'radio') && pbus.isConnected) {
-          pbus.fireCue(address, pin, ch.duration).catch(() => {});
-        }
-      }
+    if (!ch) return;
 
-      let pos3d: [number, number, number];
-      if (ch.positionId) {
-        const linkedPos = positions.find(p => p.id === ch.positionId);
-        pos3d = linkedPos ? [linkedPos.x, linkedPos.y, linkedPos.z] : [(channels.indexOf(ch) - (channels.length - 1) / 2) * 8, 0, 0];
-      } else {
-        pos3d = [(channels.indexOf(ch) - (channels.length - 1) / 2) * 8, 0, 0];
+    const linkedPos = ch.positionId ? positions.find(p => p.id === ch.positionId) : undefined;
+    const pos3d: [number, number, number] = linkedPos ? [linkedPos.x, linkedPos.y, linkedPos.z] : [(channels.indexOf(ch) - (channels.length - 1) / 2) * 8, 0, 0];
+    const preview = () => useLiveSfxStore.getState().fireEffect({ id: ch.id, type: ch.type as any, position: pos3d, color: ch.color, intensity: ch.intensity, startedAt: performance.now(), duration: ch.duration });
+
+    if (source === 'mirror') { preview(); return; }
+
+    if (!ch.enabled || ch.locked) return;
+    if (!pyroArmRef.current && !dmxArmRef.current) return;
+
+    haptics.fire();
+    // Route to bound hardware — pyro outputs only with PYRO ARM.
+    if (ch.hardwareBinding) {
+      const { system, address, pin } = ch.hardwareBinding;
+      const label = `${system.toUpperCase()} ${address}/${pin}`;
+      if (!pyroArmRef.current) {
+        toast.error(`${ch.name}: arme o PYRO para disparar ${label}`);
+      } else if (system === 'fireone') {
+        if (fireone.isConnected) fireone.fireIgniter(address, pin).catch(e => toast.error(`Falha ao disparar ${label}: ${(e as Error)?.message ?? 'sem resposta'}`));
+        else toast.error(`${ch.name}: FireOne desconectado — ${label} não disparou`);
+      } else if (system === 'pbus' || system === 'radio') {
+        if (pbus.isConnected) pbus.fireCue(address, pin, ch.duration).catch(e => toast.error(`Falha ao disparar ${label}: ${(e as Error)?.message ?? 'sem resposta'}`));
+        else toast.error(`${ch.name}: ${system.toUpperCase()} desconectado — ${label} não disparou`);
       }
-      useLiveSfxStore.getState().fireEffect({ id: ch.id, type: ch.type as any, position: pos3d, color: ch.color, intensity: ch.intensity, startedAt: performance.now(), duration: ch.duration });
-      if (!firingStartTime) setFiringStartTime(Date.now());
-      const timer = setTimeout(() => {
-        setChannels(prev => { const updated = prev.map(c => c.id === id ? { ...c, firing: false } : c); sendArtNetPacket(updated); return updated; });
-        fireTimers.current.delete(id);
-      }, ch.duration);
-      fireTimers.current.set(id, timer);
     }
+
+    setChannels(prev => { const updated = prev.map(c => c.id === id ? { ...c, firing: true } : c); sendArtNetPacket(updated); return updated; });
+    preview();
+    if (!firingStartTime) setFiringStartTime(Date.now());
+    const prevTimer = fireTimers.current.get(id);
+    if (prevTimer) clearTimeout(prevTimer);
+    const timer = setTimeout(() => {
+      setChannels(prev => { const updated = prev.map(c => c.id === id ? { ...c, firing: false } : c); sendArtNetPacket(updated); return updated; });
+      fireTimers.current.delete(id);
+    }, ch.duration);
+    fireTimers.current.set(id, timer);
   }, [channels, sendArtNetPacket, positions, firingStartTime, fireone, pbus]);
 
   const stopChannel = useCallback((id: string) => {
@@ -680,7 +719,9 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
     for (let rep = 0; rep < cue.repeatCount; rep++) {
       sortedDevices.forEach((ch, i) => {
         const delay = (cue.firingRule === 'sync' ? 0 : i * cue.triggerDelay * 1000) + rep * cue.repeatPeriod * 1000;
-        setTimeout(() => fireChannel(ch.id), delay);
+        // Tracked so PANIC/disarm cancels steps that have not fired yet.
+        const t = setTimeout(() => { pendingFires.current.delete(t); fireChannel(ch.id); }, delay);
+        pendingFires.current.add(t);
       });
     }
   }, [pageCues, pageStart, channels, dmxArm, pyroArm, lockedKeys, fireChannel, stopChannel]);
@@ -751,7 +792,10 @@ export default function LiveFiringPanel({ onClose, initialMode, standalone }: { 
     }]);
   }, [channels, dmxArm]);
 
-  useEffect(() => { return () => { fireTimers.current.forEach(timer => clearTimeout(timer)); }; }, []);
+  useEffect(() => { return () => {
+    fireTimers.current.forEach(timer => clearTimeout(timer));
+    pendingFires.current.forEach(timer => clearTimeout(timer));
+  }; }, []);
 
   // Auto-fullscreen on mobile (but NOT when embedded in Command Center standalone mode)
   useEffect(() => {

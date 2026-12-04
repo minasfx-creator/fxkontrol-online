@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { Search, Star } from 'lucide-react';
 
-export type PanelId = 'script' | 'wind' | 'reports' | 'racks' | 'addressing' | 'inventory' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'boids' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'logistics' | 'swarmgpt' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'audience' | 'indoor' | 'chains' | 'groups' | 'scene' | 'soundlevel' | 'aroverlay' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'approval' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'storyboard' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'suppliers' | 'usb' | 'videochoreo' | 'showven' | 'generative' | 'sitemodels' | 'setlist' | 'rider' | 'budget' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'worldshows' | 'qastudio' | 'fountains';
+export type PanelId = 'script' | 'wind' | 'racks' | 'addressing' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'chains' | 'groups' | 'scene' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'usb' | 'showven' | 'generative' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'qastudio' | 'fountains';
 
 export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: PanelId; label: string; icon: typeof Route; shortcut?: string }[] }[] = [
   // Hardware, conexões, ARM/FIRE, safety NFPA e comandos de show foram
@@ -22,7 +22,6 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
       { id: 'chains', label: 'Chains', icon: Link2, shortcut: 'C' },
       { id: 'labels', label: 'Etiquetas', icon: StickyNote },
       { id: 'sitelayout', label: 'Layout do Site', icon: Map },
-      { id: 'sitemodels', label: 'Site Models', icon: Box },
     ],
   },
   {
@@ -39,19 +38,13 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
     title: 'Coreografia',
     icon: Sparkles,
     items: [
-      { id: 'swarmgpt', label: 'SwarmGPT AI', icon: Sparkles, shortcut: 'A' },
-      { id: 'videochoreo', label: 'Video Choreo', icon: Video },
       { id: 'synesthesia', label: 'Audio Sync', icon: Music, shortcut: 'Y' },
       { id: 'templates', label: 'Templates', icon: FolderOpen },
-      { id: 'worldshows', label: 'World Shows', icon: Globe },
-      { id: 'storyboard', label: 'Storyboard', icon: Film },
       { id: 'trajectory', label: 'Trajetórias', icon: Navigation },
       { id: 'transitions', label: 'Transições', icon: ArrowRightLeft },
       { id: 'collisions', label: 'Colisões', icon: Crosshair },
-      { id: 'boids', label: 'Boids', icon: Orbit },
       { id: 'fountains', label: 'Fontes', icon: Droplets },
       { id: 'lightprogram', label: 'LED Program', icon: Lightbulb },
-      { id: 'indoor', label: 'Indoor Sim', icon: Warehouse },
     ],
   },
   {
@@ -60,19 +53,13 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
     items: [
       { id: 'racks', label: 'Racks', icon: Package },
       { id: 'addressing', label: 'Endereçamento', icon: Cpu },
-      { id: 'inventory', label: 'Inventário', icon: DollarSign },
-      { id: 'suppliers', label: 'Fornecedores', icon: ShoppingBag },
       { id: 'showven', label: 'Showven™', icon: Sparkles },
-      { id: 'logistics', label: 'Logística', icon: Tag },
     ],
   },
   {
     title: 'Produção',
     icon: ListMusic,
     items: [
-      { id: 'setlist', label: 'Setlist', icon: ListMusic },
-      { id: 'rider', label: 'Technical Rider', icon: FileSignature },
-      { id: 'budget', label: 'Budget', icon: Wallet },
       { id: 'showpreview', label: 'Preview & Share', icon: MonitorPlay },
     ],
   },
@@ -80,12 +67,9 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
     title: 'Relatórios',
     icon: BarChart3,
     items: [
-      { id: 'reports', label: 'Relatórios', icon: BarChart3 },
       { id: 'firing', label: 'Export Disparo', icon: Download, shortcut: 'X' },
       { id: 'video', label: 'Gravação', icon: Video, shortcut: 'V' },
       { id: 'share', label: 'Compartilhar', icon: Share2 },
-      { id: 'aroverlay', label: 'AR Overlay', icon: Camera },
-      { id: 'approval', label: 'Aprovação', icon: MessageSquare },
       { id: 'models', label: 'Modelos 3D', icon: Box },
     ],
   },
@@ -97,9 +81,7 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
       { id: 'wind', label: 'Vento/Câmera', icon: Wind },
       { id: 'maps', label: 'Google Maps', icon: Globe },
       { id: 'weather', label: 'Clima', icon: Cloud },
-      { id: 'soundlevel', label: 'Nível Sonoro', icon: Volume2 },
       { id: 'particles', label: 'Partículas', icon: Atom },
-      { id: 'audience', label: 'Audiência', icon: FileBarChart },
       { id: 'showsettings', label: 'Config. Show', icon: Settings2 },
       { id: 'versioning', label: 'Versões', icon: History },
     ],

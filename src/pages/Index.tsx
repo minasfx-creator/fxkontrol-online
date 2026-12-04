@@ -9,7 +9,6 @@ import { useViewportDrop } from '@/hooks/useViewportDrop';
 import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X } from 'lucide-react';
 import ViewportNavControls from '@/components/editor/ViewportNavControls';
 import { useDisplayStore } from '@/store/useDisplayStore';
-import type { WorldShowPreset } from '@/data/worldShowPresets';
 import PanelTabBar, { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
 import { type MobileTab } from '@/components/editor/MobileTabBar';
 
@@ -60,12 +59,9 @@ const FountainPanel = lz(() => import('@/components/editor/FountainPanel'));
 const ScriptWindow = lz(() => import('@/components/editor/ScriptWindow'));
 const EffectEditor = lz(() => import('@/components/editor/EffectEditor'));
 const WindCameraPanel = lz(() => import('@/components/editor/WindCameraPanel'));
-const ReportsPanel = lz(() => import('@/components/editor/ReportsPanel'));
 const RackManager = lz(() => import('@/components/editor/RackManager'));
 const AddressingPanel = lz(() => import('@/components/editor/AddressingPanel'));
-const InventoryPanel = lz(() => import('@/components/editor/InventoryPanel'));
 const WaypointEditor = lz(() => import('@/components/editor/WaypointEditor'));
-const BoidsPanel = lz(() => import('@/components/editor/BoidsPanel'));
 const PIDPanel = lz(() => import('@/components/editor/PIDPanel'));
 const DMXPanel = lz(() => import('@/components/editor/dmx/DMXPanel'));
 const BatteryPanel = lz(() => import('@/components/editor/BatteryPanel'));
@@ -74,29 +70,21 @@ const SMPTEPanel = lz(() => import('@/components/editor/SMPTEPanel'));
 const GoogleMapsPanel = lz(() => import('@/components/editor/GoogleMapsPanel'));
 const DiagnosticPanel = lz(() => import('@/components/editor/DiagnosticPanel'));
 const QAStudioPanel = lz(() => import('@/components/editor/QAStudioPanel'));
-const LogisticsPanel = lz(() => import('@/components/editor/LogisticsPanel'));
-const SwarmGPTPanel = lz(() => import('@/components/editor/SwarmGPTPanel'));
 const SynesthesiaPanel = lz(() => import('@/components/editor/SynesthesiaPanel'));
 const FiringExportPanel = lz(() => import('@/components/editor/FiringExportPanel'));
 const LabelsPanel = lz(() => import('@/components/editor/LabelsPanel'));
 const VideoRecorderPanel = lz(() => import('@/components/editor/VideoRecorderPanel'));
 const ModelImportPanel = lz(() => import('@/components/editor/ModelImportPanel'));
-const SupplierCatalogPanel = lz(() => import('@/components/editor/SupplierCatalogPanel'));
 const SafetyPanel = lz(() => import('@/components/editor/SafetyPanel'));
 const ScriptingToolsPanel = lz(() => import('@/components/editor/ScriptingToolsPanel'));
-const AudienceAnalyzerPanel = lz(() => import('@/components/editor/AudienceAnalyzerPanel'));
-const IndoorSimPanel = lz(() => import('@/components/editor/IndoorSimPanel'));
 const ChainEditorPanel = lz(() => import('@/components/editor/ChainEditorPanel'));
 const PositionGroupsPanel = lz(() => import('@/components/editor/PositionGroupsPanel'));
 const SceneEditorPanel = lz(() => import('@/components/editor/SceneEditorPanel'));
-const SoundLevelPanel = lz(() => import('@/components/editor/SoundLevelPanel'));
-const AROverlayPanel = lz(() => import('@/components/editor/AROverlayPanel'));
 const ShowSharePanel = lz(() => import('@/components/editor/ShowSharePanel'));
 const ParticleEditorPanel = lz(() => import('@/components/editor/ParticleEditorPanel'));
 const VersioningPanel = lz(() => import('@/components/editor/VersioningPanel'));
 const WeatherPanel = lz(() => import('@/components/editor/WeatherPanel'));
 const CollisionPanel = lz(() => import('@/components/editor/CollisionPanel'));
-const ClientApprovalPanel = lz(() => import('@/components/editor/ClientApprovalPanel'));
 const TrajectoryOptimizerPanel = lz(() => import('@/components/editor/TrajectoryOptimizerPanel'));
 const ShowTemplatesPanel = lz(() => import('@/components/editor/ShowTemplatesPanel'));
 const TelemetryDashboard = lz(() => import('@/components/editor/TelemetryDashboard'));
@@ -108,7 +96,6 @@ const ManufacturerCalibrationPanel = lz(() => import('@/components/editor/Manufa
 const LiveFiringPanel = lz(() => import('@/components/editor/LiveFiringPanel'));
 const FleetManagementPanel = lz(() => import('@/components/editor/FleetManagementPanel'));
 const GeofencePanel = lz(() => import('@/components/editor/GeofencePanel'));
-const StoryboardPanel = lz(() => import('@/components/editor/StoryboardPanel'));
 
 const ShowInspectorPanel = lz(() => import('@/components/editor/ShowInspectorPanel'));
 const LightProgramPanel = lz(() => import('@/components/editor/LightProgramPanel'));
@@ -117,16 +104,11 @@ const TakeoffGridPanel = lz(() => import('@/components/editor/TakeoffGridPanel')
 const TransitionPlannerPanel = lz(() => import('@/components/editor/TransitionPlannerPanel'));
 const LaserControlPanel = lz(() => import('@/components/editor/LaserControlPanel'));
 const USBConnectionPanel = lz(() => import('@/components/editor/USBConnectionPanel'));
-const VideoChoreoPanel = lz(() => import('@/components/editor/VideoChoreoPanel'));
 const ShowvenEquipmentPanel = lz(() => import('@/components/editor/ShowvenEquipmentPanel'));
 const GenerativeEffectsPanel = lz(() => import('@/components/editor/GenerativeEffectsPanel'));
-const SetlistPanel = lz(() => import('@/components/editor/SetlistPanel'));
-const RiderPanel = lz(() => import('@/components/editor/RiderPanel'));
-const BudgetPanel = lz(() => import('@/components/editor/BudgetPanel'));
 const ShowPreviewPanel = lz(() => import('@/components/editor/ShowPreviewPanel'));
 const MobileLinkPanel = lz(() => import('@/components/editor/MobileLinkPanel'));
 const MobileLinkMonitor = lz(() => import('@/components/editor/MobileLinkMonitor'));
-const SiteModelsPanel = lz(() => import('@/components/editor/SiteModelsPanel'));
 const VirtualControllerHub = lz(() => import('@/components/editor/VirtualControllerHub'));
 const FieldMap2D = lz(() => import('@/components/editor/FieldMap2D'));
 const ShowCommanderPanel = lz(() => import('@/components/editor/ShowCommanderPanel'));
@@ -139,8 +121,6 @@ const RadioControlPanel = lz(() => import('@/components/editor/RadioControlPanel
 const MA3ControlPanel = lz(() => import('@/components/editor/MA3ControlPanel'));
 const SACNMonitorPanel = lz(() => import('@/components/editor/SACNMonitorPanel'));
 const EasyConnectPanel = lz(() => import('@/components/editor/EasyConnectPanel'));
-const VenueQuickSelector = lz(() => import('@/components/editor/VenueQuickSelector'));
-const VenueShowOverlay = lz(() => import('@/components/editor/VenueShowOverlay'));
 
 const SkyCanvas = lazy(() =>
   import('@/components/editor/SkyCanvas').catch((err) => {
@@ -209,8 +189,6 @@ function Index() {
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activePanel, setActivePanel] = useState<PanelId | null>(null);
-  const [venueSelector, setVenueSelector] = useState(false);
-  const [venueOverlay, setVenueOverlay] = useState<WorldShowPreset | null>(null);
   const [appPhase, setAppPhase] = useState<'cinematic' | 'splash' | 'editor'>('editor');
   const [showGeoSetup, setShowGeoSetup] = useState(false);
   const [showPositionEditor, setShowPositionEditor] = useState(false);
@@ -287,11 +265,6 @@ function Index() {
   const SHARED_PANEL_IDS = new Set(['effects', 'scene', 'showsettings']);
 
   const handleTogglePanel = useCallback((id: PanelId) => {
-    // Intercept worldshows — open VenueQuickSelector instead of panel
-    if (id === 'worldshows') {
-      setVenueSelector(true);
-      return;
-    }
     setActivePanel((prev) => {
       const next = prev === id ? null : id;
       if (next && SHARED_PANEL_IDS.has(next)) setLeftDockOpen(null);
@@ -332,11 +305,8 @@ function Index() {
         {activePanel === 'waypoints' && <WaypointEditor onClose={() => setActivePanel(null)} />}
         {activePanel === 'effects' && <EffectEditor onClose={() => setActivePanel(null)} />}
         {activePanel === 'wind' && <WindCameraPanel />}
-        {activePanel === 'reports' && <ReportsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'racks' && <RackManager onClose={() => setActivePanel(null)} />}
         {activePanel === 'addressing' && <AddressingPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'inventory' && <InventoryPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'boids' && <BoidsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'pid' && <PIDPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'dmx' && <DMXPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'battery' && <BatteryPanel onClose={() => setActivePanel(null)} />}
@@ -344,29 +314,21 @@ function Index() {
         {activePanel === 'smpte' && <SMPTEPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'maps' && <GoogleMapsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'diagnostic' && <DiagnosticPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'logistics' && <LogisticsPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'swarmgpt' && <SwarmGPTPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'synesthesia' && <SynesthesiaPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'firing' && <FiringExportPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'labels' && <LabelsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'video' && <VideoRecorderPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'models' && <ModelImportPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'suppliers' && <SupplierCatalogPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'safety' && <SafetyPanel />}
         {activePanel === 'scripting' && <ScriptingToolsPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'audience' && <AudienceAnalyzerPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'indoor' && <IndoorSimPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'chains' && <ChainEditorPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'groups' && <PositionGroupsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'scene' && <SceneEditorPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'soundlevel' && <SoundLevelPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'aroverlay' && <AROverlayPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'share' && <ShowSharePanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'particles' && <ParticleEditorPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'versioning' && <VersioningPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'weather' && <WeatherPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'collisions' && <CollisionPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'approval' && <ClientApprovalPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'trajectory' && <TrajectoryOptimizerPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'templates' && <ShowTemplatesPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'telemetry' && <TelemetryDashboard onClose={() => setActivePanel(null)} />}
@@ -378,7 +340,6 @@ function Index() {
         {activePanel === 'livefiring' && <LiveFiringPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'fleet' && <FleetManagementPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'geofence' && <GeofencePanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'storyboard' && <StoryboardPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'showcontrol' && <ShowCommanderPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'inspector' && <ShowInspectorPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'lightprogram' && <LightProgramPanel />}
@@ -387,13 +348,8 @@ function Index() {
         {activePanel === 'transitions' && <TransitionPlannerPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'lasercontrol' && <LaserControlPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'usb' && <USBConnectionPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'videochoreo' && <VideoChoreoPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'showven' && <ShowvenEquipmentPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'generative' && <GenerativeEffectsPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'sitemodels' && <SiteModelsPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'setlist' && <SetlistPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'rider' && <RiderPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'budget' && <BudgetPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'showpreview' && <ShowPreviewPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'mobilelink' && <MobileLinkPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'linkmonitor' && <MobileLinkMonitor onClose={() => setActivePanel(null)} />}
@@ -457,7 +413,7 @@ function Index() {
         {!showMobileWelcome && (
           <>
             <Suspense fallback={null}>
-              <ShowStarterGuide compact onOpenExamples={() => { handleTogglePanel('worldshows' as PanelId); setMobilePanelHeight('full'); }} />
+              <ShowStarterGuide compact />
             </Suspense>
             <MobileHUD />
             <MobileQuickActions panelOpen={mobilePanelHeight !== 'collapsed'} />
@@ -518,7 +474,7 @@ function Index() {
         <BoxSelectOverlay />
         <SelectionModeBar />
         <Suspense fallback={null}>
-          <ShowStarterGuide onOpenExamples={() => handleTogglePanel('worldshows' as PanelId)} />
+          <ShowStarterGuide />
           <AddPositionWizardHost />
         </Suspense>
         {isDragOver && (
@@ -655,28 +611,6 @@ function Index() {
       {/* ─── Layer 8b: Viewport Transition Overlay ── */}
       <ViewportTransitionOverlay />
 
-      {/* ─── Venue AR HUD Overlay ─── */}
-      {venueOverlay && (
-        <VenueShowOverlay
-          preset={venueOverlay}
-          onComplete={() => setVenueOverlay(null)}
-        />
-      )}
-
-      {/* ─── Venue Quick Selector ─── */}
-      <VenueQuickSelector
-        open={venueSelector}
-        onClose={() => setVenueSelector(false)}
-        onSelect={(preset) => {
-          setVenueSelector(false);
-          // Trigger viewport transition
-          window.dispatchEvent(new CustomEvent('viewport-transition', {
-            detail: { locationName: `${preset.flag} ${preset.name}`, holdMs: 1000 },
-          }));
-          // After fade-out, show AR overlay
-          setTimeout(() => setVenueOverlay(preset), 500);
-        }}
-      />
 
       {/* ─── Layer 9: Overlays & Modals ──────────────── */}
       {showShortcuts && <ShortcutsOverlay onClose={() => setShowShortcuts(false)} />}

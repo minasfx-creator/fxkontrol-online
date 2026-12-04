@@ -139,7 +139,8 @@ function createDefaultModules(): FieldModule[] {
 
 interface MobileLinkModeProps {
   fs: boolean;
-  fireChannel: (id: string) => void;
+  /** 'mirror' = preview only (no hardware/DMX): use it for echoes of fires that happened elsewhere. */
+  fireChannel: (id: string, source?: 'operator' | 'mirror') => void;
   channels: SFXChannel[];
   artNetConnected: boolean;
   relayConnected: boolean;
@@ -214,7 +215,9 @@ export default function MobileLinkMode({ fs, fireChannel, channels, artNetConnec
 
       if (p.channelId) {
         const match = channels.find(c => c.id === p.channelId);
-        if (match) { fireChannel(match.id); return; }
+        // A broadcast is an echo from another device (and the channel is not
+        // authenticated): show it, never drive hardware or DMX from it.
+        if (match) { fireChannel(match.id, 'mirror'); return; }
       }
 
       useLiveSfxStore.getState().fireEffect({
@@ -323,9 +326,11 @@ export default function MobileLinkMode({ fs, fireChannel, channels, artNetConnec
     }, ...prev].slice(0, 80));
 
     // Try matching FXC channel
+    // Index-matched channel is only a preview of this igniter: firing it as
+    // an operator press would route to whatever hardware that channel is bound to.
     const matchIdx = (moduleId - 1) * 32 + (igniterPos - 1);
     if (matchIdx < channels.length) {
-      fireChannel(channels[matchIdx].id);
+      fireChannel(channels[matchIdx].id, 'mirror');
     }
 
     // Fire 3D effect
@@ -352,8 +357,9 @@ export default function MobileLinkMode({ fs, fireChannel, channels, artNetConnec
       }
       if (evt.type === 'fire-confirm') {
         const matchIdx = (evt.moduleAddress - 1) * 32 + ((evt.data?.igniterPos ?? 1) - 1);
+        // The module already fired: mirror it, do not send a second fire.
         if (matchIdx < channels.length) {
-          fireChannel(channels[matchIdx].id);
+          fireChannel(channels[matchIdx].id, 'mirror');
         }
       }
       if (evt.type === 'emergency-stop') {

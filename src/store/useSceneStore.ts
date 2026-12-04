@@ -22,7 +22,6 @@ export const QUALITY_PRESETS: Record<QualityPreset, { name: string; description:
       shadowQuality: 'ultra',
       vignetteEnabled: true,
       vignetteIntensity: 0.3,
-      chromaticAberration: true,
       filmGrain: 0.035,
       groundFogIntensity: 0.7,
       ssaoEnabled: true,
@@ -60,7 +59,6 @@ export const QUALITY_PRESETS: Record<QualityPreset, { name: string; description:
       shadowQuality: 'high',
       vignetteEnabled: true,
       vignetteIntensity: 0.2,
-      chromaticAberration: true,
       filmGrain: 0.02,
       groundFogIntensity: 0.5,
       ssaoEnabled: true,
@@ -96,7 +94,6 @@ export const QUALITY_PRESETS: Record<QualityPreset, { name: string; description:
       shadowQuality: 'low',
       vignetteEnabled: false,
       vignetteIntensity: 0,
-      chromaticAberration: false,
       filmGrain: 0,
       groundFogIntensity: 0.1,
       ssaoEnabled: false,
@@ -183,7 +180,6 @@ export interface SceneSettings {
   // Post-processing
   vignetteEnabled: boolean;
   vignetteIntensity: number;
-  chromaticAberration: boolean;
   filmGrain: number;
   viewTransform: ViewTransform;
   exposureCompensation: number;   // -2 to +2 EV (default 0)
@@ -308,7 +304,6 @@ const DEFAULT_SETTINGS: SceneSettings = {
 
   vignetteEnabled: false,
   vignetteIntensity: 0,
-  chromaticAberration: true,
   filmGrain: 0.035,
   viewTransform: 'aces-filmic' as ViewTransform,
   exposureCompensation: 0,
@@ -415,7 +410,6 @@ export const SCENE_PRESETS: Record<string, { name: string; description: string; 
       fillLightIntensity: 0.15,
       vignetteEnabled: true,
       vignetteIntensity: 0.2,
-      chromaticAberration: false,
       filmGrain: 0.01,
       viewTransform: 'aces-filmic' as ViewTransform,
     },
@@ -558,7 +552,6 @@ export const SCENE_PRESETS: Record<string, { name: string; description: string; 
       fillLightIntensity: 0.08,
       vignetteEnabled: false,
       vignetteIntensity: 0.0,
-      chromaticAberration: false,
       filmGrain: 0.0,
       viewTransform: 'agx' as ViewTransform,
     },
@@ -602,7 +595,6 @@ export const SCENE_PRESETS: Record<string, { name: string; description: string; 
       fillLightIntensity: 0.2,
       vignetteEnabled: true,
       vignetteIntensity: 0.35,
-      chromaticAberration: true,
       filmGrain: 0.035,
       viewTransform: 'aces-filmic' as ViewTransform,
     },
@@ -647,7 +639,6 @@ export const SCENE_PRESETS: Record<string, { name: string; description: string; 
       fillLightIntensity: 0.4,
       vignetteEnabled: true,
       vignetteIntensity: 0.2,
-      chromaticAberration: true,
       filmGrain: 0.015,
       viewTransform: 'standard' as ViewTransform,
     },
@@ -693,7 +684,6 @@ export const SCENE_PRESETS: Record<string, { name: string; description: string; 
       fillLightIntensity: 0.3,
       vignetteEnabled: true,
       vignetteIntensity: 0.4,
-      chromaticAberration: true,
       filmGrain: 0.02,
       viewTransform: 'standard' as ViewTransform,
     },
