@@ -249,7 +249,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       <div
         role="dialog"
         aria-label="Adicionar posição"
-        className="relative pointer-events-auto mx-2 mb-[72px] md:mx-auto md:w-[440px] md:mb-6 rounded-t-[24px] rounded-b-2xl overflow-hidden animate-in slide-in-from-bottom duration-300"
+        className="relative pointer-events-auto mx-2 mb-[72px] md:mx-auto md:w-[440px] md:mb-6 rounded-t-[24px] rounded-b-2xl overflow-hidden flex flex-col animate-in slide-in-from-bottom duration-300"
         style={{
           background: 'rgba(10, 12, 18, 0.97)',
           backdropFilter: 'blur(48px) saturate(1.6)',
@@ -261,8 +261,8 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
           maxHeight: isPlacing ? '34dvh' : '70dvh',
         }}
       >
-        {/* Header */}
-        <div className={cn("flex items-center justify-between px-4", isPlacing ? "pt-2 pb-1" : "pt-3 pb-2")}>
+        {/* Header (fixed) */}
+        <div className={cn("shrink-0 flex items-center justify-between px-4", isPlacing ? "pt-2 pb-1" : "pt-3 pb-2")}>
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
             <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-foreground/80">
@@ -293,8 +293,8 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
           </div>
         </div>
 
-        {/* Content */}
-        <div className={cn("px-4 overflow-y-auto", isPlacing ? "pb-1" : "pb-3")} style={{ maxHeight: isPlacing ? undefined : 'calc(70dvh - 100px)' }}>
+        {/* Content: the only part that scrolls, so the footer always stays on screen */}
+        <div className={cn("flex-1 min-h-0 px-4 overflow-y-auto overscroll-contain", isPlacing ? "pb-1" : "pb-3")}>
           {/* Step 1: Type selection */}
           {step === 1 && (
             <div className="space-y-2 py-2">
@@ -470,8 +470,8 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
           )}
         </div>
 
-        {/* Footer navigation */}
-        <div className={cn("flex items-center justify-between px-4 border-t border-border/20", isPlacing ? "py-1.5" : "py-2")}>
+        {/* Footer navigation (fixed) */}
+        <div className={cn("shrink-0 flex items-center justify-between px-4 border-t border-border/20", isPlacing ? "py-1.5" : "py-2")}>
           <button
             onClick={step === 1 ? handleClose : handlePrev}
             className="flex items-center gap-1 px-3 py-2 rounded-xl text-[11px] font-semibold text-muted-foreground active:scale-95 transition-transform"
