@@ -38,11 +38,12 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
     const elapsed = currentTime - item.startTime;
     if (elapsed < 0 || elapsed > 2.0) continue;
 
+    const effect = getEffectById(item.effectId);
+    if (effect?.type !== 'firework') continue;
     activeBursts++;
     luminance += elapsed < 0.5 ? 1.5 : 0.3;
 
     if (elapsed < 0.05) {
-      const effect = getEffectById(item.effectId);
       if (effect && effect.type === 'firework') {
         freshBursts.push({
           x: item.position.x,
@@ -56,7 +57,6 @@ export function runActiveBurstScan(): ActiveBurstScanResult {
     }
 
     if (elapsed < 0.3) {
-      const effect = getEffectById(item.effectId);
       if (effect && effect.type === 'firework') {
         const intensity = 0.4 * (1 - elapsed / 0.3);
         scatterColors.push({ color: effect.color, intensity });
