@@ -101,15 +101,20 @@ function PositionGizmoInner({
   const [liveRot, setLiveRot]     = useState({ heading: position.heading, pitch: position.pitch });
 
   // ── Sync group transform whenever position prop changes ─────────────
+  // IMPORTANT: skip while dragging so live onUpdate → store → prop round-trip
+  // doesn't teleport the gizmo mid-gesture ("jump" bug).
   useEffect(() => {
     if (!groupRef.current) return;
+    if (dragging) return;
+    groupRef.current.rotation.order = 'YXZ';
     groupRef.current.position.set(position.x, position.y ?? 0, position.z);
     groupRef.current.rotation.set(
       THREE.MathUtils.degToRad(position.pitch ?? 0),
       THREE.MathUtils.degToRad(position.heading ?? 0),
       0,
+      'YXZ',
     );
-  }, [position.x, position.y, position.z, position.heading, position.pitch]);
+  }, [position.x, position.y, position.z, position.heading, position.pitch, dragging]);
 
   // TransformControls already keeps a constant on-screen size (it scales its
   // gizmo by camera distance internally). Scaling `size` by distance again made
@@ -152,8 +157,16 @@ function PositionGizmoInner({
         setLiveCoords({ x: nx, y: ny, z: nz });
         onUpdate({ x: nx, y: ny, z: nz });
       } else {
-        const nh = Math.round(THREE.MathUtils.radToDeg(obj.rotation.y) * 10) / 10;
-        const np = Math.round(THREE.MathUtils.radToDeg(obj.rotation.x) * 10) / 10;
+        // Ensure we read Euler in the same order we wrote (YXZ) — otherwise
+        // heading/pitch bleed into each other when both are non-zero.
+        if (obj.rotation.order !== 'YXZ') obj.rotation.reorder('YXZ');
+        let nh = THREE.MathUtils.radToDeg(obj.rotation.y);
+        let np = THREE.MathUtils.radToDeg(obj.rotation.x);
+        // Normalize heading to [-180, 180] and clamp pitch to [-90, 90]
+        nh = ((nh + 180) % 360 + 360) % 360 - 180;
+        np = Math.max(-90, Math.min(90, np));
+        nh = Math.round(nh * 10) / 10;
+        np = Math.round(np * 10) / 10;
         setLiveRot({ heading: nh, pitch: np });
         onUpdate({ heading: nh, pitch: np });
       }
@@ -161,6 +174,7 @@ function PositionGizmoInner({
     controls.addEventListener('objectChange', onObjectChange);
     return () => controls.removeEventListener('objectChange', onObjectChange);
   }, [mode, onUpdate]);
+
 
   // ── Effective snap values (Ctrl = precision override) ───────────────
   const effectiveTranslateSnap = (!ctrlHeld && snap.enabled) ? snap.translateSnap : null;
@@ -185,16 +199,13 @@ function PositionGizmoInner({
       </TransformControls>
 
       {/* ── Live coordinate overlay while dragging ── */}
-      {dragging && groupRef.current && (
+      {dragging && (
         <Html
-          position={[
-            groupRef.current.position.x,
-            groupRef.current.position.y + 8,
-            groupRef.current.position.z,
-          ]}
+          position={[liveCoords.x, (liveCoords.y ?? 0) + 8, liveCoords.z]}
           center
           style={{ pointerEvents: 'none' }}
         >
+
           <div style={{
             background: 'rgba(0,0,0,0.75)',
             color: '#fff',

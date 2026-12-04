@@ -1,44 +1,31 @@
 project_id = "kyywqpyhsgdthcqqohyv"
 
-# ── Edge Runtime — keeps background workers alive locally during supabase start ──
-[edge_runtime]
-# per_worker: each function gets its own V8 isolate; waitUntil tasks survive
-# until the isolate finishes — prevents the CLI from killing background work.
-policy = "per_worker"
-inspector_port = 8083
-
-[functions.process-vviz]
-verify_jwt = true   # Auth required — heavy CPU work must be gated
-
-[functions.generate-formation]
-verify_jwt = false
-
-[functions.get-maps-key]
-verify_jwt = false
-
-[functions.artnet-bridge]
-verify_jwt = false
-
-[functions.mavlink-bridge]
-verify_jwt = false
-
-[functions.satellite-tile]
-verify_jwt = false
-
-[functions.video-choreo-ai]
-verify_jwt = false
-
-[functions.parse-test-report]
-verify_jwt = false
-
-[functions.fxk-ai-chat]
-verify_jwt = false
-
-[functions.warehouse-download]
-verify_jwt = false
-
-[functions.google-places-search]
-verify_jwt = false
-
-[functions.validate-accreditation]
-verify_jwt = false
+[functions]
+  [functions.artnet-bridge]
+    verify_jwt = false
+  [functions.auth-email-hook]
+    verify_jwt = false
+  [functions.bridge-pair]
+    verify_jwt = false
+  [functions.fxk-ai-chat]
+    verify_jwt = false
+  [functions.fxk-relay-config]
+    verify_jwt = false
+  [functions.generate-formation]
+    verify_jwt = false
+  [functions.get-maps-key]
+    verify_jwt = false
+  [functions.google-places-search]
+    verify_jwt = false
+  [functions.mavlink-bridge]
+    verify_jwt = false
+  [functions.parse-test-report]
+    verify_jwt = false
+  [functions.satellite-tile]
+    verify_jwt = false
+  [functions.validate-accreditation]
+    verify_jwt = false
+  [functions.video-choreo-ai]
+    verify_jwt = false
+  [functions.warehouse-download]
+    verify_jwt = false

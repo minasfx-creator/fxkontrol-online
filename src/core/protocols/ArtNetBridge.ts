@@ -159,8 +159,13 @@ class ArtNetBridge {
   }
 
   private _notify(): void {
+    // Marcador global barato: permite que probes (fxkDmxHardwareScanner) saibam
+    // se existe bridge WS conectado SEM pagar o custo de importar este módulo
+    // dentro da janela de timeout do scan.
+    try { (globalThis as any).__fxkArtNetBridgeConnected = this._state === 'connected'; } catch { /* noop */ }
     for (const fn of this._listeners) fn(this._state);
   }
+
 
   getState(): ArtNetState { return this._state; }
   getNodes(): Readonly<ArtNetNode[]> { return this._nodes; }

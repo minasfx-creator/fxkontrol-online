@@ -1,5 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+async function verifyToken(token: string | null): Promise<string | null> {
+  if (!token) return null;
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+    );
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || !data?.user) return null;
+    return data.user.id;
+  } catch {
+    return null;
+  }
+}
+
 
 /**
  * Timecode Bridge — WebSocket relay for external LTC/MTC timecode.
@@ -177,13 +194,28 @@ serve(async (req) => {
 
   const url = new URL(req.url);
 
-  // WebSocket upgrade
+  // WebSocket upgrade — require authenticated user via ?token=<jwt> query param
+  // (browsers can't set Authorization headers on WebSocket connections).
   if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    const token = url.searchParams.get("token");
+    const userId = await verifyToken(token);
+    if (!userId) {
+      return new Response("Unauthorized", { status: 401, headers: tcCorsHeaders });
+    }
     return handleWebSocket(req);
   }
 
-  // HTTP POST — inject timecode from non-WS sources
+  // HTTP POST — inject timecode from non-WS sources; requires bearer token
   if (req.method === "POST") {
+    const authHeader = req.headers.get("Authorization");
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+    const userId = await verifyToken(token);
+    if (!userId) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     try {
       const body = await req.json();
       broadcast(body);
@@ -198,6 +230,7 @@ serve(async (req) => {
       );
     }
   }
+
 
   // GET — status endpoint
   if (req.method === "GET") {

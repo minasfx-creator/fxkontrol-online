@@ -14,6 +14,7 @@ import {
   FESTIVAL_DEMO_DURATION_S,
   FESTIVAL_DEMO_MANIFEST,
 } from '@/data/demoShows/festivalMainStageDemo';
+import { Seo } from '@/components/Seo';
 
 export default function FestivalStageDemo() {
   const plan = useMemo(() => buildFestivalMainStageDemo(), []);
@@ -22,6 +23,12 @@ export default function FestivalStageDemo() {
 
   return (
     <div className="relative h-[100dvh] w-full bg-[#050810] text-cyan-100">
+      <Seo
+        path="/festival-demo"
+        title="Demo de palco em 3D — FX KONTROL"
+        description="Pré-visualização interativa em 3D de um show de palco de festival com pirotecnia e coreografia sincronizada, renderizada em tempo real pelo FX KONTROL."
+      />
+
       <Canvas
         shadows
         camera={{ position: [22, 14, 30], fov: 45 }}

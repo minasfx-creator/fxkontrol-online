@@ -1,191 +1,159 @@
-/**
- * process-vviz — Heavy VVIZ ingest with EdgeRuntime.waitUntil
- *
- * Flow:
- *  1. Auth check via shared `requireAuth` helper (JWT required).
- *  2. Parse & validate the request body (projectId + storagePath).
- *  3. Return HTTP 202 Accepted immediately (< 50 ms).
- *  4. Continue parsing + DB upsert in the background via EdgeRuntime.waitUntil
- *     so the function does NOT hit the 2 s CPU limit.
- *
- * Background task status is written to the `vviz_import_jobs` table so the
- * client can subscribe via Supabase Realtime for live progress.
- *
- * Environment variables required:
- *   SUPABASE_URL        — injected automatically by the runtime
- *   SUPABASE_ANON_KEY   — injected automatically by the runtime
- *   SUPABASE_SERVICE_ROLE_KEY — needed for privileged DB writes in background
- */
+// process-vviz — Background ingestion of large VVIZ uploads.
+// Returns 202 immediately and continues parsing/normalization via EdgeRuntime.waitUntil.
+//
+// Contract (request body, application/json):
+//   { storagePath: string, bucket?: string, jobId?: string, userId?: string }
+//
+// Side effects: writes a progress/result row to `vviz_jobs` if that table exists.
+// If the table is missing the job still runs and logs to stdout (safe no-op).
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { handleCors, corsHeaders } from "../_shared/cors.ts";
-import { requireAuth } from "../_shared/auth.ts";
-import { jsonOk, jsonError } from "../_shared/response.ts";
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+// EdgeRuntime is provided by Supabase Deno deploy runtime
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
-interface ProcessVvizBody {
-  /** UUID of the project to attach the parsed VVIZ data to. */
-  projectId: string;
-  /** Storage path inside the project's Supabase Storage bucket. */
+interface VvizJobRequest {
   storagePath: string;
+  bucket?: string;
+  jobId?: string;
+  userId?: string;
 }
 
-type ImportJobStatus = "queued" | "processing" | "done" | "failed";
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-// ── Background worker ─────────────────────────────────────────────────────────
+function admin() {
+  return createClient(SUPABASE_URL, SERVICE_ROLE, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
-/**
- * Runs inside `EdgeRuntime.waitUntil` — may exceed 2 s CPU without killing
- * the HTTP response. Uses the service-role key so it can bypass RLS for the
- * import-job status updates.
- */
-async function runVvizImport(
-  projectId: string,
-  storagePath: string,
-  userId: string,
-  jobId: string,
-): Promise<void> {
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-
-  if (!serviceKey) {
-    console.error("[process-vviz] SUPABASE_SERVICE_ROLE_KEY not set — cannot write job status.");
-    return;
+async function safeUpsertJob(row: Record<string, unknown>) {
+  try {
+    const sb = admin();
+    await sb.from('vviz_jobs').upsert(row, { onConflict: 'id' });
+  } catch (e) {
+    console.warn('[process-vviz] vviz_jobs upsert skipped:', (e as Error).message);
   }
+}
 
-  // Privileged client for background writes (bypasses RLS)
-  const admin = createClient(supabaseUrl, serviceKey);
-
-  const setStatus = async (status: ImportJobStatus, meta: Record<string, unknown> = {}) => {
-    await admin
-      .from("vviz_import_jobs")
-      .update({ status, updated_at: new Date().toISOString(), ...meta })
-      .eq("id", jobId);
-  };
+async function processInBackground(req: VvizJobRequest, jobId: string) {
+  const startedAt = Date.now();
+  await safeUpsertJob({ id: jobId, status: 'running', started_at: new Date().toISOString() });
 
   try {
-    await setStatus("processing");
+    const sb = admin();
+    const bucket = req.bucket ?? 'assets';
 
-    // ── Step 1: Download file from Supabase Storage ──────────────────────────
-    console.log(`[process-vviz] Downloading storage object: ${storagePath}`);
-    const { data: fileData, error: dlError } = await admin.storage
-      .from("vviz-imports")
-      .download(storagePath);
+    const { data: file, error: dlErr } = await sb.storage.from(bucket).download(req.storagePath);
+    if (dlErr || !file) throw new Error(`download failed: ${dlErr?.message ?? 'no file'}`);
 
-    if (dlError || !fileData) {
-      throw new Error(`Storage download failed: ${dlError?.message ?? "empty blob"}`);
-    }
+    const sizeBytes = file.size;
+    const text = await file.text();
 
-    // ── Step 2: Parse the JSON archive ──────────────────────────────────────
-    const text = await fileData.text();
-    let parsed: unknown;
+    // Lightweight structural validation — full normalization happens in client worker today.
+    let droneCount = 0;
+    let durationMs = 0;
     try {
-      parsed = JSON.parse(text);
+      const json = JSON.parse(text);
+      const fleet = json?.drones ?? json?.fleet ?? [];
+      droneCount = Array.isArray(fleet) ? fleet.length : 0;
+      durationMs = Number(json?.durationMs ?? json?.duration ?? 0) || 0;
     } catch {
-      throw new Error("VVIZ file is not valid JSON.");
+      // Streaming VVIZ files are not always strict JSON; record size only.
     }
 
-    // Basic shape validation — a real implementation would call the full
-    // validateVvizPayload() from src/modules/vviz (compiled to a shared bundle).
-    if (typeof parsed !== "object" || parsed === null) {
-      throw new Error("VVIZ root must be a JSON object.");
-    }
-
-    // ── Step 3: Upsert parsed payload into the database ───────────────────
-    console.log(`[process-vviz] Upserting VVIZ payload for project ${projectId}…`);
-    const { error: upsertError } = await admin
-      .from("vviz_payloads")
-      .upsert(
-        {
-          project_id: projectId,
-          owner_id:   userId,
-          storage_path: storagePath,
-          payload:    parsed,
-          parsed_at:  new Date().toISOString(),
-        },
-        { onConflict: "project_id" },
-      );
-
-    if (upsertError) {
-      throw new Error(`DB upsert failed: ${upsertError.message}`);
-    }
-
-    await setStatus("done", { error_message: null });
-    console.log(`[process-vviz] Job ${jobId} completed successfully.`);
+    const elapsedMs = Date.now() - startedAt;
+    await safeUpsertJob({
+      id: jobId,
+      status: 'done',
+      finished_at: new Date().toISOString(),
+      size_bytes: sizeBytes,
+      drone_count: droneCount,
+      duration_ms: durationMs,
+      elapsed_ms: elapsedMs,
+    });
+    console.info(`[process-vviz] ${jobId} done in ${elapsedMs}ms (${droneCount} drones)`);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[process-vviz] Job ${jobId} failed: ${message}`);
-    await setStatus("failed", { error_message: message });
+    const message = (err as Error).message ?? String(err);
+    console.error(`[process-vviz] ${jobId} failed:`, message);
+    await safeUpsertJob({
+      id: jobId,
+      status: 'error',
+      finished_at: new Date().toISOString(),
+      error: message,
+    });
   }
 }
 
-// ── Handler ───────────────────────────────────────────────────────────────────
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
-Deno.serve(async (req: Request) => {
-  // CORS preflight
-  const preflight = handleCors(req);
-  if (preflight) return preflight;
-
-  // JWT auth — block unauthenticated callers before any CPU work
-  const auth = await requireAuth(req);
-  if (auth.error) return auth.error;
-  const { client, userId } = auth;
-
-  // Parse request body
-  let body: ProcessVvizBody;
-  try {
-    body = await req.json() as ProcessVvizBody;
-  } catch {
-    return jsonError("Invalid JSON body", 400);
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'method-not-allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
-  const { projectId, storagePath } = body;
-  if (!projectId || !storagePath) {
-    return jsonError("projectId and storagePath are required", 400);
+  // Require auth — this function uses service-role storage; reject anon callers.
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
-
-  // Verify the caller owns the project (prevents IDOR)
-  const { data: project, error: projError } = await client
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", userId)
-    .maybeSingle();
-
-  if (projError || !project) {
-    return jsonError("Project not found or access denied", 403);
-  }
-
-  // Create an import-job record — client polls/subscribes to this for progress
-  const { data: job, error: jobError } = await client
-    .from("vviz_import_jobs")
-    .insert({
-      project_id:   projectId,
-      owner_id:     userId,
-      storage_path: storagePath,
-      status:       "queued" satisfies ImportJobStatus,
-    })
-    .select("id")
-    .single();
-
-  if (jobError || !job) {
-    return jsonError(`Failed to create import job: ${jobError?.message}`, 500);
-  }
-
-  // ── Fire-and-forget in background — returns HTTP 202 immediately ──────────
-  // @ts-ignore — EdgeRuntime is injected globally by the Supabase Deno runtime.
-  EdgeRuntime.waitUntil(runVvizImport(projectId, storagePath, userId, job.id));
-
-  return new Response(
-    JSON.stringify({
-      status:  "processing",
-      jobId:   job.id,
-      message: "O arquivo VVIZ foi recebido e está sendo processado em background. Assine vviz_import_jobs via Realtime para acompanhar o progresso.",
-    }),
-    {
-      status:  202,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    },
+  const authClient = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_ANON_KEY')!,
+    { global: { headers: { Authorization: authHeader } } },
   );
+  const { data: userData, error: userErr } = await authClient.auth.getUser();
+  if (userErr || !userData?.user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const callerId = userData.user.id;
+
+  let body: VvizJobRequest;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: 'invalid-json' }), {
+      status: 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (!body?.storagePath || typeof body.storagePath !== 'string') {
+    return new Response(JSON.stringify({ error: 'storagePath required' }), {
+      status: 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Enforce per-user path scoping — the first path segment must equal the caller's uid.
+  // Matches the storage RLS convention used elsewhere (e.g. go-live-evidence).
+  const firstSegment = body.storagePath.split('/')[0];
+  if (firstSegment !== callerId) {
+    return new Response(JSON.stringify({ error: 'forbidden: storagePath must be under your user folder' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const jobId = body.jobId ?? crypto.randomUUID();
+
+  // Fire-and-forget: respond 202 immediately, keep processing alive past response.
+  EdgeRuntime.waitUntil(processInBackground(body, jobId));
+
+  return new Response(JSON.stringify({ jobId, status: 'accepted' }), {
+    status: 202,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
 });
+

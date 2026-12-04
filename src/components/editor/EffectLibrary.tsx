@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import CakeBuilder from './CakeBuilder';
-import { Search, ChevronDown, ChevronRight, Flame, Sparkles, Radio, Shapes, Wand2, Zap, Lightbulb, Droplets, Bomb, CandlestickChart as Candle, Waves, Box, GripVertical, Clock, MapPin, Ruler, List, LayoutGrid, Hash, Plus, RotateCw, Upload } from 'lucide-react';
+import { Search, ChevronDown, ChevronRight, Flame, Sparkles, Radio, Shapes, Wand2, Zap, Lightbulb, Droplets, Bomb, CandlestickChart as Candle, Waves, Box, GripVertical, Clock, MapPin, Ruler, List, LayoutGrid, Hash, Plus, RotateCw, Upload, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { TAIL_COMPONENTS_META } from '@/data/tailComponentCatalog';
 import { getFinaleEffects, FINALE_LIBRARIES_META } from '@/data/effectsLibraries';
 import { parseFweXml } from '@/data/fweImporter';
 import { useImportedFweStore } from '@/store/useImportedFweStore';
+import { useEquipmentStore, equipmentEffects } from '@/store/useEquipmentStore';
 import { cn } from '@/lib/utils';
 import { resolveEffectThumb } from '@/data/effectThumbnails';
 import { familyIconsForPart } from '@/data/effectFamilyIcons';
@@ -32,7 +33,12 @@ const FAMILY_ICONS: Partial<Record<EffectFamily, typeof Flame>> = {
   co2: Droplets, faiscas_frias: Sparkles, confete: Sparkles, atmosfera: Droplets, fontes: Waves,
   laser: Zap, luz: Lightbulb, drones: Radio,
 };
-const CATEGORIES = EFFECT_FAMILIES.map(f => ({ key: f.key, label: f.label, icon: FAMILY_ICONS[f.key] ?? Box, accent: f.accent }));
+// The user's own products (Hardware → equipamentos) get a drawer of their own, first.
+const MY_EQUIPMENT = 'meus-equipamentos';
+const CATEGORIES = [
+  { key: MY_EQUIPMENT, label: 'Meus equipamentos', icon: Package, accent: 'hsl(190, 70%, 58%)' },
+  ...EFFECT_FAMILIES.map(f => ({ key: f.key as string, label: f.label, icon: FAMILY_ICONS[f.key] ?? Box, accent: f.accent })),
+];
 const SOURCES: EffectSource[] = ['FXKontrol', 'Finale', 'FWsim', 'Showven', 'Lidu', 'Magic', 'Winda', 'Amazon', 'Importado'];
 
 
@@ -516,7 +522,7 @@ function EffectTableView({ effects }: { effects: Effect[] }) {
 export default function EffectLibrary() {
   const [search, setSearch] = useState('');
   const [vdlInput, setVdlInput] = useState('');
-  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['bombas']));
+  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set([MY_EQUIPMENT, 'bombas']));
   const [typeFilter, setTypeFilter] = useState<FilterType>('all');
   const [familyFilter, setFamilyFilter] = useState<Set<string>>(new Set());
   const [sourceFilter, setSourceFilter] = useState<EffectSource | 'all'>('all');
@@ -530,6 +536,8 @@ export default function EffectLibrary() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fweInputRef = useRef<HTMLInputElement>(null);
   const importedFweEffects = useImportedFweStore(s => s.effects);
+  const myEquipment = useEquipmentStore(s => s.items);
+  const myEquipmentEffects = useMemo(() => equipmentEffects(myEquipment), [myEquipment]);
   const addImportedFwe = useImportedFweStore(s => s.addOrReplace);
 
   const handleFweUpload = useCallback(async (files: FileList | null) => {
@@ -605,6 +613,7 @@ export default function EffectLibrary() {
     // Order: curated → shell presets → FWsim built-ins → 5 Finale libs (527 parts) →
     // user-uploaded → runtime-imported. First seen wins (curated retains authority).
     for (const e of [
+      ...myEquipmentEffects,
       ...EFFECT_LIBRARY,
       ...FINALE_SHELL_PRESET_EFFECTS,
       ...FWSIM_BUILTIN_EFFECTS,
@@ -619,7 +628,7 @@ export default function EffectLibrary() {
       merged.push(e);
     }
     return merged;
-  }, [importedFweEffects]);
+  }, [importedFweEffects, myEquipmentEffects]);
 
   const filteredEffects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -649,14 +658,15 @@ export default function EffectLibrary() {
   // Effects per drawer, ordered by caliber then name.
   const effectsByFamily = useMemo(() => {
     const groups = new Map<string, Effect[]>();
+    const mine = new Set(myEquipmentEffects.map(e => e.id));
     for (const e of filteredEffects) {
-      const fam = effectFamily(e);
+      const fam = mine.has(e.id) ? MY_EQUIPMENT : effectFamily(e);
       const list = groups.get(fam);
       if (list) list.push(e); else groups.set(fam, [e]);
     }
     for (const list of groups.values()) list.sort(compareEffectsForLibrary);
     return groups;
-  }, [filteredEffects]);
+  }, [filteredEffects, myEquipmentEffects]);
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     effectsByFamily.forEach((list, fam) => { counts[fam] = list.length; });

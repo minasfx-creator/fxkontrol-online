@@ -47,6 +47,7 @@ export {
   ContactShadowsLayer,
   DebugFeed,
   GlobalIlluminationController,
+  BurstLightProbeController,
   LensFlareController,
   GroundReflections,
 } from './LightingSystem';

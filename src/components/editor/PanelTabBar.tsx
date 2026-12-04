@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { Search, Star } from 'lucide-react';
 
-export type PanelId = 'library' | 'script' | 'wind' | 'racks' | 'addressing' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'chains' | 'groups' | 'scene' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'usb' | 'showven' | 'generative' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'qastudio' | 'fountains';
+export type PanelId = 'library' | 'rotation' | 'comms' | 'script' | 'wind' | 'racks' | 'addressing' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'chains' | 'groups' | 'scene' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'usb' | 'showven' | 'generative' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'qastudio' | 'fountains';
 
 /**
  * The editor's panels in eight categories. The desktop rail and the mobile
@@ -25,6 +25,7 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
     items: [
       { id: 'positions', label: 'Posições', icon: MapPin, shortcut: 'V' },
       { id: 'properties', label: 'Propriedades', icon: Settings2 },
+      { id: 'rotation', label: 'Rotação', icon: Orbit },
       { id: 'groups', label: 'Grupos', icon: Users },
       { id: 'chains', label: 'Chains', icon: Link2 },
       { id: 'labels', label: 'Etiquetas', icon: StickyNote },
@@ -62,6 +63,7 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
       { id: 'racks', label: 'Racks', icon: Package, shortcut: 'Z' },
       { id: 'addressing', label: 'Endereçamento', icon: Cpu, shortcut: 'P' },
       { id: 'showven', label: 'Showven™', icon: Sparkles },
+      { id: 'comms', label: 'Comunicação', icon: Radio },
     ],
   },
   {

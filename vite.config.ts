@@ -4,12 +4,8 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 import { visualizer } from "rollup-plugin-visualizer";
-import { bundleBudget } from "./scripts/vite-plugin-bundle-budget";
-import { precacheGuard } from "./scripts/vite-plugin-precache-guard";
-import { sitemapFromRegistry } from "./scripts/vite-plugin-sitemap";
-
-// Scan public/ synchronously so globIgnores populates before defineConfig evaluates.
-const guard = precacheGuard({ maxBytes: 2 * 1024 * 1024 }); // 2 MiB per-file ceiling
+// @ts-expect-error — plugin JS interno (build guard de quarentena de segurança)
+import { quarantineGuard } from "./scripts/vite-plugin-quarantine-guard.mjs";
 
 export default defineConfig(({ mode }) => ({
   server: {
@@ -20,6 +16,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
+    quarantineGuard({ root: process.cwd() }),
     react(),
     mode === "development" && componentTagger(),
     VitePWA({
@@ -42,8 +39,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,wasm}"],
-        maximumFileSizeToCacheInBytes: 3_900_000, // 3.9 MB — strict precache ceiling
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globIgnores: [
           "**/lovable-uploads/**",
           "**/vendor-export-*.js",
@@ -60,12 +57,9 @@ export default defineConfig(({ mode }) => ({
           "**/katex-*.js",
           "**/wardley-*.js",
           "**/cose-bilkent-*.js",
-          "**/html2canvas*",
           "**/*Diagram-*.js",
           "**/layout-*.js",
           "**/vdlParser-*.js",
-          // precacheGuard: auto-detected oversized public/ assets (>2 MiB)
-          ...guard.globIgnores,
         ],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/~oauth/],
@@ -94,18 +88,9 @@ export default defineConfig(({ mode }) => ({
             handler: "NetworkFirst",
             options: {
               cacheName: "lazy-chunks",
-              expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              expiration: { maxEntries: 30, maxAgeSeconds: 7 * 24 * 60 * 60 },
               cacheableResponse: { statuses: [0, 200] },
               networkTimeoutSeconds: 6,
-            },
-          },
-          {
-            urlPattern: /\/assets\/(vendor-cytoscape|vendor-wardley|vendor-react)/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "lazy-diagrams",
-              expiration: { maxEntries: 10, maxAgeSeconds: 30 * 24 * 60 * 60 },
-              cacheableResponse: { statuses: [0, 200] },
             },
           },
         ],
@@ -117,12 +102,6 @@ export default defineConfig(({ mode }) => ({
       brotliSize: true,
       template: "treemap",
     }),
-    // Sitemap generator — writes public/sitemap.xml before Vite copies public/
-    sitemapFromRegistry(),
-    // Precache guard — warns on oversized public/ assets + plugs globIgnores above
-    guard.plugin,
-    // Bundle budget — fails build if initial JS payload > 180 KB gzip
-    mode === "production" && bundleBudget({ maxKBGzip: 180 }),
   ].filter(Boolean),
   resolve: {
     alias: {

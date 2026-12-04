@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useDisplayStore } from '@/store/useDisplayStore';
 import { beaconAt, visibleBeacons } from './PositionBeacons';
 
 export const useBoxSelectStore = create<{ touchBox: boolean; setTouchBox: (on: boolean) => void }>(set => ({
@@ -30,7 +31,8 @@ export default function BoxSelectOverlay() {
 
   useEffect(() => {
     const canvasEl = () => document.querySelector('[data-sky-canvas] canvas') as HTMLCanvasElement | null;
-    const setControls = (boxing: boolean) => window.dispatchEvent(new CustomEvent('box-select-active', { detail: boxing }));
+    // Freezes the camera while a box is drawn (OrbitControls read this flag).
+    const setControls = (boxing: boolean) => useDisplayStore.getState().setBoxSelectActive(boxing);
 
     const onDown = (e: PointerEvent) => {
       const canvas = canvasEl();

@@ -20,6 +20,18 @@ import { rgbToNearestVdl } from '@/lib/vdlQuantizer';
 
 let _byId: Map<string, Effect> | null = null;
 let _ledCache: Map<string, Effect> | null = null;
+/** User-owned effects (e.g. "Meus equipamentos"), resolved before any catalog. */
+let _runtime: Map<string, Effect> = new Map();
+
+/** Replace the user-owned runtime effects (ids must be unique, e.g. `eq-…`). */
+export function setRuntimeEffects(list: readonly Effect[]): void {
+  _runtime = new Map(list.filter((e) => e && e.id).map((e) => [e.id, e]));
+  _ledCache = null;
+}
+
+export function getRuntimeEffects(): Effect[] {
+  return Array.from(_runtime.values());
+}
 
 function buildIndex(): Map<string, Effect> {
   const map = new Map<string, Effect>();
@@ -48,11 +60,11 @@ function index(): Map<string, Effect> {
 
 export function findEffectById(id: string | undefined | null): Effect | undefined {
   if (!id) return undefined;
-  return index().get(id);
+  return _runtime.get(id) ?? index().get(id);
 }
 
 export function getAllEffects(): Effect[] {
-  return Array.from(index().values());
+  return [..._runtime.values(), ...index().values()];
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {

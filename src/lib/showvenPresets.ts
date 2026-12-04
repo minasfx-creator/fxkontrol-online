@@ -120,6 +120,11 @@ export const SHOWVEN_FLAMERS: ShowvenFlamerPreset[] = [
     fuelCapacityL: 5.3, burnTimeMin: 12, dmxChannels: 4, weightKg: 15, ipRating: 'IP54',
     description: 'Compact single-color LPG flame projector',
   },
+  {
+    id: 'waveflamer', name: 'Waveflamer', maxHeightM: 8, nozzles: 1, colorCount: 0,
+    fuelCapacityL: 6, burnTimeMin: 10, dmxChannels: 6, weightKg: 17, ipRating: 'IP54',
+    description: 'Showven Waveflamer — 6CH DMX, cascadeable in series (DMX in ← DMX out), 120Ω terminator required',
+  },
 ];
 
 // ── Sparkulars ──────────────────────────────────────────────────────

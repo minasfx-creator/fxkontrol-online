@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, Component, type ReactNode, type ErrorInfo } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef, Component, type ReactNode, type ErrorInfo } from 'react';
 import { commandBus } from '@/core/command/CommandBus';
 import { useSearchParams } from 'react-router-dom';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -15,6 +15,7 @@ import { type MobileTab } from '@/components/editor/MobileTabBar';
 // ── Critical-path (static): shell chrome loaded immediately ──
 import Toolbar from '@/components/editor/Toolbar';
 import CrashRecoveryBanner from '@/components/editor/CrashRecoveryBanner';
+import SafetyQuarantineBanner from '@/components/editor/SafetyQuarantineBanner';
 import BoxSelectOverlay from '@/components/editor/BoxSelectOverlay';
 import RadialMenu from '@/components/editor/RadialMenu';
 import EngineProvider from '@/orchestration/EngineProvider';
@@ -102,7 +103,9 @@ const FlightCheckTab = lz(() => import('@/components/editor/safety/FlightCheckTa
 const TakeoffGridPanel = lz(() => import('@/components/editor/TakeoffGridPanel'));
 const TransitionPlannerPanel = lz(() => import('@/components/editor/TransitionPlannerPanel'));
 const LaserControlPanel = lz(() => import('@/components/editor/LaserControlPanel'));
-const USBConnectionPanel = lz(() => import('@/components/editor/USBConnectionPanel'));
+const UnifiedConnectPanel = lz(() => import('@/components/editor/connect/UnifiedConnectPanel'));
+const RotationPanel = lz(() => import('@/components/editor/RotationDock').then(m => ({ default: m.RotationDockBody })));
+const CommsPanel = lz(() => import('@/components/editor/CommsDock').then(m => ({ default: m.CommsDockBody })));
 const ShowvenEquipmentPanel = lz(() => import('@/components/editor/ShowvenEquipmentPanel'));
 const GenerativeEffectsPanel = lz(() => import('@/components/editor/GenerativeEffectsPanel'));
 const ShowPreviewPanel = lz(() => import('@/components/editor/ShowPreviewPanel'));
@@ -119,7 +122,6 @@ const ConnectionManagerPanel = lz(() => import('@/components/editor/ConnectionMa
 const RadioControlPanel = lz(() => import('@/components/editor/RadioControlPanel'));
 const MA3ControlPanel = lz(() => import('@/components/editor/MA3ControlPanel'));
 const SACNMonitorPanel = lz(() => import('@/components/editor/SACNMonitorPanel'));
-const EasyConnectPanel = lz(() => import('@/components/editor/EasyConnectPanel'));
 
 const SkyCanvas = lazy(() =>
   import('@/components/editor/SkyCanvas').catch((err) => {
@@ -180,6 +182,42 @@ function CanvasLoader() {
 // Drop extensions and logic moved to useViewportDrop hook
 
 
+
+/* ══ Drop overlay isolado — mantém o estado de drag fora do shell (zero re-render global) ══ */
+function DragDropOverlay() {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const { onDragOver, onDragLeave, onDrop } = useViewportDrop(setIsDragOver);
+
+  useEffect(() => {
+    const over = (e: DragEvent) => onDragOver(e as any);
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setIsDragOver(false);
+      else onDragLeave({ ...(e as any), currentTarget: document.body } as any);
+    };
+    const drop = (e: DragEvent) => onDrop(e as any);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [onDragOver, onDragLeave, onDrop]);
+
+  if (!isDragOver) return null;
+
+  return (
+    <div className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
+      <div className="flex flex-col items-center gap-2 text-primary">
+        <Upload className="h-10 w-10 animate-bounce" />
+        <p className="text-sm font-semibold">Solte o arquivo para importar</p>
+      </div>
+    </div>
+  );
+}
+
+
 /* ══════════════════════════════════════════════════════════════════
    INDEX — Immersive Full-Viewport Layout
    ══════════════════════════════════════════════════════════════════ */
@@ -194,7 +232,6 @@ function Index() {
   const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
   const [smartScriptOpen, setSmartScriptOpen] = useState(false);
   const [mobilePanelHeight, setMobilePanelHeight] = useState<'collapsed' | 'half' | 'full'>('collapsed');
-  const [isDragOver, setIsDragOver] = useState(false);
   const [remoteMode, setRemoteMode] = useState<'cloud' | 'wifi-auto'>('cloud');
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const [viewportMaximized, setViewportMaximized] = useState(false);
@@ -233,9 +270,6 @@ function Index() {
     onOpenPositionEditor: openPositionsPanel,
   });
 
-  // Drag-drop (extracted to hook)
-  const { onDragOver, onDragLeave, onDrop } = useViewportDrop(setIsDragOver);
-
   // Deep-link: auto-open panel from ?panel= query param
   useEffect(() => {
     const panelParam = searchParams.get('panel');
@@ -265,10 +299,20 @@ function Index() {
 
   // Heights the toolbar and the timeline take, for every part of the layout
   // (and the assistant button outside it) to read.
+  // The top bar grows when a banner (quarantine, crash recovery) shows.
+  const [topBarH, setTopBarH] = useState(56);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = topBarRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopBarH(Math.round(el.getBoundingClientRect().height) || 56));
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   const layoutVars = useMemo(() => ({
-    '--fxk-top-h': '56px',
+    '--fxk-top-h': `${topBarH}px`,
     '--fxk-timeline-h': viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
-  }) as React.CSSProperties, [viewportMaximized, timelineCollapsed]);
+  }) as React.CSSProperties, [viewportMaximized, timelineCollapsed, topBarH]);
   useEffect(() => {
     if (isMobile) return;
     const root = document.documentElement.style;
@@ -278,7 +322,7 @@ function Index() {
 
   const handleLocationSelected = useCallback((location: { name: string; lat: number; lng: number }) => {
     useProjectStore.getState().setGpsOrigin({ lat: location.lat, lng: location.lng, heading: 0, altitude: 0 });
-    window.dispatchEvent(new CustomEvent('box-select-active', { detail: false }));
+    useDisplayStore.getState().setBoxSelectActive(false);
     setAppPhase('editor');
     setShowGeoSetup(false);
   }, []);
@@ -303,6 +347,8 @@ function Index() {
     return (
       <>
         {activePanel === 'library' && <EffectLibrary />}
+        {activePanel === 'rotation' && <div className="p-3"><RotationPanel /></div>}
+        {activePanel === 'comms' && <div className="p-3"><CommsPanel /></div>}
         {activePanel === 'positions' && <PositionWindow onClose={() => setActivePanel(null)} />}
         {activePanel === 'properties' && <PropertiesPanel />}
         {activePanel === 'fountains' && <FountainPanel onClose={() => setActivePanel(null)} />}
@@ -352,7 +398,7 @@ function Index() {
         {activePanel === 'takeoffgrid' && <TakeoffGridPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'transitions' && <TransitionPlannerPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'lasercontrol' && <LaserControlPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'usb' && <USBConnectionPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'usb' && <UnifiedConnectPanel initialTab="usb" onClose={() => setActivePanel(null)} />}
         {activePanel === 'showven' && <ShowvenEquipmentPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'generative' && <GenerativeEffectsPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'showpreview' && <ShowPreviewPanel onClose={() => setActivePanel(null)} />}
@@ -369,9 +415,8 @@ function Index() {
         {activePanel === 'radio' && <RadioControlPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'ma3' && <MA3ControlPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'sacnmonitor' && <SACNMonitorPanel onClose={() => setActivePanel(null)} />}
-        {activePanel === 'easyconnect' && <EasyConnectPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'easyconnect' && <UnifiedConnectPanel initialTab="discover" onClose={() => setActivePanel(null)} />}
         {activePanel === 'qastudio' && <QAStudioPanel onClose={() => setActivePanel(null)} />}
-        
       </>
     );
   };
@@ -401,7 +446,7 @@ function Index() {
     return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-background">
         <div className="absolute inset-0 w-full h-full">
-          <CanvasErrorBoundary><Suspense fallback={<CanvasLoader />}><SkyCanvas key="mobile-skycanvas" /></Suspense></CanvasErrorBoundary>
+          <CanvasErrorBoundary><Suspense fallback={<CanvasLoader />}><SkyCanvas /></Suspense></CanvasErrorBoundary>
           <BoxSelectOverlay />
         </div>
 
@@ -466,15 +511,13 @@ function Index() {
   const viewportLeft = viewportMaximized ? 0 : RAIL_WIDTH + (activePanel ? SIDE_PANEL_WIDTH : 0);
   return (
     <div className="absolute inset-0 overflow-hidden bg-background" style={layoutVars}>
+      <h1 className="sr-only">Editor 3D de shows profissionais de pirotecnia e drones — FX KONTROL</h1>
       <EngineProvider />
       {/* ─── 3D viewport: the free area ────────────── */}
       <div
         className="absolute z-0 br2049-atmosphere"
         style={{ position: 'absolute', top: 'var(--fxk-top-h)', left: viewportLeft, right: 0, bottom: 'var(--fxk-timeline-h)' }}
         data-viewport-safe-area
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
       >
         <CanvasErrorBoundary>
           <Suspense fallback={<CanvasLoader />}>
@@ -486,18 +529,12 @@ function Index() {
           <ShowStarterGuide />
           <AddPositionWizardHost />
         </Suspense>
-        {isDragOver && (
-          <div className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
-            <div className="flex flex-col items-center gap-2 text-primary">
-              <Upload className="h-10 w-10 animate-bounce" />
-              <p className="text-sm font-semibold">Solte o arquivo para importar</p>
-            </div>
-          </div>
-        )}
+        <DragDropOverlay />
       </div>
 
       {/* ─── Top bar ─────────────────────────────── */}
-      <div className="absolute top-0 left-0 right-0 z-50">
+      <div ref={topBarRef} className="absolute top-0 left-0 right-0 z-50">
+        <SafetyQuarantineBanner />
         <CrashRecoveryBanner />
         <Toolbar onOpenPanel={(id) => setActivePanel(id === 'effects' ? 'library' : id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
       </div>

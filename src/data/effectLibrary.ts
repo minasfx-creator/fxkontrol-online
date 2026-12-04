@@ -64,6 +64,12 @@ export interface Effect {
   colorPhases?: Array<{ at: number; hex: string; modifier?: 'strobe' | 'crackle' | 'glitter' | 'charcoal' }>;
   /** Where caliber came from: 'xml' explicit, 'inferred' from filename, or 'unknown'. */
   caliberSource?: 'xml' | 'inferred' | 'unknown';
+  /** Real launch velocity (m/s) from the operator's equipment or cue programming. */
+  muzzleVelocity?: number;
+  /** Explicit break height (m); when set, the renderer uses it instead of the caliber table. */
+  breakHeightMeters?: number;
+  /** Explicit burn time (s); when set, the renderer uses it instead of the typed lifetime. */
+  burnTimeSeconds?: number;
 }
 
 export const EFFECT_LIBRARY: Effect[] = [
@@ -87,7 +93,7 @@ export const EFFECT_LIBRARY: Effect[] = [
   { id: 'shell-13', name: 'Kamuro 12"', category: 'morteiros', type: 'firework', color: '#FFD700', duration: 12, cost: 220, icon: '👑', partType: 'shell', caliber: 12, heightMeters: 250, prefire: 6.0, pattern: 'kamuro', safetyDistance: 350 },
   { id: 'shell-14', name: 'Palm 8"', category: 'morteiros', type: 'firework', color: '#FF6347', duration: 6.5, cost: 60, icon: '🌴', partType: 'shell', caliber: 8, heightMeters: 160, prefire: 4.0, pattern: 'palm', safetyDistance: 210 },
   { id: 'shell-15', name: 'Heart Shell 4"', category: 'morteiros', type: 'firework', color: '#FF69B4', duration: 3, cost: 30, icon: '❤️', partType: 'shell', caliber: 4, heightMeters: 80, prefire: 2.0, pattern: 'heart', safetyDistance: 100 },
-  { id: 'shell-16', name: 'Smiley Shell 5"', category: 'morteiros', type: 'firework', color: '#FFD700', duration: 3.5, cost: 35, icon: '😊', partType: 'shell', caliber: 5, heightMeters: 100, prefire: 2.5, pattern: 'peony', safetyDistance: 140 },
+  { id: 'shell-16', name: 'Smiley Shell 5"', category: 'morteiros', type: 'firework', color: '#FFD700', duration: 3.5, cost: 35, icon: '😊', partType: 'shell', caliber: 5, heightMeters: 100, prefire: 2.5, pattern: 'smiley', safetyDistance: 140 },
   { id: 'shell-17', name: 'Dahlia 6"', category: 'morteiros', type: 'firework', color: '#DA70D6', duration: 5, cost: 38, icon: '🌸', partType: 'shell', caliber: 6, heightMeters: 120, prefire: 3.0, pattern: 'dahlia', safetyDistance: 175 },
   { id: 'shell-18', name: 'Strobe Shell 4"', category: 'morteiros', type: 'firework', color: '#FFFFFF', duration: 4, cost: 22, icon: '⚡', partType: 'shell', caliber: 4, heightMeters: 80, prefire: 2.0, pattern: 'strobe', safetyDistance: 100 },
   { id: 'shell-19', name: 'Multi-Break 6"', category: 'morteiros', type: 'firework', color: '#FF4500', duration: 6, cost: 45, icon: '💥', partType: 'shell', caliber: 6, heightMeters: 120, prefire: 3.0, pattern: 'peony', safetyDistance: 175, numDevices: 3 },

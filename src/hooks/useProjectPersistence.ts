@@ -4,6 +4,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import type { TimelineItem } from '@/types/projectTypes';
+import { cueProgrammingToJson, cueProgrammingFromJson } from '@/lib/pyroEquipment';
 
 /** Cue fields stored in their own columns; everything else goes in `extra`. */
 const TIMELINE_COLUMNS = new Set(['id', 'effectId', 'startTime', 'trackIndex', 'position', 'positionId', 'positionName', 'notes']);
@@ -112,6 +113,7 @@ export function useProjectPersistence() {
             // Firing address, caliber, aim, chain, fountain… (see migration
             // 20261204120000_timeline_items_extra).
             extra: timelineExtra(item),
+            programming: cueProgrammingToJson(item),
           }));
           // The generated table types predate the `extra` column.
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -203,6 +205,7 @@ export function useProjectPersistence() {
             positionId: item.position_id || undefined,
             positionName: item.position_name || undefined,
             notes: item.notes || undefined,
+            ...cueProgrammingFromJson((item as { programming?: unknown }).programming),
           });
         }
       }

@@ -42,6 +42,12 @@ export interface TimelineItem {
   fountain?: FountainCueParams;
   /** Firing-system output wired to this cue (Endereçamento). Saved with the show. */
   fireAddress?: FireAddress;
+  /** Per-cue programming: caliber in mm (overrides the effect). */
+  caliberOverrideMm?: number;
+  /** Per-cue programming: launch velocity in m/s (sets break height + lift time). */
+  velocityOverride?: number;
+  /** Per-cue programming: burn time in seconds. */
+  burnTimeOverride?: number;
 }
 
 /** Where a cue is wired: module (field box), slat and pin on that slat. */
@@ -142,6 +148,18 @@ export interface Trajectory {
 export type EditorMode = 'select' | 'add-pyro' | 'add-drone' | 'add-fountain' | 'add-waypoint' | 'adjust-angles';
 export type SelectionMode = 'positions' | 'events' | 'both';
 
+/**
+ * Per-formation orientation hint. Backward-compatible: when absent, the
+ * materializer falls back to 'horizontal' (legacy behaviour).
+ *  - 'horizontal': points live on the XZ plane at altitude `height` (ground-parallel)
+ *  - 'vertical':   points live on the XY plane (z drives world-Y, audience-facing wall)
+ *  - tilted:       pitch around X (-90..+90, 0 = vertical), yaw around Y, depth in Z
+ */
+export type FormationOrientation =
+  | 'horizontal'
+  | 'vertical'
+  | { pitchDeg: number; yawDeg?: number; depth?: number };
+
 export interface DroneFormation {
   id: string;
   formationType: string;
@@ -156,7 +174,10 @@ export interface DroneFormation {
   color: string;
   endColor?: string;
   colorTransition?: 'instant' | 'linear' | 'pulse' | 'rainbow' | 'wave' | 'rgb_cycle' | 'cascade' | 'sparkle';
+  /** 2D points in formation-local frame. Interpretation depends on `orientation`. */
   points: { x: number; z: number }[];
+  /** Optional orientation hint (default: 'horizontal'). */
+  orientation?: FormationOrientation;
 }
 
 export interface CueMarker {
