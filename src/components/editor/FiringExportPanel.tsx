@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { Download, FileDown, Search, X, ChevronDown, ChevronUp, Globe, MapPin, FileText, Upload, Zap, CheckCircle2, Wifi, Usb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,7 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useFireOneHardware } from '@/hooks/useFireOneHardware';
-import { FIRING_SYSTEMS, type FiringSystem } from '@/lib/firingSystemExports';
+import { FIRING_SYSTEMS, validateForSystem, type FiringSystem } from '@/lib/firingSystemExports';
+import { buildFiringCues } from '@/lib/firingCues';
+import type { UltraFireCueData } from '@/lib/fireoneProtocol';
 import { downloadFile, exportFormationsToKML } from '@/lib/exportEngine';
 import { downloadKMZ, downloadAnimatedKML } from '@/lib/kmzExporter';
 import { exportSkyc, downloadSkycFile, exportShowCSV, exportVideoChoreoSkyc } from '@/lib/skycExporter';
@@ -36,16 +38,37 @@ export default function FiringExportPanel({ onClose }: { onClose: () => void }) 
     s.format.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleExport = useCallback((sys: FiringSystem) => {
+  // FireOne cues as the modules will hold them: wired addresses, 32 per module.
+  const fireOneScript = useMemo(
+    () => buildFiringCues(items, positions, { pinsPerSlat: 32, maxModulePin: 32 }),
+    [items, positions],
+  );
+  const expandedCheck = useMemo(() => {
+    const sys = FIRING_SYSTEMS.find(s => s.id === expandedSystem);
+    return sys ? validateForSystem(sys, items, positions) : null;
+  }, [expandedSystem, items, positions]);
+
+  /** Download a script; a script with errors would misfire in the field, so it is not written. */
+  const handleExport = useCallback((sys: FiringSystem, quiet = false): boolean => {
+    const check = validateForSystem(sys, items, positions);
+    if (check.errors > 0) {
+      const first = check.issues.find(i => i.level === 'error');
+      if (!quiet) toast.error(`${sys.name}: ${check.errors} erro(s) — script não exportado. ${first?.message ?? ''}`, { duration: 8000 });
+      return false;
+    }
     try {
       const content = sys.exportFn(items, positions);
       const filename = `${projectName.replace(/\s+/g, '_')}_${sys.id}.${sys.fileExt}`;
       downloadFile(content, filename, sys.mimeType);
-      toast.success(`Exported to ${sys.name} format`);
+      if (!quiet) toast.success(`${sys.name}: ${check.cues.length} cues exportados${check.warnings ? ` · ${check.warnings} aviso(s)` : ''}`);
+      return true;
     } catch (err) {
-      toast.error(`Export failed: ${(err as Error).message}`);
+      if (!quiet) toast.error(`Export failed: ${(err as Error).message}`);
+      return false;
     }
   }, [items, positions, projectName]);
+
+  const fireOneModules = useMemo(() => [...new Set(fireOneScript.cues.map(c => c.module))].sort((a, b) => a - b), [fireOneScript]);
 
   const grouped = {
     '🇺🇸 Americas': filtered.filter(s => ['🇺🇸', '🇧🇷', '🌐'].includes(s.country)),
@@ -86,17 +109,18 @@ export default function FiringExportPanel({ onClose }: { onClose: () => void }) 
               size="sm" variant="outline"
               className="w-full h-7 text-[10px] border-green-500/30 text-green-400 hover:bg-green-500/10"
               onClick={() => {
-                // Verify that exported module addresses match discovered modules
+                // The show's modules (wired addresses) against the modules that answered.
                 const discoveredAddrs = new Set(Array.from(hardware.modules.keys()));
-                const usedModules = new Set(items.map((_, i) => Math.floor(i / 32) + 1));
-                const missing = [...usedModules].filter(m => !discoveredAddrs.has(m));
-                if (missing.length > 0) {
-                  toast.warning(`Módulos não encontrados no hardware: ${missing.join(', ')}`);
+                const missing = fireOneModules.filter(m => !discoveredAddrs.has(m));
+                if (fireOneScript.errors > 0) {
+                  toast.error(fireOneScript.issues.find(i => i.level === 'error')?.message ?? 'Endereçamento com erros');
+                } else if (missing.length > 0) {
+                  toast.warning(`Módulos do show sem resposta no hardware: ${missing.join(', ')}`);
                 } else {
-                  toast.success(`Addressing verificado: ${usedModules.size} módulo(s) OK`);
+                  toast.success(`Endereçamento verificado: ${fireOneModules.length} módulo(s) respondendo`);
                 }
               }}
-              disabled={items.length === 0}
+              disabled={fireOneScript.cues.length === 0}
             >
               <CheckCircle2 className="w-3 h-3 mr-1" />
               Verify Addressing
@@ -105,25 +129,37 @@ export default function FiringExportPanel({ onClose }: { onClose: () => void }) 
               size="sm"
               className="w-full h-7 text-[10px] bg-green-600 hover:bg-green-700 text-white"
               onClick={async () => {
+                // Download the script into the modules (UltraFire) and ask them to
+                // verify it. Nothing fires here; the controller starts the show.
+                if (fireOneScript.errors > 0) {
+                  toast.error(fireOneScript.issues.find(i => i.level === 'error')?.message ?? 'Script com erros');
+                  return;
+                }
+                const discoveredAddrs = new Set(Array.from(hardware.modules.keys()));
+                const missing = fireOneModules.filter(m => !discoveredAddrs.has(m));
+                if (missing.length > 0) {
+                  toast.error(`Módulos do show sem resposta: ${missing.join(', ')} — nada foi enviado.`);
+                  return;
+                }
+                const byModule = new Map<number, UltraFireCueData[]>();
+                for (const c of fireOneScript.cues) {
+                  const list = byModule.get(c.module) ?? [];
+                  list.push({ igniterPos: c.modulePin, timecodeMs: Math.round(c.fireTime * 1000), durationMs: 500, priority: 0 });
+                  byModule.set(c.module, list);
+                }
+                const code = 1000 + Math.floor(Math.random() * 9000);
                 try {
-                  // Send cue sequence to modules via timecode-synced fire commands
-                  for (const [i, item] of items.entries()) {
-                    const moduleAddr = Math.floor(i / 32) + 1;
-                    const pin = (i % 32) + 1;
-                    // This programs the sequence timing for auto-fire mode
-                    if (hardware.modules.has(moduleAddr)) {
-                      await hardware.syncTimecode(Math.round(item.startTime * 1000));
-                    }
-                  }
-                  toast.success(`Sequência enviada: ${items.length} cues → ${hardware.modules.size} módulos`);
+                  hardware.enableUltraFire(String(code));
+                  await hardware.downloadToModules(byModule, code);
+                  toast.success(`Script enviado: ${fireOneScript.cues.length} cues → ${byModule.size} módulo(s). Confira a verificação de cada módulo (código ${code}) antes de armar.`, { duration: 8000 });
                 } catch (err) {
-                  toast.error(`Upload falhou: ${(err as Error).message}`);
+                  toast.error(`Envio falhou: ${(err as Error).message}`);
                 }
               }}
-              disabled={items.length === 0}
+              disabled={fireOneScript.cues.length === 0 || hardware.ultraFireDownloading}
             >
               <Upload className="w-3 h-3 mr-1" />
-              Upload to Hardware ({items.length} cues)
+              {hardware.ultraFireDownloading ? 'Enviando…' : `Enviar script aos módulos (${fireOneScript.cues.length} cues)`}
             </Button>
           </div>
         </div>
@@ -171,13 +207,33 @@ export default function FiringExportPanel({ onClose }: { onClose: () => void }) 
                   </button>
                   {expandedSystem === sys.id && (
                     <div className="mt-1 px-2 py-2 bg-surface-1/30 rounded border border-border/20">
-                      <div className="text-[9px] text-muted-foreground mb-2">
-                        Format: {sys.format} • Extension: .{sys.fileExt} • Pins/Slat: {sys.pinsPerSlat}
+                      <div className="text-[9px] text-muted-foreground mb-1">
+                        Format: {sys.format} • Extension: .{sys.fileExt} • {sys.pinsPerSlat} saídas/módulo
                       </div>
+                      <div className="text-[9px] text-muted-foreground mb-2">
+                        {sys.timeColumn === 'fire'
+                          ? 'Tempo do script = ignição (o mesmo instante do simulador).'
+                          : 'Tempo do script = efeito no céu; o sistema dispara antes, pelo prefire de cada cue.'}
+                      </div>
+                      {expandedCheck && (
+                        <div className={cn(
+                          'mb-2 rounded border p-1.5 text-[9px] space-y-0.5',
+                          expandedCheck.errors > 0 ? 'border-red-500/40 bg-red-500/5' : expandedCheck.warnings > 0 ? 'border-amber-500/40 bg-amber-500/5' : 'border-green-500/40 bg-green-500/5',
+                        )} data-testid="firing-readiness">
+                          <div className="font-bold">
+                            {expandedCheck.errors > 0
+                              ? `✖ ${expandedCheck.errors} erro(s) — corrija antes de exportar`
+                              : `✔ ${expandedCheck.cues.length} cues prontos${expandedCheck.warnings ? ` · ${expandedCheck.warnings} aviso(s)` : ''}`}
+                          </div>
+                          {expandedCheck.issues.slice(0, 6).map((i, k) => (
+                            <div key={k} className={i.level === 'error' ? 'text-red-400' : 'text-amber-400'}>• {i.message}</div>
+                          ))}
+                        </div>
+                      )}
                       <Button
                         size="sm" className="w-full h-7 text-[10px]"
                         onClick={() => handleExport(sys)}
-                        disabled={items.length === 0}
+                        disabled={items.length === 0 || (expandedCheck?.errors ?? 0) > 0}
                       >
                         <Download className="w-3 h-3 mr-1" />
                         Export .{sys.fileExt}
@@ -367,8 +423,9 @@ export default function FiringExportPanel({ onClose }: { onClose: () => void }) 
         <Button
           variant="outline" size="sm" className="w-full h-7 text-[10px]"
           onClick={() => {
-            FIRING_SYSTEMS.forEach(sys => handleExport(sys));
-            toast.success('Exported to all systems!');
+            const failed = FIRING_SYSTEMS.filter(sys => !handleExport(sys, true));
+            if (failed.length === 0) toast.success(`${FIRING_SYSTEMS.length} scripts exportados`);
+            else toast.error(`${FIRING_SYSTEMS.length - failed.length} exportados; com erros (não exportados): ${failed.map(f => f.name).join(', ')}`, { duration: 8000 });
           }}
           disabled={items.length === 0}
         >

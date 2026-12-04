@@ -7,7 +7,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
-import { enrichEffectFromFwe } from '@/data/finalePresetEnrichment';
 import {
   resolveMinePresetId,
   resolveCakeShotPresetId,
@@ -20,7 +19,6 @@ import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { useLOD } from '@/hooks/useLOD';
 import { getLiftTime, getBreakHeight, getRocketApogee, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
-import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
 import { updateFrustum, isSphereInFrustum } from '@/lib/frustumCuller';
 import { clampNiagaraHDR, getNiagaraBudgets } from '@/lib/niagaraBlenderRules';
@@ -31,7 +29,6 @@ import { getAtlasTempKAtTNorm } from '@/render_ultra/fireworks/effectFrameAtlas'
 import { useSfxEngine, resumeSfxContext } from '@/hooks/useSfxEngine';
 import {
   hexToCompound,
-  getEffectById,
   getWindForce,
   getWindAtPosition,
   getAdaptiveExposure,
@@ -68,7 +65,7 @@ import {
 } from '../effects';
 import { DEFAULT_PUMP_RAMP_S } from '@/lib/fountainPhysics';
 import { fountainCueSpan, resolveFountainCue } from '@/lib/fountainCues';
-import { withCaliber } from '@/lib/effectCaliber';
+import { resolveCueEffect } from '@/lib/cueEffect';
 import { CO2_PROFILE, FLAME_PROFILE, gasJetSpan } from '@/lib/gasJetPhysics';
 import { gasJetKindOf } from '@/lib/gasJetCues';
 import GasJetEffect from '@/components/editor/effects/GasJetEffect';
@@ -1734,63 +1731,9 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
     const humidityFactor = 1 - sceneSettings.humidity * 0.3;
 
     return timelineItems.map((item) => {
-      let effect = getEffectById(item.effectId);
-
-      if (!effect && item.effectId.startsWith('vdl-')) {
-        const vdlText = item.notes?.match(/VDL:\s*([^|]+)/i)?.[1]?.trim();
-        if (vdlText) {
-          const parsed = parseVDL(vdlText);
-          if (parsed.valid) {
-            effect = {
-              ...vdlToEffect(parsed),
-              id: item.effectId,
-              icon: '🎆',
-              type: 'firework',
-              partType: parsed.partType as (typeof EFFECT_LIBRARY)[number]['partType'],
-              duration: Math.max(0.8, parsed.duration),
-            } as (typeof EFFECT_LIBRARY)[number];
-          }
-        }
-      }
-
-      if (effect && effect.vdl && !item.effectId.startsWith('vdl-')) {
-        const parsed = parseVDL(effect.vdl);
-        if (parsed.valid) {
-          const vdlDerived = vdlToEffect(parsed);
-          // The manufacturer's declared size, height and device type win over
-          // what the VDL text implies: "Flame Projector" parsed as a 55 m
-          // effect and "CO2 Jet" as a shell. VDL still adds the look (colours,
-          // pattern, trails…).
-          effect = {
-            ...effect,
-            caliber: effect.caliber || vdlDerived.caliber,
-            heightMeters: effect.heightMeters || vdlDerived.heightMeters,
-            prefire: vdlDerived.prefire ?? effect.prefire,
-            partType: (effect.partType || vdlDerived.partType) as (typeof EFFECT_LIBRARY)[number]['partType'],
-            pattern: vdlDerived.pattern || effect.pattern,
-            shotCount: vdlDerived.shotCount || effect.shotCount,
-            angleOffset: vdlDerived.angleOffset ?? effect.angleOffset,
-            trailType: vdlDerived.trailType || effect.trailType,
-            noTrail: vdlDerived.noTrail ?? effect.noTrail,
-            secondaryColor: vdlDerived.secondaryColor || effect.secondaryColor,
-            colorTransition: vdlDerived.colorTransition || effect.colorTransition,
-            hasPistil: vdlDerived.hasPistil ?? effect.hasPistil,
-            pistilColor: vdlDerived.pistilColor || effect.pistilColor,
-            firingPattern: vdlDerived.firingPattern || effect.firingPattern,
-            impliesTrail: vdlDerived.impliesTrail ?? effect.impliesTrail,
-            niagaraProfile: vdlDerived.niagaraProfile || effect.niagaraProfile,
-          } as typeof effect;
-        }
-      }
-
+      // Same resolution as the firing-script export: VDL, FWE palette, caliber.
+      const effect = resolveCueEffect(item);
       if (!effect) return null;
-
-      // Overlay .fwe-derived palette/shotCount + normalize pattern aliases
-      // (multibreak→multi_break, dragonegg→dragon_egg, …) so FireworkBurst
-      // dispatches the correct geometry case at the correct time.
-      effect = enrichEffectFromFwe(effect);
-      // Caliber picked for this cue (library chips / Properties) resizes the effect.
-      effect = withCaliber(effect, item.caliberOverride);
 
       let resolvedPos = item.position;
       let launchHeading = 0;

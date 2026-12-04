@@ -88,7 +88,9 @@ export const DEFAULT_ASCII_FRAMING: IcetSerialFraming = {
     const line = str.slice(0, nl).trim();
     const consumed = nl + 1;
     const m = /^VER\s+(.+)$/i.exec(line);
-    return { version: m ? m[1] : line, consumed };
+    // Uma resposta que não é "VER …" não prova que há um ICET do outro lado.
+    if (!m) return { consumed };
+    return { version: m[1], consumed };
   },
   encodeTitle: (title) => TEXT_ENC.encode(`TITULO ${title}\r\n`),
   encodeCue: (c) => {
@@ -98,15 +100,20 @@ export const DEFAULT_ASCII_FRAMING: IcetSerialFraming = {
     );
   },
   parseAck: (buf) => {
+    // Só OK/ERR confirmam. Linhas desconhecidas (eco, log do firmware) são
+    // ignoradas e a espera continua — antes contavam como OK, e um script não
+    // aceito pelo equipamento aparecia como "enviado".
     const str = TEXT_DEC.decode(buf);
-    const nl = str.indexOf('\n');
-    if (nl < 0) return null;
-    const line = str.slice(0, nl).trim();
-    const consumed = nl + 1;
-    if (/^OK\b/i.test(line)) return { kind: 'ok', consumed };
-    if (/^ERR\b/i.test(line)) return { kind: 'err', consumed, detail: line };
-    // linha desconhecida — descarta e segue
-    return { kind: 'ok', consumed };
+    let start = 0;
+    for (;;) {
+      const nl = str.indexOf('\n', start);
+      if (nl < 0) return null;
+      const line = str.slice(start, nl).trim();
+      const consumed = TEXT_ENC.encode(str.slice(0, nl + 1)).length;
+      if (/^OK\b/i.test(line)) return { kind: 'ok', consumed };
+      if (/^ERR\b/i.test(line)) return { kind: 'err', consumed, detail: line };
+      start = nl + 1;
+    }
   },
 };
 
@@ -195,6 +202,9 @@ export async function sendIcetScript(
     );
     if (!verResp) {
       return finish('response-timeout', 'Tempo de resposta do equipamento excedido (handshake de versão).');
+    }
+    if (!verResp.version) {
+      return finish('version-incompatible', 'O dispositivo respondeu, mas não como um ICET (sem "VER …"). Confira a porta e o firmware.');
     }
     firmwareVersion = verResp.version;
 

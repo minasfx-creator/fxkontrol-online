@@ -40,6 +40,23 @@ export interface TimelineItem {
   cuePitch?: number;
   /** Water-fountain cue parameters (ignored by pyro cues). */
   fountain?: FountainCueParams;
+  /** Firing-system output wired to this cue (Endereçamento). Saved with the show. */
+  fireAddress?: FireAddress;
+}
+
+/** Where a cue is wired: module (field box), slat and pin on that slat. */
+export interface FireAddress {
+  module: number;
+  slat: number;
+  pin: number;
+  /** Pins per slat of the module type when it was assigned, to number pins per module. */
+  pinsPerSlat?: number;
+  /** Kept when the addresses are re-assigned automatically. */
+  locked?: boolean;
+  firingSystem?: string;
+  virtualSlat?: boolean;
+  splitterBoxId?: string;
+  rackId?: string;
 }
 
 /** Per-cue control of a choreographed water jet. */
