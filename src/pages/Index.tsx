@@ -10,7 +10,7 @@ import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X } from 'lucide-react'
 import ViewportNavControls from '@/components/editor/ViewportNavControls';
 import { useDisplayStore } from '@/store/useDisplayStore';
 import type { WorldShowPreset } from '@/data/worldShowPresets';
-import PanelTabBar, { type PanelId } from '@/components/editor/PanelTabBar';
+import PanelTabBar, { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
 import { type MobileTab } from '@/components/editor/MobileTabBar';
 
 // ── Critical-path (static): shell chrome loaded immediately ──
@@ -163,9 +163,9 @@ class CanvasErrorBoundary extends Component<{ children: ReactNode }, { hasError:
     if (this.state.hasError) {
       return (
         <div className="w-full h-full flex flex-col items-center justify-center bg-background gap-3 p-8 text-center">
-          <p className="text-sm font-semibold text-foreground">3D Engine Error</p>
-          <p className="text-xs text-muted-foreground">WebGL context could not be initialized.</p>
-          <button className="text-xs text-primary underline" onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}>Reload</button>
+          <p className="text-sm font-semibold text-foreground">Falha na prévia 3D</p>
+          <p className="text-xs text-muted-foreground">Não foi possível exibir a cena. Tente reabrir a prévia.</p>
+          <button className="text-xs text-primary underline" onClick={() => this.setState({ hasError: false })}>Reabrir prévia 3D</button>
         </div>
       );
     }
@@ -173,9 +173,12 @@ class CanvasErrorBoundary extends Component<{ children: ReactNode }, { hasError:
   }
 }
 
+const panelLabels = new Map(PANEL_SECTIONS.flatMap(section => section.items.map(item => [item.id, item.label] as const)));
+
 function PanelLoader() {
   return (
-    <div className="w-full h-32 flex items-center justify-center">
+    <div className="w-full h-32 flex items-center justify-center" role="status">
+      <span className="sr-only">Carregando painel…</span>
       <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
     </div>
   );
@@ -451,7 +454,7 @@ function Index() {
           </>
         )}
 
-        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Timeline' : mobileTab === 'assets' ? 'Effects Library' : mobileTab === 'properties' ? 'Properties' : mobileTab === 'more' ? 'Painéis' : activePanel ?? undefined}>
+        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Linha do tempo' : mobileTab === 'assets' ? 'Biblioteca de efeitos' : mobileTab === 'properties' ? 'Propriedades' : mobileTab === 'more' ? 'Painéis' : activePanel ? panelLabels.get(activePanel) : undefined}>
           {mobileTab === 'timeline' && <Timeline />}
           {mobileTab === 'assets' && <EffectLibrary />}
           {mobileTab === 'properties' && <PropertiesPanel />}
@@ -461,7 +464,7 @@ function Index() {
 
         {/* Regular panels in floating sheet */}
         {activePanel && !isConsolePanel && mobileTab === null && mobilePanelHeight !== 'collapsed' && (
-          <MobileFloatingPanel activeTab={'more' as MobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={activePanel}>
+          <MobileFloatingPanel activeTab={'more' as MobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={panelLabels.get(activePanel) ?? activePanel}>
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
           </MobileFloatingPanel>
         )}
@@ -469,7 +472,7 @@ function Index() {
         {/* Console panels open fullscreen landscape */}
         {isConsolePanel && (
           <MobileConsoleFullscreen
-            title={activePanel}
+            title={panelLabels.get(activePanel) ?? activePanel}
             onClose={() => { setActivePanel(null); setMobilePanelHeight('collapsed'); }}
           >
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
