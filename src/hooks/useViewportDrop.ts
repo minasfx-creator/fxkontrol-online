@@ -4,6 +4,7 @@
 import { useCallback, type DragEvent } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useUndoStore } from '@/store/useUndoStore';
+import { getEffectById } from '@/data/effectLibraryMap';
 import { toast } from 'sonner';
 
 export const SUPPORTED_DROP_EXTENSIONS = [
@@ -25,7 +26,7 @@ export function getDropType(ext: string): string {
 
 export function useViewportDrop(setIsDragOver: (v: boolean) => void) {
   const onDragOver = useCallback((e: DragEvent) => {
-    if (e.dataTransfer.types.includes('application/showven-equipment')) {
+    if (e.dataTransfer.types.includes('application/showven-equipment') || e.dataTransfer.types.includes('application/effect-id')) {
       e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; return;
     }
     if (e.dataTransfer.types.includes('Files')) {
@@ -51,23 +52,35 @@ export function useViewportDrop(setIsDragOver: (v: boolean) => void) {
       }
     }
     const raw = e.dataTransfer.getData('application/showven-equipment');
-    if (!raw) return;
+    const libraryId = e.dataTransfer.getData('application/effect-id');
+    if (!raw && !libraryId) return;
     e.preventDefault();
     try {
-      const data = JSON.parse(raw);
-      if (!data.effectType) return;
+      const preset = raw ? JSON.parse(raw) : null;
+      const presetEffects: Record<string, string> = {
+        flame: 'sfx-04', sparkular: 'sfx-03', fog_low: 'sfx-08',
+        confetti: 'sfx-06', cryo: 'sfx-01',
+      };
+      const id = libraryId || presetEffects[preset?.effectType] || preset?.effectType;
+      const effect = getEffectById(id);
+      if (!id || (!preset && !effect)) return;
+      const detail = { x: e.clientX, y: e.clientY, point: null as { x: number; y: number; z: number } | null };
+      window.dispatchEvent(new CustomEvent('fxk-pick-drop-surface', { detail }));
+      if (!detail.point) { toast.info('Solte o equipamento sobre o palco ou o chão da cena.'); return; }
       const store = useProjectStore.getState();
+      const posId = crypto.randomUUID();
+      const name = preset?.name || effect?.name || id;
+      const point = detail.point;
       useUndoStore.getState().checkpoint();
-      const posId = `pos-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const offset = store.positions.length * 2;
-      store.addPosition({ id: posId, name: data.name, x: offset, y: 0, z: 0, type: 'pyro', color: '#ff8800', heading: 0, pitch: 0, roll: 0 });
-      store.addTimelineItem({
-        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        effectId: data.effectType, startTime: store.currentTime, trackIndex: 0,
-        position: { x: offset, y: 0, z: 0 }, notes: `Showven ${data.name}`,
-      });
-      toast.success(`${data.name} dropped na cena`);
-    } catch { /* ignore */ }
+      store.addPosition({ id: posId, name, ...point, type: 'pyro',
+        scenicEquipment: preset || effect?.type === 'sfx' || effect?.partType === 'flame'
+          ? (effect?.partType === 'flame' || preset?.effectType === 'flame' ? 'flame' : 'case') : undefined,
+        color: effect?.color || '#ff8800', heading: 0, pitch: 90, roll: 0 });
+      store.addTimelineItem({ id: crypto.randomUUID(), positionId: posId, effectId: id,
+        startTime: store.currentTime, trackIndex: 0, position: { ...point } });
+      store.selectPosition(posId);
+      toast.success(`${name} na cena`);
+    } catch { toast.error('Não foi possível posicionar o equipamento.'); }
   }, [setIsDragOver]);
 
   return { onDragOver, onDragLeave, onDrop };
