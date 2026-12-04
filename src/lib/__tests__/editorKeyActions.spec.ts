@@ -14,14 +14,18 @@ const store = vi.hoisted(() => ({
   selectTimelineItem: vi.fn(),
   removeMultipleTimelineItems: vi.fn(),
   removePosition: vi.fn(),
+  duplicateTimelineItems: vi.fn(),
+  addPosition: vi.fn(),
+  selectMultiplePositions: vi.fn(),
+  timelineItems: [] as { id: string }[],
 }));
 const checkpoint = vi.hoisted(() => vi.fn());
-vi.mock('@/store/useProjectStore', () => ({ useProjectStore: { getState: () => store } }));
+vi.mock('@/store/useProjectStore', () => ({ useProjectStore: { getState: () => store, setState: vi.fn() } }));
 vi.mock('@/store/useUndoStore', () => ({ useUndoStore: { getState: () => ({ checkpoint }) } }));
 vi.mock('@/data/effectsLibraries/resolveEffect', () => ({ findEffectById: (id: string) => ({ name: `FX ${id}` }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }));
 
-import { claimKeyEvent, deleteSelection, insertCueAtPlayhead, togglePlayback } from '../editorKeyActions';
+import { claimKeyEvent, deleteSelection, duplicateSelection, insertCueAtPlayhead, togglePlayback } from '../editorKeyActions';
 
 describe('editorKeyActions', () => {
   it('lets only the first listener claim a key event', () => {
@@ -60,5 +64,27 @@ describe('editorKeyActions', () => {
     store.selectedTimelineItemIds = [];
     deleteSelection();
     expect(store.removePosition).toHaveBeenCalledWith('p1');
+  });
+
+  it('duplicates cues when cues are selected, never positions too', () => {
+    store.selectedTimelineItemIds = ['c1'];
+    store.selectedPositionIds = ['p1'];
+    store.duplicateTimelineItems.mockImplementation(() => { store.timelineItems = [...store.timelineItems, { id: 'c1-copy' }]; });
+    duplicateSelection();
+    expect(store.duplicateTimelineItems).toHaveBeenCalledWith(['c1']);
+    expect(store.addPosition).not.toHaveBeenCalled();
+    expect(store.selectTimelineItem).toHaveBeenCalledWith('c1-copy');
+  });
+
+  it('duplicates positions with an offset when no cue is selected', () => {
+    store.selectedTimelineItemIds = [];
+    store.selectedTimelineItemId = null;
+    store.selectedPositionIds = ['p1'];
+    store.positions = [{ id: 'p1', x: 3, y: 0, z: -2, name: 'P1' } as never];
+    store.duplicateTimelineItems.mockClear();
+    duplicateSelection();
+    expect(store.duplicateTimelineItems).not.toHaveBeenCalled();
+    expect(store.addPosition.mock.calls[0][0]).toMatchObject({ x: 5, z: 0, name: 'P1-Copy' });
+    expect(store.selectMultiplePositions).toHaveBeenCalledTimes(1);
   });
 });

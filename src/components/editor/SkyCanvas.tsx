@@ -1934,7 +1934,8 @@ export default function SkyCanvas() {
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
       <ViewportBar />
 
-      <TelemetryBar />
+      {/* Mobile has its own top HUD; the telemetry strip would sit underneath it. */}
+      {!isMobile && <TelemetryBar />}
       <GoogleTilesLoadingOverlay />
       <KeybindingCheatSheet />
 

@@ -79,7 +79,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       setPlacedIds(prev => [...prev, detail.id]);
       setCombo(comboRef.current);
       setPopKey(k => k + 1);
-      setPlaceHint(detail.clamped ? 'Toque acima do horizonte — posição colocada no limite. Incline a câmera para baixo para mais precisão.' : null);
+      setPlaceHint(detail.clamped ? 'Ponto muito distante — posição trazida para o limite de alcance. Toque mais perto para mais precisão.' : null);
     };
     const onMissed = () => {
       haptics.toggle();

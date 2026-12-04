@@ -18,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useProjectPersistence } from '@/hooks/useProjectPersistence';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { claimKeyEvent, deleteSelection, insertCueAtPlayhead, togglePlayback } from '@/lib/editorKeyActions';
+import { claimKeyEvent, deleteSelection, duplicateSelection, insertCueAtPlayhead, togglePlayback } from '@/lib/editorKeyActions';
 import { secondsToTimecode, formatTimecode } from '@/lib/smpteEngine';
 // Hardware hooks (useFireOneHardware/usePBusHardware/artnetModuleService) removidos da Toolbar do editor.
 
@@ -374,7 +374,7 @@ export default function Toolbar({ onOpenPanel, isMaximized, onToggleMaximize }: 
       if (ctrl && e.key === 'h' && !e.shiftKey) { e.preventDefault(); const store = useProjectStore.getState(); if (store.selectedTimelineItemIds.length >= 2) { store.combineAsChain(store.selectedTimelineItemIds); toast.success('Combined as chain'); } return; }
       if (ctrl && e.key === 'g') { e.preventDefault(); onOpenPanel?.('effects'); return; }
       if (ctrl && e.key === 'a' && !isInput) { e.preventDefault(); const store = useProjectStore.getState(); store.selectMultiplePositions(store.positions.map(p => p.id)); return; }
-      if (ctrl && e.key === 'd' && !isInput) { e.preventDefault(); const store = useProjectStore.getState(); const ids = store.selectedTimelineItemIds.length > 0 ? store.selectedTimelineItemIds : store.selectedTimelineItemId ? [store.selectedTimelineItemId] : []; if (ids.length) store.duplicateTimelineItems(ids); return; }
+      if (ctrl && e.key === 'd' && !isInput) { e.preventDefault(); if (claimKeyEvent(e)) duplicateSelection(); return; }
       if (isInput) return;
       switch (e.key) {
         case ' ': e.preventDefault(); if (claimKeyEvent(e)) togglePlayback(); break;
@@ -385,7 +385,6 @@ export default function Toolbar({ onOpenPanel, isMaximized, onToggleMaximize }: 
         case 'f': case 'F': if (!e.shiftKey) { window.dispatchEvent(new CustomEvent('open-scripting-tool', { detail: 'fan' })); } break;
         case 'k': case 'K': { const store = useProjectStore.getState(); store.selectedTimelineItemIds.forEach(id => { const item = store.timelineItems.find(i => i.id === id); if (item?.pan != null) store.updateTimelineItem(id, { pan: -(item.pan) }); }); toast.success('Angles mirrored'); break; }
         case 'h': case 'H': if (!ctrl) { window.dispatchEvent(new CustomEvent('open-scripting-tool', { detail: 'spread' })); } break;
-        case 'd': case 'D': if (!ctrl) { const store = useProjectStore.getState(); const ids = store.selectedTimelineItemIds; if (ids.length) store.duplicateTimelineItems(ids); } break;
         case 'z': case 'Z': if (!ctrl) { onOpenPanel?.('racks'); } break;
         case 'Home': { e.preventDefault(); useProjectStore.getState().setCurrentTime(0); break; }
         case 'End': { e.preventDefault(); useProjectStore.getState().setCurrentTime(useProjectStore.getState().duration); break; }

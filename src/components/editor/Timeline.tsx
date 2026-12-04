@@ -2,6 +2,8 @@ import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react'
 import { Play, Pause, SkipBack, SkipForward, Square, Trash2, ZoomIn, ZoomOut, Magnet, Copy, GripVertical, Zap, Sparkles, ChevronDown, ChevronRight, Clock, Move, Crosshair, Link2, Unlink, Scissors, ClipboardPaste, Eye, EyeOff, Headphones } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useUndoStore } from '@/store/useUndoStore';
+import { claimKeyEvent, deleteSelection, duplicateSelection } from '@/lib/editorKeyActions';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 import { useLaserPreviewStore } from '@/store/useLaserPreviewStore';
@@ -1085,14 +1087,13 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       // Space play/pause handled globally by useKeybindings — do NOT duplicate here
+      // Delete / Ctrl+D are shared with the global shortcuts: claim so one press acts once.
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedTimelineItemIds.length > 0) { removeMultipleTimelineItems(selectedTimelineItemIds); }
-        else if (selectedTimelineItemId) { removeTimelineItem(selectedTimelineItemId); }
+        if (claimKeyEvent(e)) deleteSelection();
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
         e.preventDefault();
-        const ids = selectedTimelineItemIds.length > 0 ? selectedTimelineItemIds : selectedTimelineItemId ? [selectedTimelineItemId] : [];
-        if (ids.length > 0) duplicateTimelineItems(ids);
+        if (claimKeyEvent(e)) duplicateSelection();
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
         e.preventDefault();
@@ -1119,13 +1120,17 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
   );
 
   const handleDeleteSelected = () => {
+    if (selectedTimelineItemIds.length === 0 && !selectedTimelineItemId) return;
+    useUndoStore.getState().checkpoint();
     if (selectedTimelineItemIds.length > 0) { removeMultipleTimelineItems(selectedTimelineItemIds); }
     else if (selectedTimelineItemId) { removeTimelineItem(selectedTimelineItemId); }
   };
 
   const handleDuplicate = () => {
     const ids = selectedTimelineItemIds.length > 0 ? selectedTimelineItemIds : selectedTimelineItemId ? [selectedTimelineItemId] : [];
-    if (ids.length > 0) duplicateTimelineItems(ids);
+    if (ids.length === 0) return;
+    useUndoStore.getState().checkpoint();
+    duplicateTimelineItems(ids);
   };
 
   const zoomIn = () => setPixelsPerSecond((p) => Math.min(MAX_PPS, p * 1.3));

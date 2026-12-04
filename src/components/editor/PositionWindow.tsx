@@ -1,6 +1,8 @@
 import { useState, useCallback, useMemo, useRef, useEffect, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { MapPin, Plus, Trash2, Copy, ChevronDown, ChevronRight, GripVertical, Search, Flame, Radio, Lightbulb, Hash, ArrowUpDown, MoreHorizontal, Crosshair, Users } from 'lucide-react';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useUndoStore } from '@/store/useUndoStore';
+import { claimKeyEvent } from '@/lib/editorKeyActions';
 import { type Position, type PositionType } from '@/types/projectTypes';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
@@ -298,8 +300,9 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         selectMultiplePositions(filteredPositions.map(p => p.id));
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedPositionIds.length > 0) {
+        if (selectedPositionIds.length > 0 && claimKeyEvent(e)) {
           e.preventDefault();
+          useUndoStore.getState().checkpoint();
           selectedPositionIds.forEach(id => removePosition(id));
           toast.success(`${selectedPositionIds.length} posição(ões) removida(s)`);
         }
@@ -307,6 +310,8 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
       if (ctrl && e.key === 'd') {
         e.preventDefault();
         const ids = selectedPositionIds.length > 0 ? selectedPositionIds : selectedPositionId ? [selectedPositionId] : [];
+        if (ids.length === 0 || !claimKeyEvent(e)) return;
+        useUndoStore.getState().checkpoint();
         ids.forEach(id => {
           const p = positions.find(pp => pp.id === id);
           if (!p) return;
@@ -316,8 +321,9 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         if (ids.length > 0) toast.success(`${ids.length} posição(ões) duplicada(s)`);
       }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    // Capture phase: while this window is open its position-scoped keys run before the global ones.
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [filteredPositions, selectedPositionIds, selectedPositionId, positions, selectMultiplePositions, removePosition, addPosition]);
 
   return (

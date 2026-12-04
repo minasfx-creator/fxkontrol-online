@@ -55,7 +55,7 @@ it('places at the crosshair, explains clamped/missed taps and undoes the last pl
 
   place('a');
   place('b', true);
-  expect(screen.getByText(/acima do horizonte/)).toBeTruthy();
+  expect(screen.getByText(/limite de alcance/)).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: /Desfazer última/ }));
   expect(state.removePosition).toHaveBeenCalledWith('b');

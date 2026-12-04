@@ -248,10 +248,13 @@ function Index() {
     return () => document.documentElement.classList.remove('night-mode');
   }, [nightMode]);
 
+  const openPositionsPanel = useCallback(() => setActivePanel('positions' as PanelId), []);
+
   // Keyboard shortcuts (extracted to hook)
   useEditorKeyboardShortcuts({
     selectedPositionId, activePanel, viewportMaximized,
     setShowPositionEditor, setShowShortcuts, setSmartScriptOpen, setViewportMaximized,
+    onOpenPositionEditor: openPositionsPanel,
   });
 
   // Drag-drop (extracted to hook)
