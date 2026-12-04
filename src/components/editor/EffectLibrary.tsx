@@ -36,9 +36,10 @@ const CATEGORIES = [
   { key: 'drones' as const, label: 'Drone Units', icon: Radio, accent: 'hsl(200, 80%, 55%)' },
   { key: 'formacoes' as const, label: 'Formations', icon: Shapes, accent: 'hsl(270, 70%, 60%)' },
   { key: 'ground_effects' as const, label: 'Ground Effects', icon: RotateCw, accent: 'hsl(35, 85%, 55%)' },
+  { key: 'fontes' as const, label: 'Fontes (água)', icon: Droplets, accent: 'hsl(200, 90%, 58%)' },
 ];
 
-type FilterType = 'all' | 'firework' | 'drone' | 'sfx' | 'laser' | 'light';
+type FilterType = 'all' | 'firework' | 'drone' | 'sfx' | 'laser' | 'light' | 'water';
 type ViewMode = 'list' | 'table';
 
 const FILTER_CHIPS: { key: FilterType; label: string; icon: typeof Flame }[] = [
@@ -47,6 +48,7 @@ const FILTER_CHIPS: { key: FilterType; label: string; icon: typeof Flame }[] = [
   { key: 'sfx', label: 'SFX', icon: Droplets },
   { key: 'laser', label: 'LASER', icon: Zap },
   { key: 'light', label: 'LIGHT', icon: Lightbulb },
+  { key: 'water', label: 'ÁGUA', icon: Waves },
   { key: 'drone', label: 'DRONE', icon: Radio },
 ];
 

@@ -36,9 +36,23 @@ export interface TimelineItem {
   positionIds?: string[];
   cueHeading?: number;
   cuePitch?: number;
+  /** Water-fountain cue parameters (ignored by pyro cues). */
+  fountain?: FountainCueParams;
 }
 
-export type PositionType = 'pyro' | 'drone-pad' | 'light';
+/** Per-cue control of a choreographed water jet. */
+export interface FountainCueParams {
+  /** Fraction of the nozzle's maximum height (pump level), default 1. */
+  heightScale?: number;
+  /** Commanded lean of a tilting (X) nozzle, deg; + leans towards the line direction. */
+  leanDeg?: number;
+  /** Sway amplitude around the lean (deg) — e.g. the hourglass 8° ± 5°. */
+  swingDeg?: number;
+  /** Sway period (s). */
+  swingPeriod?: number;
+}
+
+export type PositionType = 'pyro' | 'drone-pad' | 'light' | 'fountain';
 
 /**
  * Optional geo anchor for a Position. When present, it is the authoritative
@@ -70,6 +84,18 @@ export interface Position {
   audienceFacing?: boolean;
   /** True when `y` came from a terrain raycast (not user input). */
   snappedToTerrain?: boolean;
+  /** Water-fountain nozzle data (type 'fountain'). */
+  fountain?: FountainNozzleInfo;
+}
+
+export interface FountainNozzleInfo {
+  /** V = fixed vertical, X = tilting on a servo, central = tall single jet. */
+  kind: 'v' | 'x' | 'central';
+  /** Maximum jet height of this nozzle (m). */
+  maxHeight: number;
+  /** Unit number along the line (1 = outermost). */
+  unit?: number;
+  side?: 'L' | 'R' | 'C';
 }
 
 export interface BezierHandle {

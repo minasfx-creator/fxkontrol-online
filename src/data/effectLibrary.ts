@@ -6,13 +6,15 @@
  * All consumers should import from here (or via the re-export in useProjectStore for compat).
  */
 
-export type PartType = 'shell' | 'comet' | 'mine' | 'cake' | 'candle' | 'fan' | 'gerb' | 'flame' | 'sfx' | 'light' | 'laser' | 'drone' | 'formation' | 'single_shot' | 'ground' | 'rocket' | 'waterfall' | 'strobe' | 'set_piece' | 'girandola';
+import { FOUNTAIN_EFFECTS } from './fountainEffects';
+
+export type PartType = 'shell' | 'comet' | 'mine' | 'cake' | 'candle' | 'fan' | 'gerb' | 'flame' | 'sfx' | 'light' | 'laser' | 'drone' | 'formation' | 'single_shot' | 'ground' | 'rocket' | 'waterfall' | 'strobe' | 'set_piece' | 'girandola' | 'water_jet';
 
 export interface Effect {
   id: string;
   name: string;
   category: string;
-  type: 'firework' | 'drone' | 'sfx' | 'laser' | 'light';
+  type: 'firework' | 'drone' | 'sfx' | 'laser' | 'light' | 'water';
   color: string;
   duration: number;
   cost: number;
@@ -276,4 +278,6 @@ export const EFFECT_LIBRARY: Effect[] = [
   { id: 'fin-29-shell-of-shells', name: 'Shell of Shells — RGB Sub-Bursts', category: 'finale_presets', type: 'firework', color: '#FF1744', duration: 5.5, cost: 110, icon: '🎇', partType: 'shell', caliber: 8, heightMeters: 160, prefire: 4.0, pattern: 'multibreak', secondaryColor: '#00E676', safetyDistance: 210, thumbUrl: '/finale-presets/thumbs/29_shell_of_shells.png', finalePresetUrl: '/finale-presets/29_Shell_of_Shells.fwe' },
   { id: 'fin-30-warimono', name: 'Warimono — Yellow/Purple Sphere', category: 'finale_presets', type: 'firework', color: '#FFD600', duration: 3.4, cost: 88, icon: '🟣', partType: 'shell', caliber: 8, heightMeters: 160, prefire: 4.0, pattern: 'peony', secondaryColor: '#7B1FA2', colorTransition: 'shift', safetyDistance: 210, thumbUrl: '/finale-presets/thumbs/30_warimono.png', finalePresetUrl: '/finale-presets/30_Warimono.fwe' },
   { id: 'fin-31-hanabi', name: 'Hanabi — Silver Brocade Crown', category: 'finale_presets', type: 'firework', color: '#FFE2AE', duration: 6, cost: 70, icon: '🎆', partType: 'shell', caliber: 6, heightMeters: 120, prefire: 3.0, pattern: 'kamuro', safetyDistance: 175, impliesTrail: true, trailType: 'brocade', thumbUrl: '/finale-presets/thumbs/31_hanabi.png', finalePresetUrl: '/finale-presets/31_Hanabi.fwe' },
+  // ── Fontes (water fountains with underwater LED) ─────────────
+  ...FOUNTAIN_EFFECTS,
 ];

@@ -64,7 +64,10 @@ import {
   BubbleMachineEffect,
   GirandolaEffect,
   RocketEffect,
+  WaterFountainEffect,
 } from '../effects';
+import { DEFAULT_PUMP_RAMP_S } from '@/lib/fountainPhysics';
+import { fountainCueSpan, resolveFountainCue } from '@/lib/fountainCues';
 import QuadcopterModel from '../QuadcopterModel';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 
@@ -1706,6 +1709,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
   const timelineItems = useProjectStore(s => s.timelineItems);
   const currentTime = useProjectStore(s => s.currentTime);
   const positions = useProjectStore(s => s.positions);
+  const wind = useProjectStore(s => s.wind);
   const sceneSettings = useSceneStore(st => st.settings);
   const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled);
 
@@ -1799,16 +1803,20 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
       const prefireDuration = getTypedPrefire(partType, caliber, effect.prefire);
       const typedDuration = getTypedDuration(partType, caliber, effect.duration, effect.shotCount);
       const weatherDuration = typedDuration * weatherDampening * humidityFactor;
-      const totalDuration = (isShellType ? prefireDuration : 0) + weatherDuration;
+      // Water jets: pump time + water still falling; weather doesn't shorten them.
+      const isWater = effect.type === 'water';
+      const totalDuration = isWater ? fountainCueSpan(effect, item) : (isShellType ? prefireDuration : 0) + weatherDuration;
 
       if (currentTime < item.startTime || currentTime > item.startTime + totalDuration) return null;
       const elapsed = currentTime - item.startTime;
 
       const inPrefire = isShellType && elapsed < prefireDuration;
       const prefireProgress = prefireDuration > 0 ? Math.min(1, elapsed / prefireDuration) : 0;
-      const burstProgress = isShellType && prefireDuration > 0
-        ? Math.max(0, (elapsed - prefireDuration) / weatherDuration)
-        : elapsed / weatherDuration;
+      const burstProgress = isWater
+        ? elapsed / totalDuration
+        : isShellType && prefireDuration > 0
+          ? Math.max(0, (elapsed - prefireDuration) / weatherDuration)
+          : elapsed / weatherDuration;
 
       return { item, effect, progress: burstProgress, inPrefire, prefireProgress, caliber, prefireDuration, resolvedPos, effectScale, effectBrightness: sceneSettings.effectBrightness, launchHeading, launchPitch };
     }).filter(Boolean) as {
@@ -1976,6 +1984,32 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         // Mines são dispositivos de chão de spray VERTICAL (90°) por design —
         // ignorar pitch herdado de posição/cue para que o leque saia simétrico
         // ao redor do eixo Y, evitando o efeito "sempre angulado".
+        if (pt === 'water_jet') {
+          const linked = item.positionId ? positions.find(p => p.id === item.positionId) : undefined;
+          const cue = resolveFountainCue(effect, item, linked, timelineItems);
+          return (
+            <WaterFountainEffect
+              key={item.id}
+              position={pos}
+              color={effect.color}
+              kind={cue.kind}
+              elapsed={currentTime - item.startTime}
+              duration={cue.duration}
+              height={cue.height}
+              lineHeading={cue.lineHeading}
+              leanFrom={cue.leanFrom}
+              leanTo={cue.leanTo}
+              swingDeg={cue.swingDeg}
+              swingPeriod={cue.swingPeriod}
+              rampS={sceneSettings.fountainPumpRampS ?? DEFAULT_PUMP_RAMP_S}
+              windSpeed={wind.enabled ? wind.speed : 0}
+              windDirection={wind.direction}
+              brightness={sceneSettings.effectBrightness}
+              lowQuality={typeof window !== 'undefined' && window.innerWidth < 768}
+              reflection={sceneSettings.waterEnabled}
+            />
+          );
+        }
         if (pt === 'mine') return <MineEffect key={item.id} position={pos} color={effect.color} progress={progress} caliber={caliber} angleOffset={vdlAngle} heightMeters={effect.heightMeters} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={90} presetId={minePresetId} />;
         if (pt === 'candle') return <RomanCandleEffect key={item.id} position={pos} color={effect.color} progress={progress} shotCount={effect.shotCount || 8} caliber={caliber} angleOffset={vdlAngle} formulationId={effFormulationId} launchHeading={launchHeading} launchPitch={launchPitch} />;
         if (pt === 'waterfall') return <WaterfallEffect key={item.id} position={pos} color={effect.color} progress={progress} width={scaledHeight} caliber={caliber} formulationId={effFormulationId} />;

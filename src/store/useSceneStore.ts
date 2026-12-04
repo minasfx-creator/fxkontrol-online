@@ -171,6 +171,8 @@ export interface SceneSettings {
   afterglowIntensity: number;    // 0-1 afterglow opacity
   burstFlashIntensity: number;   // 0-2 detonation flash brightness
   thermalTransitionSpeed: number; // 0.5-3 how fast color cools
+  /** Water fountains: pump response, seconds until a jet reaches 90 % of its height (measure at rehearsal). */
+  fountainPumpRampS?: number;
 
   // Lighting
   shadowsEnabled: boolean;

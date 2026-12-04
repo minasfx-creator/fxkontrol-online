@@ -56,6 +56,7 @@ const AddPositionWizardHost = lz(() => import('@/components/editor/AddPositionWi
 
 // ── All panels — loaded on-demand only when opened ──
 const PositionWindow = lz(() => import('@/components/editor/PositionWindow'));
+const FountainPanel = lz(() => import('@/components/editor/FountainPanel'));
 const ScriptWindow = lz(() => import('@/components/editor/ScriptWindow'));
 const EffectEditor = lz(() => import('@/components/editor/EffectEditor'));
 const WindCameraPanel = lz(() => import('@/components/editor/WindCameraPanel'));
@@ -326,6 +327,7 @@ function Index() {
       <>
         {activePanel === 'positions' && <PositionWindow onClose={() => setActivePanel(null)} />}
         {activePanel === 'properties' && <PropertiesPanel />}
+        {activePanel === 'fountains' && <FountainPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'script' && <ScriptWindow />}
         {activePanel === 'waypoints' && <WaypointEditor onClose={() => setActivePanel(null)} />}
         {activePanel === 'effects' && <EffectEditor onClose={() => setActivePanel(null)} />}

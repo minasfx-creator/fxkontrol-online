@@ -118,6 +118,30 @@ const DronePadIcon = forwardRef<THREE.Group, IconProps>(({ color, emissiveIntens
 });
 DronePadIcon.displayName = 'DronePadIcon';
 
+/** Fountain nozzle: floating ring with the nozzle tilted by its rest lean (90° − pitch). */
+const FountainNozzleIcon = forwardRef<THREE.Group, IconProps & { leanDeg: number; headingDeg: number }>(
+  ({ color, emissiveIntensity, isSelected, leanDeg, headingDeg }, ref) => (
+    <group ref={ref}>
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.28, 0.05, 8, 24]} />
+        <meshStandardMaterial color="#1c2a38" metalness={0.5} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.24, 20]} />
+        <meshBasicMaterial color={color} transparent opacity={isSelected ? 0.9 : 0.55} />
+      </mesh>
+      {/* Positive lean tips the nozzle towards heading + 90° (same convention as the jet). */}
+      <group rotation={[0, -(headingDeg * Math.PI) / 180, (-leanDeg * Math.PI) / 180]}>
+        <mesh position={[0, 0.2, 0]}>
+          <cylinderGeometry args={[0.035, 0.06, 0.3, 10]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={emissiveIntensity} metalness={0.6} roughness={0.3} />
+        </mesh>
+      </group>
+    </group>
+  ),
+);
+FountainNozzleIcon.displayName = 'FountainNozzleIcon';
+
 // Pins keep a roughly constant on-screen size: world scale grows with camera
 // distance (perspective then cancels it out). The old rule shrank pins with
 // distance on top of perspective, so at show distances (80–160 m) they were
@@ -471,6 +495,14 @@ const Pin = forwardRef<THREE.Group, { position: Position; terrainY: number; onRi
           ]} /* Finale Euler: Pitch(X) → Roll(Z) → Heading(Y) order YZX */>
             <MortarTubeIcon color={color} emissiveIntensity={emissiveIntensity} isSelected={isSelected} />
           </group>
+        ) : position.type === 'fountain' ? (
+          <FountainNozzleIcon
+            color={color}
+            emissiveIntensity={emissiveIntensity}
+            isSelected={isSelected}
+            leanDeg={90 - (Number.isFinite(position.pitch) ? position.pitch : 90)}
+            headingDeg={position.heading || 0}
+          />
         ) : (
           <DronePadIcon color={color} emissiveIntensity={emissiveIntensity} isSelected={isSelected} />
         )}
