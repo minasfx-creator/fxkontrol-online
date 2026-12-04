@@ -29,9 +29,9 @@ describe('resolveGroundPlacement', () => {
   });
 
   it('scales the maximum distance with camera height within bounds', () => {
-    expect(placementMaxDistance(1)).toBe(80);
-    expect(placementMaxDistance(10)).toBe(250);
-    expect(placementMaxDistance(1000)).toBe(500);
+    expect(placementMaxDistance(1)).toBe(60);
+    expect(placementMaxDistance(20)).toBe(120);
+    expect(placementMaxDistance(1000)).toBe(200);
   });
 });
 

@@ -134,7 +134,7 @@ function BatchAddButton() {
       else if (pattern === 'arc') { const angle = (i / (count - 1 || 1)) * Math.PI - Math.PI / 2; const radius = (count * spacing) / Math.PI; x = startX + Math.cos(angle) * radius; z = startZ + Math.sin(angle) * radius; }
       const id = `pos-${Date.now()}-${Math.random().toString(36).slice(2, 5)}-${i}`;
       newIds.push(id);
-      addPosition({ id, name: `${prefix}-${String(existingCount + i + 1).padStart(3, '0')}`, type: posType, x: Math.round(x * 10) / 10, y: 0, z: Math.round(z * 10) / 10, heading: 0, pitch: 0, roll: 0, color: posType === 'drone-pad' ? '#00B4D8' : '#FF6B35' });
+      addPosition({ id, name: `${prefix}-${String(existingCount + i + 1).padStart(3, '0')}`, type: posType, x: Math.round(x * 10) / 10, y: 0, z: Math.round(z * 10) / 10, heading: 0, pitch: 85, roll: 0, color: posType === 'drone-pad' ? '#00B4D8' : '#FF6B35' });
     }
     selectMultiplePositions(newIds);
     toast.success(`${count} posições ${posType === 'pyro' ? 'PYRO' : 'DRONE'} criadas em ${pattern}`);

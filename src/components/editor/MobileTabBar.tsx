@@ -10,6 +10,7 @@ import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
 import DockContextMenu from './DockContextMenu';
 import AddPositionWizard from './AddPositionWizard';
+import { OPEN_ADD_POSITION_WIZARD } from '@/lib/addPositionWizardEvents';
 
 import type { MobileTab } from './mobileTabTypes';
 export type { MobileTab } from './mobileTabTypes';
@@ -55,6 +56,13 @@ export default React.memo(function MobileTabBar({
   const [wizardOpen, setWizardOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const [showScrollHint, setShowScrollHint] = useState(false);
+
+  // Open the guided wizard from elsewhere (empty-state starter guide)
+  useEffect(() => {
+    const onOpen = () => { onTabChange(null); onPanelHeightChange('collapsed'); setWizardOpen(true); };
+    window.addEventListener(OPEN_ADD_POSITION_WIZARD, onOpen);
+    return () => window.removeEventListener(OPEN_ADD_POSITION_WIZARD, onOpen);
+  }, [onTabChange, onPanelHeightChange]);
 
   // Track scroll position to show/hide right arrow
   useEffect(() => {

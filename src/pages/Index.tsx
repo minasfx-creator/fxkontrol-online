@@ -51,6 +51,8 @@ const MobileQuickActions = lz(() => import('@/components/editor/MobileQuickActio
 const LiveModeOverlay = lz(() => import('@/components/editor/LiveModeOverlay'));
 const MobileConsoleFullscreen = lz(() => import('@/components/editor/MobileConsoleFullscreen'));
 const MobileWelcomeScreen = lz(() => import('@/components/editor/MobileWelcomeScreen'));
+const ShowStarterGuide = lz(() => import('@/components/editor/ShowStarterGuide'));
+const AddPositionWizardHost = lz(() => import('@/components/editor/AddPositionWizardHost'));
 
 // ── All panels — loaded on-demand only when opened ──
 const PositionWindow = lz(() => import('@/components/editor/PositionWindow'));
@@ -449,6 +451,9 @@ function Index() {
 
         {!showMobileWelcome && (
           <>
+            <Suspense fallback={null}>
+              <ShowStarterGuide compact onOpenExamples={() => { handleTogglePanel('worldshows' as PanelId); setMobilePanelHeight('full'); }} />
+            </Suspense>
             <MobileHUD />
             <MobileQuickActions panelOpen={mobilePanelHeight !== 'collapsed'} />
           </>
@@ -507,6 +512,10 @@ function Index() {
         </CanvasErrorBoundary>
         <BoxSelectOverlay />
         <SelectionModeBar />
+        <Suspense fallback={null}>
+          <ShowStarterGuide onOpenExamples={() => handleTogglePanel('worldshows' as PanelId)} />
+          <AddPositionWizardHost />
+        </Suspense>
         {isDragOver && (
           <div className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center bg-primary/5 border-2 border-dashed border-primary/30 backdrop-blur-[2px]">
             <div className="flex flex-col items-center gap-2 text-primary">

@@ -2143,6 +2143,9 @@ button:active {
 
 /* Focus flows (e.g. mobile position placement) own the bottom of the screen:
    move floating chrome out of the way so it never covers primary actions. */
+body[data-fxk-focus-flow] .fxk-starter-guide {
+  display: none;
+}
 body[data-fxk-focus-flow] .fxk-joi-fab {
   opacity: 0;
   transform: scale(0.8);

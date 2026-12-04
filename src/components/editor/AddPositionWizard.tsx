@@ -5,6 +5,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { X, MapPin, Plane, Sparkles, ChevronRight, ChevronLeft, Target, Undo2, Crosshair, Flame } from 'lucide-react';
 import { toast } from 'sonner';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -191,7 +192,21 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       });
     });
     const effectName = findEffectById(effectId)?.name ?? 'efeito';
-    toast.success(`🎆 ${placedIds.length} ${placedIds.length === 1 ? 'posição pronta' : 'posições prontas'} com ${effectName}`);
+    // Done placing: clear the selection so the gizmo and alignment bar don't cover the show.
+    store.selectPosition(null);
+    const firstCueAt = store.currentTime;
+    toast.success(`🎆 ${placedIds.length} ${placedIds.length === 1 ? 'posição pronta' : 'posições prontas'} com ${effectName}`, {
+      description: 'Veja o resultado no céu 3D',
+      duration: 8000,
+      action: {
+        label: '▶ Assistir',
+        onClick: () => {
+          const s = useProjectStore.getState();
+          s.setCurrentTime(Math.max(0, firstCueAt - 0.5));
+          s.setPlaying(true);
+        },
+      },
+    });
     handleClose();
   }, [placedIds, handleClose]);
 
@@ -221,7 +236,9 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const isPlacing = step === 2;
   const { next: nextMilestone, ratio: milestoneRatio } = progressToNextMilestone(placedIds.length);
 
-  return (
+  // Portal to <body>: when hosted inside the desktop viewport, `fixed` would be
+  // trapped by the container's stacking context and clipped behind the timeline.
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex flex-col justify-end pointer-events-none">
       {/* Backdrop */}
       {step !== 2 && <div className="absolute inset-0 bg-black/40 pointer-events-auto" onClick={handleClose} />}
@@ -230,7 +247,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       <div
         role="dialog"
         aria-label="Adicionar posição"
-        className="relative pointer-events-auto mx-2 mb-[72px] rounded-t-[24px] rounded-b-2xl overflow-hidden animate-in slide-in-from-bottom duration-300"
+        className="relative pointer-events-auto mx-2 mb-[72px] md:mx-auto md:w-[440px] md:mb-6 rounded-t-[24px] rounded-b-2xl overflow-hidden animate-in slide-in-from-bottom duration-300"
         style={{
           background: 'rgba(10, 12, 18, 0.97)',
           backdropFilter: 'blur(48px) saturate(1.6)',
@@ -490,5 +507,5 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
         </div>
       </div>
     </div>
-  );
+  , document.body);
 }

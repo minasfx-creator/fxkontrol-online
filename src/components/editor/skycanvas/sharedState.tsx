@@ -233,7 +233,7 @@ import { Camera, Eye, Video, Plane, Users, Crosshair, UserRound, Grid3x3, Car } 
 
 export const CAMERA_PRESETS = [
   // Target raised so typical 3"–5" breaks (60–110 m) sit inside the frame instead of above it.
-  { id: 'free', label: 'Free', icon: Eye, position: [0, 15, 160] as [number, number, number], target: [0, 35, 0] as [number, number, number] },
+  { id: 'free', label: 'Free', icon: Eye, position: [0, 12, 200] as [number, number, number], target: [0, 45, 0] as [number, number, number] },
   // ── UE5-inspired modes ──
   { id: 'first-person', label: '1st Person', icon: Crosshair, position: [0, 1.7, 200] as [number, number, number], target: [0, 30, 0] as [number, number, number] },
   { id: 'third-person', label: '3rd Person', icon: UserRound, position: [0, 8, 1200] as [number, number, number], target: [0, 6, 1190] as [number, number, number] },

@@ -20,7 +20,9 @@ export interface GroundPlacement {
 /** Maximum horizontal placement distance from the camera, scaled with its height. */
 export function placementMaxDistance(cameraHeight: number): number {
   const h = Number.isFinite(cameraHeight) ? Math.abs(cameraHeight) : 0;
-  return Math.min(500, Math.max(80, h * 25));
+  // A pyro site is rarely deeper than ~200 m from the operator's viewpoint;
+  // larger caps sent near-horizon taps hundreds of metres away.
+  return Math.min(200, Math.max(60, h * 6));
 }
 
 export function resolveGroundPlacement(
@@ -93,8 +95,12 @@ export function placementCameraView(points: readonly { x: number; z: number }[])
   return { position: [c.x, 55, c.z + 75], target: [c.x, 0, c.z] };
 }
 
-/** Audience-height view that frames typical break heights (≈ 60–110 m) above the site. */
+/**
+ * Audience-height view that frames typical break heights (≈ 60–110 m) above the
+ * site while keeping the ground line visible above the desktop timeline, which
+ * overlaps the lower part of the canvas.
+ */
 export function showCameraView(points: readonly { x: number; z: number }[]): CameraView {
   const c = centroid(points);
-  return { position: [c.x, 15, c.z + 160], target: [c.x, 35, c.z] };
+  return { position: [c.x, 12, c.z + 200], target: [c.x, 45, c.z] };
 }
