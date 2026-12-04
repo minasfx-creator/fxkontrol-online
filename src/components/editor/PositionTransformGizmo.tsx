@@ -7,7 +7,7 @@
  *  - World / Local space toggle via transformSpace in viewport store
  *  - Constant on-screen gizmo size (TransformControls scales with camera distance itself)
  *  - Coordinate overlay (Html) showing live XYZ / heading/pitch while dragging
- *  - Removed broken `object` prop — uses children-based auto-attachment (drei pattern)
+ *  - Explicit attachment to the group that stores the selected position
  *  - LaunchDirectionHelper: cone now correctly offset by half its height
  */
 import { useRef, useEffect, useMemo, useState } from 'react';
@@ -128,14 +128,18 @@ function PositionGizmoInner({
         setInteractionState('transforming');
         window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: true }));
       } else {
-        requestAnimationFrame(() => {
-          setInteractionState('idle');
-          window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: false }));
-        });
+        setInteractionState('idle');
+        window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: false }));
       }
     };
     controls.addEventListener('dragging-changed', onDraggingChanged);
-    return () => controls.removeEventListener('dragging-changed', onDraggingChanged);
+    return () => {
+      controls.removeEventListener('dragging-changed', onDraggingChanged);
+      if (useViewportStore.getState().interactionState === 'transforming') {
+        setInteractionState('idle');
+        window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: false }));
+      }
+    };
   }, [setInteractionState]);
 
   // ── objectChange: persist new position into store + live overlay ─────
@@ -168,21 +172,16 @@ function PositionGizmoInner({
 
   return (
     <>
+      <group ref={groupRef} />
       <TransformControls
+        object={groupRef}
         ref={controlsRef}
         mode={mode}
         size={gizmoSize}
         space="world"
         translationSnap={effectiveTranslateSnap ?? undefined}
         rotationSnap={effectiveRotateSnap !== null ? THREE.MathUtils.degToRad(effectiveRotateSnap) : undefined}
-      >
-        <group ref={groupRef}>
-          {/* Invisible mesh — gizmo attachment target */}
-          <mesh visible={false}>
-            <boxGeometry args={[1, 1, 1]} />
-          </mesh>
-        </group>
-      </TransformControls>
+      />
 
       {/* ── Live coordinate overlay while dragging ── */}
       {dragging && groupRef.current && (
