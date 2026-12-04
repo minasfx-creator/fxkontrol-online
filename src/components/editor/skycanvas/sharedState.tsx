@@ -7,7 +7,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { getEffectById as getEffectByIdFromMap } from '@/data/effectLibraryMap';
 import { getCompound, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
-import { getBreakHeight } from '@/lib/pyroPhysics';
+import { getBreakHeight, getRocketApogee, getTypedPrefire, type FinalePartType } from '@/lib/pyroPhysics';
 
 // ═══ Module-level active burst counter for conditional PostProcessing ═══
 let _activeBurstCount = 0;
@@ -23,50 +23,123 @@ export interface ActiveBurstScanResult {
 }
 
 let _activeBurstScan: ActiveBurstScanResult | null = null;
+let _lastScanTime: number | null = null;
 export function getActiveBurstScan() { return _activeBurstScan; }
 
-export function runActiveBurstScan(): ActiveBurstScanResult {
-  const { timelineItems, currentTime } = useProjectStore.getState();
+interface ScanItem {
+  effectId: string;
+  startTime: number;
+  positionId?: string;
+  position: { x: number; y: number; z: number };
+}
+interface ScanPosition { id: string; x: number; y: number; z: number }
+interface ScanEffect {
+  id: string;
+  type: string;
+  color: string;
+  caliber?: number;
+  partType?: string;
+  prefire?: number;
+  heightMeters?: number;
+}
+
+/** Window after the break during which a burst counts as active/luminous. */
+const BURST_ACTIVE_WINDOW = 2.0;
+/** Fallback "fresh" window when there is no usable previous frame (first frame, scrub). */
+const FRESH_FALLBACK_WINDOW = 0.05;
+/** Larger playhead jumps than this are scrubs, not playback. */
+const MAX_PLAYBACK_STEP = 0.5;
+
+/** Seconds from cue start to the moment the effect lights the sky (mirrors TimelineEffects). */
+export function burstDelay(effect: ScanEffect): number {
+  const partType = (effect.partType || 'shell') as FinalePartType;
+  const isShellType = partType === 'shell' || partType === 'single_shot' || partType === 'rocket';
+  return isShellType ? getTypedPrefire(partType, effect.caliber || 4, effect.prefire) : 0;
+}
+
+/** Height above the launch point where the light of the effect is emitted. */
+export function burstHeight(effect: ScanEffect): number {
+  const caliber = effect.caliber || 4;
+  const partType = effect.partType || 'shell';
+  if (partType === 'shell' || partType === 'single_shot') return getBreakHeight(caliber);
+  if (partType === 'rocket') return getRocketApogee(caliber);
+  if (effect.heightMeters && effect.heightMeters > 0) return effect.heightMeters;
+  return getBreakHeight(caliber) * 0.5;
+}
+
+/**
+ * Pure scan of the timeline for the lighting systems.
+ *
+ * - Bursts are timed at the BREAK (start + prefire), not at launch, so glow,
+ *   GI probes and sky scatter flash when the shell actually explodes.
+ * - Uses the linked position (positionId) like the renderer, so moved
+ *   positions light up where the effect is drawn, at break height.
+ * - A burst is "fresh" when its break time was crossed since the previous
+ *   frame, so low-FPS devices no longer skip flashes; while paused nothing new fires.
+ */
+export function computeBurstScan(
+  items: readonly ScanItem[],
+  positions: readonly ScanPosition[],
+  currentTime: number,
+  prevTime: number | null,
+  lookup: (id: string) => ScanEffect | undefined,
+): ActiveBurstScanResult {
   const freshBursts: ActiveBurstScanResult['freshBursts'] = [];
   const scatterColors: ActiveBurstScanResult['scatterColors'] = [];
   let activeBursts = 0;
   let luminance = 0;
   let scatterMax = 0;
 
-  for (let i = 0; i < timelineItems.length; i++) {
-    const item = timelineItems[i];
-    const elapsed = currentTime - item.startTime;
-    if (elapsed < 0 || elapsed > 2.0) continue;
+  const dt = prevTime == null ? NaN : currentTime - prevTime;
+  const isPlaybackStep = Number.isFinite(dt) && dt > 0 && dt <= MAX_PLAYBACK_STEP;
+  const isPaused = dt === 0;
+  const posById = positions.length > 0 ? new Map(positions.map(p => [p.id, p])) : null;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (currentTime < item.startTime) continue;
+    const effect = lookup(item.effectId);
+    if (!effect || effect.type !== 'firework') continue;
+
+    const burstTime = item.startTime + burstDelay(effect);
+    const elapsed = currentTime - burstTime;
+    if (elapsed < 0 || elapsed > BURST_ACTIVE_WINDOW) continue;
 
     activeBursts++;
     luminance += elapsed < 0.5 ? 1.5 : 0.3;
 
-    if (elapsed < 0.05) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        freshBursts.push({
-          x: item.position.x,
-          y: item.position.y,
-          z: item.position.z,
-          color: effect.color,
-          caliber: effect.caliber || 4,
-          effectId: effect.id,
-        });
-      }
+    const fresh = isPlaybackStep
+      ? burstTime >= (prevTime as number) && burstTime < currentTime // [prev, now): no gaps, no repeats
+      : !isPaused && elapsed < FRESH_FALLBACK_WINDOW;
+    if (fresh) {
+      const linked = item.positionId ? posById?.get(item.positionId) : undefined;
+      const base = linked ?? item.position;
+      freshBursts.push({
+        x: base.x,
+        y: base.y + burstHeight(effect),
+        z: base.z,
+        color: effect.color,
+        caliber: effect.caliber || 4,
+        effectId: effect.id,
+      });
     }
 
     if (elapsed < 0.3) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        const intensity = 0.4 * (1 - elapsed / 0.3);
-        scatterColors.push({ color: effect.color, intensity });
-        scatterMax = Math.max(scatterMax, intensity);
-      }
+      const intensity = 0.4 * (1 - elapsed / 0.3);
+      scatterColors.push({ color: effect.color, intensity });
+      scatterMax = Math.max(scatterMax, intensity);
     }
   }
 
-  _activeBurstScan = { freshBursts, activeBursts, luminance, scatterColors, scatterMax };
-  _activeBurstCount = activeBursts;
+  return { freshBursts, activeBursts, luminance, scatterColors, scatterMax };
+}
+
+/** Runs once per frame (see ActiveBurstScanDriver) before any lighting consumer reads the scan. */
+export function runActiveBurstScan(): ActiveBurstScanResult {
+  const { timelineItems, positions, currentTime } = useProjectStore.getState();
+  _activeBurstScan = computeBurstScan(timelineItems, positions, currentTime, _lastScanTime, getEffectById);
+  _lastScanTime = currentTime;
+  _activeBurstCount = _activeBurstScan.activeBursts;
   return _activeBurstScan;
 }
 
@@ -159,7 +232,8 @@ export function getWindAtPosition(x: number, y: number, z: number, particleType:
 import { Camera, Eye, Video, Plane, Users, Crosshair, UserRound, Grid3x3, Car } from 'lucide-react';
 
 export const CAMERA_PRESETS = [
-  { id: 'free', label: 'Free', icon: Eye, position: [0, 15, 150] as [number, number, number], target: [0, 5, 0] as [number, number, number] },
+  // Target raised so typical 3"–5" breaks (60–110 m) sit inside the frame instead of above it.
+  { id: 'free', label: 'Free', icon: Eye, position: [0, 12, 200] as [number, number, number], target: [0, 45, 0] as [number, number, number] },
   // ── UE5-inspired modes ──
   { id: 'first-person', label: '1st Person', icon: Crosshair, position: [0, 1.7, 200] as [number, number, number], target: [0, 30, 0] as [number, number, number] },
   { id: 'third-person', label: '3rd Person', icon: UserRound, position: [0, 8, 1200] as [number, number, number], target: [0, 6, 1190] as [number, number, number] },

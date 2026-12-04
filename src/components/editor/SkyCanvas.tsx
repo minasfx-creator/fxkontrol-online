@@ -482,7 +482,7 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
 let _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
 let _adaptiveExposure = 1.2;
 let _activeBurstScan: ActiveBurstScanResult | null = null;
-let _activeBurstCount = 0;
+
 
 // FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
@@ -865,6 +865,13 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
   // the camera back — eliminates the "drag" feel after rotation.
   const userActive = useRef(false);
   const lastUserInteractionAt = useRef(0);
+  const explicitView = useRef(false);
+
+  // Dev-only handle for e2e diagnostics (stripped from production builds).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __fxkCamera?: unknown }).__fxkCamera = { camera, controls: controlsRef };
+  }, [camera]);
   const _lastClampPos = useRef(new THREE.Vector3());
   const _lastClampTarget = useRef(new THREE.Vector3());
 
@@ -989,6 +996,9 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       targetPos.current.set(position[0], position[1], position[2]);
       targetLook.current.set(target[0], target[1], target[2]);
       animating.current = true;
+      // Explicit request (wizard, view buttons): survives the post-interaction
+      // grace window instead of being cancelled by a tap made just before it.
+      explicitView.current = true;
     };
     window.addEventListener('viewport-set-view', handler as any);
     return () => window.removeEventListener('viewport-set-view', handler as any);
@@ -1072,6 +1082,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     if (!c) return;
     const onStart = () => {
       userActive.current = true;
+      explicitView.current = false;
       // Cancel any in-flight preset/focus animation the moment the user grabs
       // the camera — eliminates fight-back / drift.
       animating.current = false;
@@ -1150,11 +1161,14 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     }
 
     // Normal preset animation — suppressed while the user is interacting
-    // or for an 800ms grace window after release.
+    // or for an 800ms grace window after release. Explicitly requested views
+    // are only deferred by the grace window (a tap is also an "interaction").
     const sinceUser = performance.now() - lastUserInteractionAt.current;
     if (userActive.current || sinceUser < 800) {
-      animating.current = false;
-      focusAnimating.current = false;
+      if (!explicitView.current || userActive.current) {
+        animating.current = false;
+        focusAnimating.current = false;
+      }
       clampToWorldBounds();
       return;
     }
@@ -1168,6 +1182,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     if (camera.position.distanceTo(targetPos.current) < 0.1) {
       animating.current = false;
       focusAnimating.current = false;
+      explicitView.current = false;
     }
     clampToWorldBounds();
   });
@@ -1561,7 +1576,20 @@ function CameraBookmarkSaver() {
   return null;
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// ActiveBurstScanDriver — runs runActiveBurstScan() once per frame BEFORE any
+// consumer (ExplosionGlowSystem / GI probes / sky scatter / QA metrics) reads
+// it. Without it getActiveBurstScan() stays null and no burst lights the scene.
+// It was lost in the 2026-05-22 revert; negative priority keeps it ahead of
+// consumers without taking over rendering.
+// ═══════════════════════════════════════════════════════════════════════
+function ActiveBurstScanDriver() {
+  useFrame(() => { runActiveBurstScan(); }, -2);
+  return null;
+}
+
 export default function SkyCanvas() {
+  const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
   useKeybindings();
   const editorMode = useProjectStore((s) => s.editorMode);
@@ -1795,12 +1823,13 @@ export default function SkyCanvas() {
           logarithmicDepthBuffer: !isLowTierMobile,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
-        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1.5, 2]}
+        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1, 2]}
         performance={{ min: isLowTierMobile ? 0.35 : 0.5 }}
         onCreated={() => {
           recoveringContextRef.current = false;
           setTimeout(() => setCanvasReady(true), 100);
         }}>
+        <ActiveBurstScanDriver />
         <PerspectiveCamera makeDefault position={preset.position} fov={60} near={0.1} far={500000} />
         <CameraController targetPosition={[...preset.position]} targetLookAt={[...preset.target]} freeLook={freeLook || flyMode || groundMode} flyMode={flyMode || groundMode} />
         {flyMode && !groundMode && <FlyControls onSpeedChange={flySpeedCb} />}
@@ -1864,7 +1893,7 @@ export default function SkyCanvas() {
         {!isMobile && <CollisionAvoidanceOverlay config={DEFAULT_AVOIDANCE} />}
         <SubsystemBoundary name="Pyrotechnics">
           <Suspense fallback={null}>
-            <TimelineEffects />
+            <TimelineEffects onBurstCountChange={setActiveBurstCount} />
             <LiveSFXEffects />
           </Suspense>
         </SubsystemBoundary>
@@ -1877,7 +1906,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_activeBurstCount, 8) : _activeBurstCount} />}
+          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(activeBurstCount, 8) : activeBurstCount} />}
         </SubsystemBoundary>
         {!isLowTierMobile && <StressTestFireworks />}
         
@@ -1905,7 +1934,8 @@ export default function SkyCanvas() {
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
       <ViewportBar />
 
-      <TelemetryBar />
+      {/* Mobile has its own top HUD; the telemetry strip would sit underneath it. */}
+      {!isMobile && <TelemetryBar />}
       <GoogleTilesLoadingOverlay />
       <KeybindingCheatSheet />
 

@@ -1,6 +1,8 @@
 import { useState, useCallback, useMemo, useRef, useEffect, KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { MapPin, Plus, Trash2, Copy, ChevronDown, ChevronRight, GripVertical, Search, Flame, Radio, Lightbulb, Hash, ArrowUpDown, MoreHorizontal, Crosshair, Users } from 'lucide-react';
+import { MapPin, Plus, Trash2, Copy, ChevronDown, ChevronRight, GripVertical, Search, Flame, Radio, Lightbulb, Droplets, Hash, ArrowUpDown, MoreHorizontal, Crosshair, Users } from 'lucide-react';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useUndoStore } from '@/store/useUndoStore';
+import { claimKeyEvent } from '@/lib/editorKeyActions';
 import { type Position, type PositionType } from '@/types/projectTypes';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
@@ -11,7 +13,7 @@ import { toast } from 'sonner';
 
 type SortKey = 'name' | 'type' | 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'effects' | 'section';
 type SortDir = 'asc' | 'desc';
-type FilterTab = 'all' | 'pyro' | 'drone-pad' | 'light';
+type FilterTab = 'all' | 'pyro' | 'drone-pad' | 'light' | 'fountain';
 
 interface EditingCell {
   posId: string;
@@ -22,6 +24,7 @@ const TYPE_CONFIG: Record<PositionType, { label: string; color: string; icon: ty
   'pyro': { label: 'PYRO', color: 'hsl(var(--accent))', icon: Flame },
   'drone-pad': { label: 'DRONE', color: 'hsl(var(--primary))', icon: Radio },
   'light': { label: 'LIGHT', color: 'hsl(50, 95%, 55%)', icon: Lightbulb },
+  'fountain': { label: 'FONTE', color: 'hsl(200, 90%, 58%)', icon: Droplets },
 };
 
 const EDITABLE_FIELDS: EditingCell['field'][] = ['name', 'x', 'y', 'z', 'heading', 'pitch', 'section'];
@@ -249,13 +252,14 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
   };
 
   const handleAddPosition = (type: PositionType) => {
-    const prefix = type === 'pyro' ? 'POS' : type === 'drone-pad' ? 'PAD' : 'LT';
+    const prefix = type === 'pyro' ? 'POS' : type === 'drone-pad' ? 'PAD' : type === 'fountain' ? 'FT' : 'LT';
     const count = positions.filter(p => p.type === type).length + 1;
     const id = `pos-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     addPosition({
       id, name: `${prefix}-${String(count).padStart(3, '0')}`, type,
-      x: 0, y: 0, z: 0, heading: 0, pitch: type === 'pyro' ? 85 : 0, roll: 0,
-      color: type === 'pyro' ? '#FF6B35' : type === 'drone-pad' ? '#00B4D8' : '#FBBF24',
+      x: 0, y: 0, z: 0, heading: 0, pitch: type === 'pyro' ? 85 : type === 'fountain' ? 90 : 0, roll: 0,
+      color: type === 'pyro' ? '#FF6B35' : type === 'drone-pad' ? '#00B4D8' : type === 'fountain' ? '#4FC3F7' : '#FBBF24',
+      ...(type === 'fountain' ? { fountain: { kind: 'v' as const, maxHeight: 12 } } : {}),
     });
     selectPosition(id);
     toast.success(`${prefix}-${String(count).padStart(3, '0')} criada`);
@@ -272,6 +276,7 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
     'pyro': positions.filter(p => p.type === 'pyro').length,
     'drone-pad': positions.filter(p => p.type === 'drone-pad').length,
     'light': positions.filter(p => p.type === 'light').length,
+    'fountain': positions.filter(p => p.type === 'fountain').length,
   }), [positions]);
 
   const SortHeader = ({ label, field, w }: { label: string; field: SortKey; w: string }) => (
@@ -298,8 +303,9 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         selectMultiplePositions(filteredPositions.map(p => p.id));
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedPositionIds.length > 0) {
+        if (selectedPositionIds.length > 0 && claimKeyEvent(e)) {
           e.preventDefault();
+          useUndoStore.getState().checkpoint();
           selectedPositionIds.forEach(id => removePosition(id));
           toast.success(`${selectedPositionIds.length} posição(ões) removida(s)`);
         }
@@ -307,6 +313,8 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
       if (ctrl && e.key === 'd') {
         e.preventDefault();
         const ids = selectedPositionIds.length > 0 ? selectedPositionIds : selectedPositionId ? [selectedPositionId] : [];
+        if (ids.length === 0 || !claimKeyEvent(e)) return;
+        useUndoStore.getState().checkpoint();
         ids.forEach(id => {
           const p = positions.find(pp => pp.id === id);
           if (!p) return;
@@ -316,8 +324,9 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         if (ids.length > 0) toast.success(`${ids.length} posição(ões) duplicada(s)`);
       }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    // Capture phase: while this window is open its position-scoped keys run before the global ones.
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [filteredPositions, selectedPositionIds, selectedPositionId, positions, selectMultiplePositions, removePosition, addPosition]);
 
   return (
@@ -331,7 +340,7 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
 
       {/* Filter tabs */}
       <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border/8">
-        {(['all', 'pyro', 'drone-pad', 'light'] as FilterTab[]).map(tab => {
+        {(['all', 'pyro', 'drone-pad', 'light', 'fountain'] as FilterTab[]).map(tab => {
           const cfg = tab === 'all' ? null : TYPE_CONFIG[tab as PositionType];
           return (
             <button
@@ -374,6 +383,9 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         </Button>
         <Button variant="ghost" size="sm" className="h-6 px-2 text-[9px] gap-1 text-yellow-400 hover:bg-yellow-500/10" onClick={() => handleAddPosition('light')}>
           <Plus className="w-3 h-3" /> Light
+        </Button>
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-[9px] gap-1 text-sky-400 hover:bg-sky-500/10" onClick={() => handleAddPosition('fountain')}>
+          <Plus className="w-3 h-3" /> Fonte
         </Button>
       </div>
 
@@ -561,6 +573,7 @@ export default function PositionWindow({ onClose }: PositionWindowProps) {
         <span className="flex items-center gap-1"><Flame className="w-3 h-3" style={{ color: 'hsl(var(--accent))' }} /> {typeCounts['pyro']}</span>
         <span className="flex items-center gap-1"><Radio className="w-3 h-3" style={{ color: 'hsl(var(--primary))' }} /> {typeCounts['drone-pad']}</span>
         <span className="flex items-center gap-1"><Lightbulb className="w-3 h-3" style={{ color: 'hsl(50, 95%, 55%)' }} /> {typeCounts['light']}</span>
+        {typeCounts['fountain'] > 0 && <span className="flex items-center gap-1"><Droplets className="w-3 h-3" style={{ color: 'hsl(200, 90%, 58%)' }} /> {typeCounts['fountain']}</span>}
         <span className="ml-auto tabular-nums">{timelineItems.length} cues</span>
       </div>
 

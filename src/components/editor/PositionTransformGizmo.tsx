@@ -5,13 +5,12 @@
  *  - Snap from useSceneStore.transformSnap (translate: 1m, rotate: 15°)
  *  - Ctrl key temporarily disables snap during drag (precision mode)
  *  - World / Local space toggle via transformSpace in viewport store
- *  - Auto-scale gizmo with camera distance so it stays visible in large scenes
+ *  - Constant on-screen gizmo size (TransformControls scales with camera distance itself)
  *  - Coordinate overlay (Html) showing live XYZ / heading/pitch while dragging
  *  - Removed broken `object` prop — uses children-based auto-attachment (drei pattern)
  *  - LaunchDirectionHelper: cone now correctly offset by half its height
  */
 import { useRef, useEffect, useMemo, useState } from 'react';
-import { useThree, useFrame } from '@react-three/fiber';
 import { TransformControls, Line, Html } from '@react-three/drei';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useSceneStore } from '@/store/useSceneStore';
@@ -38,13 +37,17 @@ export default function PositionTransformGizmo() {
   const transformMode       = useSceneStore(s => s.environment.positionTransformMode);
   const lockPositions       = useSceneStore(s => s.environment.lockPositions);
   const transformSnap       = useSceneStore(s => s.transformSnap);
+  const editorMode          = useProjectStore(s => s.editorMode);
 
   const selectedPos = useMemo(
     () => positions.find(p => p.id === selectedPositionId),
     [positions, selectedPositionId],
   );
 
-  if (!selectedPos || lockPositions) return null;
+  // While placing, every tap must create a position — hide the gizmo so its
+  // handles neither cover the scene nor swallow placement taps.
+  const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain' || editorMode === 'add-waypoint';
+  if (!selectedPos || lockPositions || isPlacing) return null;
 
   // 'scale' not meaningful for a launch position — fall back to translate
   const mode = transformMode === 'scale' ? 'translate' : transformMode;
@@ -91,7 +94,6 @@ function PositionGizmoInner({
   const controlsRef         = useRef<any>(null);
   const setInteractionState = useViewportStore(s => s.setInteractionState);
   const ctrlHeld            = useCtrlHeld();
-  const { camera }          = useThree();
 
   // Live drag display
   const [dragging, setDragging]   = useState(false);
@@ -109,14 +111,11 @@ function PositionGizmoInner({
     );
   }, [position.x, position.y, position.z, position.heading, position.pitch]);
 
-  // ── Auto-scale gizmo so it stays legible at any camera distance ─────
-  useFrame(() => {
-    if (!controlsRef.current || !groupRef.current) return;
-    const dist = camera.position.distanceTo(groupRef.current.position);
-    // keep apparent size ~constant: size = k * dist / fov_factor
-    const scale = Math.max(0.5, Math.min(2.5, dist * 0.04));
-    controlsRef.current.size = scale;
-  });
+  // TransformControls already keeps a constant on-screen size (it scales its
+  // gizmo by camera distance internally). Scaling `size` by distance again made
+  // far-away positions show a gizmo up to 2.5x too large, covering the scene.
+  // Touch screens get slightly larger handles for fat-finger friendliness.
+  const gizmoSize = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 1.0 : 0.8;
 
   // ── Dragging-changed: gate OrbitControls ────────────────────────────
   useEffect(() => {
@@ -172,7 +171,7 @@ function PositionGizmoInner({
       <TransformControls
         ref={controlsRef}
         mode={mode}
-        size={0.8}              // overridden per-frame by auto-scale
+        size={gizmoSize}
         space="world"
         translationSnap={effectiveTranslateSnap ?? undefined}
         rotationSnap={effectiveRotateSnap !== null ? THREE.MathUtils.degToRad(effectiveRotateSnap) : undefined}

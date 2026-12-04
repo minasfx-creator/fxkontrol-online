@@ -6,6 +6,9 @@ import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
+import { CALIBER_OPTIONS, hasCaliber, withCaliber } from '@/lib/effectCaliber';
+import { useUndoStore } from '@/store/useUndoStore';
+import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { exportVVIZ, exportFiringCSV, downloadFile } from '@/lib/exportEngine';
 import SafetyPanel from './SafetyPanel';
@@ -177,8 +180,9 @@ export default function PropertiesPanel({ onToggleEffectEditor, showEffectEditor
   const updateTimelineItem = useProjectStore(s => s.updateTimelineItem);
 
   const selectedItem = timelineItems.find((i) => i.id === selectedTimelineItemId);
+  const baseItemEffect = selectedItem ? findEffectById(selectedItem.effectId) : undefined;
   const selectedEffect = selectedItem
-    ? findEffectById(selectedItem.effectId)
+    ? (baseItemEffect ? withCaliber(baseItemEffect, selectedItem.caliberOverride) : undefined)
     : selectedEffectId
       ? findEffectById(selectedEffectId)
       : null;
@@ -279,6 +283,31 @@ export default function PropertiesPanel({ onToggleEffectEditor, showEffectEditor
               {(selectedEffect.caliber || selectedEffect.prefire || selectedEffect.safetyDistance) && (
                 <div className="rounded-xl p-2.5 space-y-1.5" style={{ background: 'hsl(var(--surface-0) / 0.5)' }}>
                   <p className="text-[10px] text-muted-foreground/40 font-semibold uppercase tracking-wider font-display">Pyro Specs</p>
+                  {selectedItem && baseItemEffect && hasCaliber(baseItemEffect) && (
+                    <div className="flex gap-1" role="radiogroup" aria-label="Calibre da cue">
+                      {CALIBER_OPTIONS.map(cal => {
+                        const active = (selectedEffect.caliber || 4) === cal;
+                        return (
+                          <button
+                            key={cal}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => {
+                              useUndoStore.getState().checkpoint();
+                              updateTimelineItem(selectedItem.id, { caliberOverride: cal === (baseItemEffect.caliber || 4) ? undefined : cal });
+                            }}
+                            className={cn(
+                              'flex-1 py-1 rounded-md text-[10px] font-semibold transition-colors',
+                              active ? 'bg-accent/15 text-accent border border-accent/30' : 'bg-surface-1 text-muted-foreground/60 border border-transparent hover:bg-surface-2',
+                            )}
+                          >
+                            {cal}"
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="grid grid-cols-3 gap-1 text-[10px] font-mono-code">
                     {selectedEffect.caliber && <div><span className="text-muted-foreground/40">Cal:</span> <span className="text-foreground">{selectedEffect.caliber}"</span></div>}
                     {selectedEffect.heightMeters && <div><span className="text-muted-foreground/40">H:</span> <span className="text-foreground">{selectedEffect.heightMeters}m</span></div>}

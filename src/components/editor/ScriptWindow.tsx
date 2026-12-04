@@ -1,3 +1,4 @@
+import { claimKeyEvent } from '@/lib/editorKeyActions';
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import {
   Table, Link2, Unlink, ArrowUpDown, Filter,
@@ -680,20 +681,15 @@ export default function ScriptWindow() {
       if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
       
       // Undo
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        handleUndo();
+      // Local undo/redo only claims the key when it has something to undo, so
+      // the global history (useUndoKeyboard) doesn't also step back on the same press.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (undoStack.current.length > 0 && claimKeyEvent(e)) { e.preventDefault(); handleUndo(); }
         return;
       }
       // Redo
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && e.shiftKey) {
-        e.preventDefault();
-        handleRedo();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
-        e.preventDefault();
-        handleRedo();
+      if ((e.ctrlKey || e.metaKey) && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) {
+        if (redoStack.current.length > 0 && claimKeyEvent(e)) { e.preventDefault(); handleRedo(); }
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
@@ -710,10 +706,10 @@ export default function ScriptWindow() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
         e.preventDefault();
-        handleDuplicate();
+        if (selectedIds.size > 0 && claimKeyEvent(e)) handleDuplicate();
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedIds.size > 0) {
+        if (selectedIds.size > 0 && claimKeyEvent(e)) {
           e.preventDefault();
           pushUndo();
           Array.from(selectedIds).forEach(id => removeTimelineItem(id));
@@ -727,8 +723,9 @@ export default function ScriptWindow() {
       }
     };
     
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    // Capture phase: the script's own row selection wins over the global shortcuts while open.
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [handleCopy, handleCut, handlePaste, handleDuplicate, handleUndo, handleRedo, selectedIds, rows, removeTimelineItem, pushUndo]);
 
   const handleCombineChain = () => {

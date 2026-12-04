@@ -7,6 +7,7 @@ import { useEffect, useCallback } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useSceneStore } from '@/store/useSceneStore';
 import { toast } from 'sonner';
+import { claimKeyEvent, deleteSelection, togglePlayback } from '@/lib/editorKeyActions';
 
 // Clipboard for copy/paste
 let _clipboard: {
@@ -31,8 +32,7 @@ export function useKeybindings() {
     // ═══ Space: Play/Pause ═══
     if (e.code === 'Space' && !ctrl && !shift) {
       e.preventDefault();
-      const { isPlaying, setPlaying } = useProjectStore.getState();
-      setPlaying(!isPlaying);
+      if (claimKeyEvent(e)) togglePlayback();
       return;
     }
 
@@ -70,34 +70,10 @@ export function useKeybindings() {
       return;
     }
 
-    // ═══ Delete / Backspace: Remove selected ═══
+    // ═══ Delete / Backspace: Remove selected (cues first, then positions) ═══
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      const state = useProjectStore.getState();
-
-      // Remove selected timeline items
-      if (state.selectedTimelineItemIds.length > 0) {
-        state.removeMultipleTimelineItems(state.selectedTimelineItemIds);
-        toast.info(`${state.selectedTimelineItemIds.length} cue(s) removidas`);
-        return;
-      }
-      if (state.selectedTimelineItemId) {
-        state.removeTimelineItem(state.selectedTimelineItemId);
-        toast.info('Cue removida');
-        return;
-      }
-
-      // Remove selected positions
-      if (state.selectedPositionIds.length > 0) {
-        state.selectedPositionIds.forEach(id => state.removePosition(id));
-        toast.info(`${state.selectedPositionIds.length} posição(ões) removidas`);
-        return;
-      }
-      if (state.selectedPositionId) {
-        state.removePosition(state.selectedPositionId);
-        toast.info('Posição removida');
-        return;
-      }
+      if (claimKeyEvent(e)) deleteSelection();
       return;
     }
 
@@ -172,7 +148,10 @@ export const KEYBINDING_LIST = [
   { key: 'E', action: 'Gizmo: Rotate', category: 'Transform' },
   { key: 'R', action: 'Gizmo: Scale', category: 'Transform' },
   { key: 'Shift+R', action: 'Ciclar modo Transform', category: 'Transform' },
+  { key: 'I', action: 'Inserir cue no playhead', category: 'Editing' },
   { key: 'Delete', action: 'Remover seleção', category: 'Editing' },
+  { key: 'Ctrl+D', action: 'Duplicar cues (ou posições)', category: 'Editing' },
+  { key: 'Enter', action: 'Editar posição selecionada', category: 'Editing' },
   { key: 'Ctrl+C', action: 'Copiar cues', category: 'Editing' },
   { key: 'Ctrl+V', action: 'Colar cues no playhead', category: 'Editing' },
   { key: 'Ctrl+Z', action: 'Desfazer', category: 'Editing' },

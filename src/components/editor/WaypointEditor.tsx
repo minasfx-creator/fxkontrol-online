@@ -1,3 +1,4 @@
+import { claimKeyEvent } from '@/lib/editorKeyActions';
 import { useState, useCallback, useEffect } from 'react';
 import { Route, Trash2, Plus, Gauge, Spline, X, ChevronDown, ChevronRight, AlertTriangle, Undo2, PenTool, ArrowUpDown, Circle, Square, Zap, Shield, Eye, EyeOff, Move, CheckSquare, Minimize2, Maximize2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -227,6 +228,7 @@ export default function WaypointEditor({ onClose }: { onClose: () => void }) {
 
       // Delete selected waypoint
       if (e.key === 'Delete' && selectedWaypointId && selectedTrajectoryId) {
+        if (!claimKeyEvent(e)) return;
         e.preventDefault();
         removeWaypoint(selectedTrajectoryId, selectedWaypointId);
         selectWaypoint(null);
@@ -244,13 +246,16 @@ export default function WaypointEditor({ onClose }: { onClose: () => void }) {
         }
       }
       // Ctrl+Z = undo last waypoint
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+      // Claimed so the global history doesn't also undo on the same press.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && useProjectStore.getState().waypointUndoStack.length > 0) {
+        if (!claimKeyEvent(e)) return;
         e.preventDefault();
         undoLastWaypoint();
       }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    // Capture phase so this scoped undo runs before the global one.
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [selectedWaypointId, selectedTrajectoryId, selectedTraj, removeWaypoint, selectWaypoint, updateWaypoint, undoLastWaypoint]);
 
   const handleAddWp = () => {

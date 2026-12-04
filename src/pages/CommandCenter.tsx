@@ -220,8 +220,9 @@ export default function CommandCenter() {
     const onChange = () => setIsLandscape(mql.matches);
     onChange();
     mql.addEventListener('change', onChange);
-    if (isMobile && screen.orientation?.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
+    const orientation = screen.orientation as (ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> }) | undefined;
+    if (isMobile && orientation?.lock) {
+      orientation.lock('landscape').catch(() => {});
     }
     // Fullscreen on landscape mobile
     if (isMobile && mql.matches) {

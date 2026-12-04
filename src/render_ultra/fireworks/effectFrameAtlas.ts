@@ -1922,4 +1922,4 @@ export function getAtlasPhysicsAtTNorm(
 }
 
 export { ATLAS as EFFECT_ATLAS };
-export type { EffectAtlasEntry, EffectStage, SecondaryEffect, SfxEvent, TrailProfile, VelocityCone };
+
