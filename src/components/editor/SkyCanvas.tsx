@@ -840,6 +840,38 @@ function GroundControls({ onSpeedChange }: { onSpeedChange?: (speed: number) => 
   return null;
 }
 
+function EquipmentDropSurface() {
+  const { camera, scene, gl } = useThree();
+  useEffect(() => {
+    const ray = new THREE.Raycaster();
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const pick = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      const rect = gl.domElement.getBoundingClientRect();
+      const x = (detail.x - rect.left) / rect.width;
+      const y = (detail.y - rect.top) / rect.height;
+      if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
+      ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
+      const surfaces: THREE.Object3D[] = [];
+      scene.traverseVisible(object => {
+        if (object.userData.equipmentSurface || object.name === 'GoogleTilesGroup') surfaces.push(object);
+      });
+      const hit = ray.intersectObjects(surfaces, true)[0]?.point ?? ray.ray.intersectPlane(floor, new THREE.Vector3());
+      if (!hit) return;
+      const terrain = scene.getObjectByName('GoogleTilesGroup');
+      let base = 0;
+      if (terrain?.visible) {
+        ray.set(new THREE.Vector3(hit.x, Math.max(2000, hit.y + 1), hit.z), new THREE.Vector3(0, -1, 0));
+        base = ray.intersectObject(terrain, true)[0]?.point.y ?? 0;
+      }
+      detail.point = { x: hit.x, y: hit.y - base, z: hit.z };
+    };
+    window.addEventListener('fxk-pick-drop-surface', pick);
+    return () => window.removeEventListener('fxk-pick-drop-surface', pick);
+  }, [camera, scene, gl]);
+  return null;
+}
+
 function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: { targetPosition: [number, number, number]; targetLookAt: [number, number, number]; freeLook: boolean; flyMode: boolean }) {
   const { camera } = useThree();
   const controlsRef = useRef<any>(null);
@@ -951,12 +983,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       if (introPhase.current !== 'done') {
         introPhase.current = 'done';
         __cameraIntroPlayed = true;
-        // Snap to default position immediately
-        camera.position.set(...targetPosition);
-        if (controlsRef.current) {
-          controlsRef.current.target.set(...targetLookAt);
-          controlsRef.current.update();
-        }
+        // Keep the current pose and orbit target when taking manual control.
         animating.current = false;
       }
     };
@@ -971,7 +998,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
         canvas.removeEventListener('wheel', cancelIntro);
       }
     };
-  }, [camera, targetPosition, targetLookAt]);
+  }, []);
 
   // ── Gizmo dragging: disable/enable OrbitControls + zero residual velocity ──
   useEffect(() => {
@@ -1261,6 +1288,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
 
   return (
     <OrbitControls
+      makeDefault
       ref={controlsRef}
       enableDamping={false}
       rotateSpeed={1.0}
@@ -1878,6 +1906,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && showDebugOverlay && <FinaleAxesHelper />}
         <DoubleClickFocus />
         <SiteModelRenderer />
+        <EquipmentDropSurface />
         <PositionPins />
         {google3DTilesEnabled && <VenueGeoOverlay />}
 
