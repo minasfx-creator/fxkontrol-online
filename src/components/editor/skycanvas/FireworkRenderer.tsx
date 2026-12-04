@@ -293,11 +293,23 @@ function _sharedStarMaterial(): THREE.ShaderMaterial {
 //  cluster-diadem/jellyfish/half-half). Returns the same shape as the
 // generic velocity initializer so the per-frame physics loop is reused.
 // ═══════════════════════════════════════════════════════════════════════
+function previewRandom(key: string) {
+  let state = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    state = Math.imul(state ^ key.charCodeAt(i), 16777619);
+  }
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
 function buildPresetVelocities(
   STAR_COUNT: number,
   preset: ShellPreset,
   breakSpeed: number,
   starLife: number,
+  random: () => number,
 ) {
   const v = new Float32Array(STAR_COUNT * 3);
   const l = new Float32Array(STAR_COUNT);
@@ -311,10 +323,10 @@ function buildPresetVelocities(
   const lifeSpread = (preset.lifeMax - preset.lifeMin) * 0.5;
 
   for (let i = 0; i < STAR_COUNT; i++) {
-    tp[i] = Math.random() * Math.PI * 2;
-    sparkle[i] = Math.random() * 999 + i;
+    tp[i] = random() * Math.PI * 2;
+    sparkle[i] = random() * 999 + i;
     let vx = 0, vy = 0, vz = 0;
-    let life = (lifeAvg + (Math.random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
+    let life = (lifeAvg + (random() * 2 - 1) * lifeSpread) / Math.max(0.6, lifeAvg) * starLife;
 
     switch (preset.geometry) {
       case 'ring': {
@@ -328,18 +340,18 @@ function buildPresetVelocities(
           const ringIdx = isDouble ? (i % 2) : 0;
           const tilt = isDouble ? (ringIdx === 0 ? -0.31 : 0.31) : 0;
           const angle = (i / Math.max(1, Math.round(STAR_COUNT * ringFrac))) * Math.PI * 2;
-          const jitter = (Math.random() - 0.5) * (sigma + 0.04);
+          const jitter = (random() - 0.5) * (sigma + 0.04);
           const cs = Math.cos(angle + jitter);
           const sn = Math.sin(angle + jitter);
-          const spd = speedScale * (0.92 + Math.random() * 0.08);
+          const spd = speedScale * (0.92 + random() * 0.08);
           vx = cs * spd;
-          vy = sn * Math.sin(tilt) * spd + (Math.random() - 0.5) * spd * 0.04;
+          vy = sn * Math.sin(tilt) * spd + (random() - 0.5) * spd * 0.04;
           vz = sn * Math.cos(tilt) * spd;
         } else {
           // Saturn core: small spherical burst
-          const theta = Math.random() * Math.PI * 2;
-          const phi = Math.acos(2 * Math.random() - 1);
-          const spd = speedScale * 0.55 * (0.6 + Math.random() * 0.4);
+          const theta = random() * Math.PI * 2;
+          const phi = Math.acos(2 * random() - 1);
+          const spd = speedScale * 0.55 * (0.6 + random() * 0.4);
           vx = Math.sin(phi) * Math.cos(theta) * spd;
           vy = Math.cos(phi) * spd;
           vz = Math.sin(phi) * Math.sin(theta) * spd;
@@ -348,69 +360,69 @@ function buildPresetVelocities(
       }
       case 'heart': {
         // Heart curve in the X-Y plane (camera-facing).
-        const t_h = (i / STAR_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * sigma;
+        const t_h = (i / STAR_COUNT) * Math.PI * 2 + (random() - 0.5) * sigma;
         const hx = 16 * Math.pow(Math.sin(t_h), 3);
         const hy = 13 * Math.cos(t_h) - 5 * Math.cos(2 * t_h) - 2 * Math.cos(3 * t_h) - Math.cos(4 * t_h);
         const scale_h = speedScale * 0.055;
-        vx = hx * scale_h + (Math.random() - 0.5) * speedScale * 0.05;
-        vy = hy * scale_h + (Math.random() - 0.5) * speedScale * 0.05;
-        vz = (Math.random() - 0.5) * speedScale * 0.06;
+        vx = hx * scale_h + (random() - 0.5) * speedScale * 0.05;
+        vy = hy * scale_h + (random() - 0.5) * speedScale * 0.05;
+        vz = (random() - 0.5) * speedScale * 0.06;
         break;
       }
       case 'custom-shape': {
         // Smiley: two eyes (top-left + top-right discs) + a smile arc (lower).
         const seg = i % 5;
-        const r = (Math.random() - 0.5) * 0.18;
+        const r = (random() - 0.5) * 0.18;
         const radius = speedScale * 0.95;
         if (seg === 0 || seg === 1) {
           // Eyes — small filled discs at top
           const eyeX = (seg === 0 ? -0.45 : 0.45) * radius;
           const eyeY = 0.55 * radius;
-          const er = (Math.random() * 0.18 + 0.04) * radius;
-          const ang = Math.random() * Math.PI * 2;
+          const er = (random() * 0.18 + 0.04) * radius;
+          const ang = random() * Math.PI * 2;
           vx = eyeX + Math.cos(ang) * er;
           vy = eyeY + Math.sin(ang) * er;
         } else {
           // Smile arc — open downward, ±60°
-          const a = -Math.PI / 6 - (Math.random() * (Math.PI * 2 / 3));
-          const sr = (0.7 + Math.random() * 0.05) * radius;
+          const a = -Math.PI / 6 - (random() * (Math.PI * 2 / 3));
+          const sr = (0.7 + random() * 0.05) * radius;
           vx = Math.cos(a) * sr + r;
           vy = Math.sin(a) * sr - 0.05 * radius;
         }
-        vz = (Math.random() - 0.5) * speedScale * 0.08;
+        vz = (random() - 0.5) * speedScale * 0.08;
         break;
       }
       case 'hemisphere': {
         // Half-Half: upper hemisphere split by sign of vx so the
         // color loop can paint primary on +X / secondary on −X.
         const half = i < STAR_COUNT / 2 ? 1 : -1;
-        const theta = Math.random() * Math.PI - Math.PI / 2; // -π/2..π/2
-        const phi = Math.acos(Math.random()); // 0..π/2 (upper)
+        const theta = random() * Math.PI - Math.PI / 2; // -π/2..π/2
+        const phi = Math.acos(random()); // 0..π/2 (upper)
         const sx = Math.sin(phi) * Math.cos(theta) * half;
         const sy = Math.cos(phi);
         const sz = Math.sin(phi) * Math.sin(theta);
-        const spd = speedScale * (0.85 + Math.random() * 0.15);
-        vx = sx * spd + sigma * (Math.random() - 0.5);
+        const spd = speedScale * (0.85 + random() * 0.15);
+        vx = sx * spd + sigma * (random() - 0.5);
         vy = sy * spd * 0.95 + 0.4;
-        vz = sz * spd + sigma * (Math.random() - 0.5);
+        vz = sz * spd + sigma * (random() - 0.5);
         break;
       }
       case 'inverted-hemisphere': {
         // Bow-Tie / Jellyfish: downward / outward inverted hemisphere.
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(Math.random()); // upper, then flip
+        const theta = random() * Math.PI * 2;
+        const phi = Math.acos(random()); // upper, then flip
         const isBow = preset.id === 'bow-tie';
         const sx = Math.sin(phi) * Math.cos(theta);
         const sy = -Math.cos(phi); // inverted
         const sz = Math.sin(phi) * Math.sin(theta);
-        const spd = speedScale * (0.9 + Math.random() * 0.1);
+        const spd = speedScale * (0.9 + random() * 0.1);
         if (isBow) {
           // Bow-tie: tighten azimuth to ±25° around two opposing axes.
           const lobe = (i % 2) === 0 ? 0 : Math.PI;
-          const tightTheta = lobe + (Math.random() - 0.5) * 0.45;
+          const tightTheta = lobe + (random() - 0.5) * 0.45;
           vx = Math.cos(tightTheta) * spd * 0.95;
           vy = -Math.abs(Math.sin(phi)) * spd * 0.55;
-          vz = Math.sin(tightTheta) * spd * 0.18 + (Math.random() - 0.5) * 0.2;
+          vz = Math.sin(tightTheta) * spd * 0.18 + (random() - 0.5) * 0.2;
         } else {
           vx = sx * spd; vy = sy * spd; vz = sz * spd;
         }
@@ -419,12 +431,12 @@ function buildPresetVelocities(
       case 'sphere':
       default: {
         // cluster-diadem (invisible body) and any unspecified geometry
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const spd = speedScale * (0.85 + Math.random() * 0.15);
-        vx = Math.sin(phi) * Math.cos(theta) * spd + sigma * (Math.random() - 0.5);
+        const theta = random() * Math.PI * 2;
+        const phi = Math.acos(2 * random() - 1);
+        const spd = speedScale * (0.85 + random() * 0.15);
+        vx = Math.sin(phi) * Math.cos(theta) * spd + sigma * (random() - 0.5);
         vy = Math.cos(phi) * spd;
-        vz = Math.sin(phi) * Math.sin(theta) * spd + sigma * (Math.random() - 0.5);
+        vz = Math.sin(phi) * Math.sin(theta) * spd + sigma * (random() - 0.5);
         break;
       }
     }
@@ -474,6 +486,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   angleOffset?: number; trailType?: string; noTrail?: boolean;
   secondaryColor?: string; colorTransition?: string;
   hasPistil?: boolean; pistilColor?: string;
+  previewKey?: string;
   presetId?: string;
   niagaraProfile?: {
     starCount: number; lifetime: number; velocity: number;
@@ -483,7 +496,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
 }>(function FireworkBurst({ 
   position, color, progress, caliber = 4, pattern = 'peony',
   angleOffset = 0, trailType, noTrail, secondaryColor, colorTransition,
-  hasPistil, pistilColor, niagaraProfile, presetId,
+  hasPistil, pistilColor, niagaraProfile, presetId, previewKey = pattern,
 }, _ref) {
   const pointsRef = useRef<THREE.Points>(null);
   const trailRef = useRef<THREE.LineSegments>(null);
@@ -569,8 +582,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   }, [pattern]);
   
   const { velocities, lifetimes, twinklePhases, sparkleSeeds } = useMemo(() => {
+    const random = previewRandom(previewKey);
     if (shellPreset) {
-      return buildPresetVelocities(STAR_COUNT, shellPreset, breakSpeed, starLife);
+      return buildPresetVelocities(STAR_COUNT, shellPreset, breakSpeed, starLife, random);
     }
     const v = new Float32Array(STAR_COUNT * 3);
     const l = new Float32Array(STAR_COUNT);
@@ -578,13 +592,13 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     const sparkle = new Float32Array(STAR_COUNT);
 
     for (let i = 0; i < STAR_COUNT; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
+      const theta = random() * Math.PI * 2;
+      const phi = Math.acos(2 * random() - 1);
       let vx: number, vy: number, vz: number;
-      let life = starLife * (0.6 + Math.random() * 0.4);
-      const speedVar = Math.pow(0.4 + Math.random() * 0.6, 0.5); // was 0.7 — more uniform distribution
-      tp[i] = Math.random() * Math.PI * 2;
-      sparkle[i] = Math.random() * 999 + i;
+      let life = starLife * (0.6 + random() * 0.4);
+      const speedVar = Math.pow(0.4 + random() * 0.6, 0.5); // was 0.7 — more uniform distribution
+      tp[i] = random() * Math.PI * 2;
+      sparkle[i] = random() * 999 + i;
 
       const sx = Math.sin(phi) * Math.cos(theta);
       const sy = Math.cos(phi);
@@ -593,51 +607,51 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       switch (pattern) {
         case 'willow':
           vx = sx * breakSpeed * 0.55 * speedVar; vy = sy * breakSpeed * 0.55 * speedVar; vz = sz * breakSpeed * 0.55 * speedVar;
-          life = starLife * (1.3 + Math.random() * 1.4); break;
+          life = starLife * (1.3 + random() * 1.4); break;
         case 'palm': {
           // Palm: 6 symmetric fronds with upward bias
           const FROND_COUNT = 6;
           const frondIdx = i % FROND_COUNT;
           const frondAngle = (frondIdx / FROND_COUNT) * Math.PI * 2;
-          const frondJitter = (Math.random() - 0.5) * 2 * (6 * Math.PI / 180);
+          const frondJitter = (random() - 0.5) * 2 * (6 * Math.PI / 180);
           const palmTheta = frondAngle + frondJitter;
-          const palmPhi = Math.random() * Math.PI * 0.35;
-          const palmSpd = breakSpeed * (0.6 + Math.random() * 0.4);
+          const palmPhi = random() * Math.PI * 0.35;
+          const palmSpd = breakSpeed * (0.6 + random() * 0.4);
           vx = Math.sin(palmPhi) * Math.cos(palmTheta) * palmSpd * 0.48 * speedVar;
           vy = Math.cos(palmPhi) * palmSpd * 0.95 + breakSpeed * 0.55;
           vz = Math.sin(palmPhi) * Math.sin(palmTheta) * palmSpd * 0.48 * speedVar;
-          life = starLife * (1.1 + Math.random() * 0.6); break;
+          life = starLife * (1.1 + random() * 0.6); break;
         }
         case 'chrysanthemum':
           vx = sx * breakSpeed * speedVar; vy = sy * breakSpeed * 0.93 * speedVar + breakSpeed * 0.08; vz = sz * breakSpeed * speedVar;
-          life = starLife * (0.85 + Math.random() * 0.3); break;
+          life = starLife * (0.85 + random() * 0.3); break;
         case 'kamuro':
           vx = sx * breakSpeed * 0.45 * speedVar; vy = sy * breakSpeed * 0.45 * speedVar + 1.2; vz = sz * breakSpeed * 0.45 * speedVar;
-          life = starLife * (1.8 + Math.random() * 1.8); break;
+          life = starLife * (1.8 + random() * 1.8); break;
         case 'ring': {
           const ringAngle = (i / STAR_COUNT) * Math.PI * 2;
-          const ringJitter = (Math.random() - 0.5) * 0.06;
-          vx = Math.cos(ringAngle + ringJitter) * breakSpeed * (0.92 + Math.random() * 0.08);
-          vy = (Math.random() - 0.5) * breakSpeed * 0.04;
-          vz = Math.sin(ringAngle + ringJitter) * breakSpeed * (0.92 + Math.random() * 0.08);
+          const ringJitter = (random() - 0.5) * 0.06;
+          vx = Math.cos(ringAngle + ringJitter) * breakSpeed * (0.92 + random() * 0.08);
+          vy = (random() - 0.5) * breakSpeed * 0.04;
+          vz = Math.sin(ringAngle + ringJitter) * breakSpeed * (0.92 + random() * 0.08);
           break;
         }
         case 'salute':
           // Titanium salute: very high velocity, very short life — bright detonation flash
           vx = sx * breakSpeed * 1.9 * speedVar; vy = sy * breakSpeed * 1.8 * speedVar + 0.4; vz = sz * breakSpeed * 1.9 * speedVar;
-          life = starLife * (0.25 + Math.random() * 0.12); break;
+          life = starLife * (0.25 + random() * 0.12); break;
         case 'dahlia':
           // Dahlia: HIGH velocity, short life — bright detonation flash with fewer large stars
           vx = sx * breakSpeed * 1.7 * speedVar; vy = sy * breakSpeed * 1.6 * speedVar + 0.5; vz = sz * breakSpeed * 1.7 * speedVar;
-          life = starLife * (0.2 + Math.random() * 0.1); break;
+          life = starLife * (0.2 + random() * 0.1); break;
         case 'brocade':
           vx = sx * breakSpeed * 0.58 * speedVar; vy = sy * breakSpeed * 0.58 * speedVar; vz = sz * breakSpeed * 0.58 * speedVar;
-          life = starLife * (1.3 + Math.random() * 1.0); break;
+          life = starLife * (1.3 + random() * 1.0); break;
         case 'crossette': {
           const arm = i % 4; const armTheta = (arm / 4) * Math.PI * 2; const armPhi = Math.PI * 0.40; const jitter = 0.08;
-          vx = Math.sin(armPhi) * Math.cos(armTheta + (Math.random() - 0.5) * jitter) * breakSpeed * 0.82;
-          vy = Math.cos(armPhi + (Math.random() - 0.5) * jitter) * breakSpeed * 0.82 + breakSpeed * 0.06;
-          vz = Math.sin(armPhi) * Math.sin(armTheta + (Math.random() - 0.5) * jitter) * breakSpeed * 0.82;
+          vx = Math.sin(armPhi) * Math.cos(armTheta + (random() - 0.5) * jitter) * breakSpeed * 0.82;
+          vy = Math.cos(armPhi + (random() - 0.5) * jitter) * breakSpeed * 0.82 + breakSpeed * 0.06;
+          vz = Math.sin(armPhi) * Math.sin(armTheta + (random() - 0.5) * jitter) * breakSpeed * 0.82;
           break;
         }
         case 'heart': {
@@ -645,23 +659,23 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           const hx = 16 * Math.pow(Math.sin(t_h), 3);
           const hy = 13 * Math.cos(t_h) - 5 * Math.cos(2 * t_h) - 2 * Math.cos(3 * t_h) - Math.cos(4 * t_h);
           const scale_h = breakSpeed * 0.045;
-          vx = hx * scale_h + (Math.random() - 0.5) * 0.8;
-          vy = hy * scale_h + (Math.random() - 0.5) * 0.8;
-          vz = (Math.random() - 0.5) * breakSpeed * 0.06;
+          vx = hx * scale_h + (random() - 0.5) * 0.8;
+          vy = hy * scale_h + (random() - 0.5) * 0.8;
+          vz = (random() - 0.5) * breakSpeed * 0.06;
           break;
         }
         case 'multi_break': {
           // Multi-break: standard spherical, secondary bursts handled below
           vx = sx * breakSpeed * speedVar * 0.85; vy = sy * breakSpeed * speedVar * 0.85 + 0.8; vz = sz * breakSpeed * speedVar * 0.85;
-          life = starLife * (0.7 + Math.random() * 0.3);
+          life = starLife * (0.7 + random() * 0.3);
           break;
         }
         case 'time_rain': {
-          const upBias = 0.4 + Math.random() * 0.3;
+          const upBias = 0.4 + random() * 0.3;
           vx = sx * breakSpeed * 0.5 * speedVar;
           vy = Math.abs(sy) * breakSpeed * 0.35 * speedVar + breakSpeed * upBias;
           vz = sz * breakSpeed * 0.5 * speedVar;
-          life = starLife * (2.5 + Math.random() * 1.5);
+          life = starLife * (2.5 + random() * 1.5);
           break;
         }
         case 'falling_leaves': {
@@ -669,24 +683,24 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           vx = sx * breakSpeed * 0.9 * speedVar;
           vy = sy * breakSpeed * 0.5 * speedVar + breakSpeed * 0.08;
           vz = sz * breakSpeed * 0.9 * speedVar;
-          life = starLife * (1.5 + Math.random() * 2.0);
+          life = starLife * (1.5 + random() * 2.0);
           break;
         }
         case 'glitter': {
           vx = sx * breakSpeed * speedVar * 0.9;
           vy = sy * breakSpeed * speedVar * 0.9 + 0.5;
           vz = sz * breakSpeed * speedVar * 0.9;
-          life = starLife * (0.8 + Math.random() * 0.4);
+          life = starLife * (0.8 + random() * 0.4);
           break;
         }
         case 'horsetail': {
           // Horsetail: tight upward cone, heavy charcoal stars with extreme droop
-          const htPhi = Math.random() * Math.PI * 0.25;
-          const htTheta = Math.random() * Math.PI * 2;
+          const htPhi = random() * Math.PI * 0.25;
+          const htTheta = random() * Math.PI * 2;
           vx = Math.sin(htPhi) * Math.cos(htTheta) * breakSpeed * 0.35 * speedVar;
           vy = Math.cos(htPhi) * breakSpeed * 0.7 * speedVar;
           vz = Math.sin(htPhi) * Math.sin(htTheta) * breakSpeed * 0.35 * speedVar;
-          life = starLife * (2.0 + Math.random() * 2.0);
+          life = starLife * (2.0 + random() * 2.0);
           break;
         }
         case 'brocade_crown': {
@@ -694,20 +708,20 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           vx = sx * breakSpeed * 0.55 * speedVar;
           vy = sy * breakSpeed * 0.55 * speedVar + 0.8;
           vz = sz * breakSpeed * 0.55 * speedVar;
-          life = starLife * (1.4 + Math.random() * 0.8);
+          life = starLife * (1.4 + random() * 0.8);
           break;
         }
         case 'saturn': {
           // Saturn: 60% equatorial ring + 40% polar burst
           const isRingStar = (i / STAR_COUNT) < 0.6;
           if (isRingStar) {
-            const satAngle = ((i / (STAR_COUNT * 0.6)) * Math.PI * 2) + (Math.random() - 0.5) * 0.06;
-            const satSpeed = breakSpeed * (0.88 + Math.random() * 0.12);
+            const satAngle = ((i / (STAR_COUNT * 0.6)) * Math.PI * 2) + (random() - 0.5) * 0.06;
+            const satSpeed = breakSpeed * (0.88 + random() * 0.12);
             vx = Math.cos(satAngle) * satSpeed;
-            vy = (Math.random() - 0.5) * satSpeed * 0.02;
+            vy = (random() - 0.5) * satSpeed * 0.02;
             vz = Math.sin(satAngle) * satSpeed;
           } else {
-            const polPhi = Math.random() * Math.PI * 0.3;
+            const polPhi = random() * Math.PI * 0.3;
             vx = Math.sin(polPhi) * Math.cos(theta) * breakSpeed * 0.25 * speedVar;
             vy = Math.cos(polPhi) * breakSpeed * 0.6 * speedVar;
             vz = Math.sin(polPhi) * Math.sin(theta) * breakSpeed * 0.25 * speedVar;
@@ -716,12 +730,12 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         }
         case 'coconut_tree': {
           // Coconut tree: very tight upward cone, heavy charcoal stars droop into "fronds"
-          const ctPhi = Math.random() * Math.PI * 0.22;
-          const ctTheta = Math.random() * Math.PI * 2;
+          const ctPhi = random() * Math.PI * 0.22;
+          const ctTheta = random() * Math.PI * 2;
           vx = Math.sin(ctPhi) * Math.cos(ctTheta) * breakSpeed * 0.3 * speedVar;
           vy = Math.cos(ctPhi) * breakSpeed * 0.75 * speedVar + breakSpeed * 0.3;
           vz = Math.sin(ctPhi) * Math.sin(ctTheta) * breakSpeed * 0.3 * speedVar;
-          life = starLife * (1.5 + Math.random() * 1.5);
+          life = starLife * (1.5 + random() * 1.5);
           break;
         }
         case 'spider_web': {
@@ -731,20 +745,20 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           if (isArm) {
             const arm = i % swArmCount;
             const armAngle = (arm / swArmCount) * Math.PI * 2;
-            const jitter = (Math.random() - 0.5) * 0.04;
-            const spd = breakSpeed * (0.7 + Math.random() * 0.3);
+            const jitter = (random() - 0.5) * 0.04;
+            const spd = breakSpeed * (0.7 + random() * 0.3);
             vx = Math.cos(armAngle + jitter) * spd;
-            vy = (Math.random() - 0.5) * spd * 0.08 + 0.3;
+            vy = (random() - 0.5) * spd * 0.08 + 0.3;
             vz = Math.sin(armAngle + jitter) * spd;
           } else {
-            const ringR = 0.3 + Math.random() * 0.7;
-            const ringA = Math.random() * Math.PI * 2;
+            const ringR = 0.3 + random() * 0.7;
+            const ringA = random() * Math.PI * 2;
             const spd = breakSpeed * ringR;
             vx = Math.cos(ringA) * spd;
-            vy = (Math.random() - 0.5) * spd * 0.1 + 0.2;
+            vy = (random() - 0.5) * spd * 0.1 + 0.2;
             vz = Math.sin(ringA) * spd;
           }
-          life = starLife * (0.8 + Math.random() * 0.5);
+          life = starLife * (0.8 + random() * 0.5);
           break;
         }
         default: {
@@ -752,9 +766,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           const PETAL_CT = 12;
           const petalIdx = i % PETAL_CT;
           const petalAngle = (petalIdx / PETAL_CT) * Math.PI * 2;
-          const petalJitter = (Math.random() - 0.5) * 2 * (8 * Math.PI / 180);
+          const petalJitter = (random() - 0.5) * 2 * (8 * Math.PI / 180);
           const pTheta = petalAngle + petalJitter;
-          const pPhi = Math.acos(0.3 + Math.random() * 0.5);
+          const pPhi = Math.acos(0.3 + random() * 0.5);
           const psx = Math.sin(pPhi) * Math.cos(pTheta);
           const psy = Math.cos(pPhi);
           const psz = Math.sin(pPhi) * Math.sin(pTheta);
@@ -767,26 +781,27 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     }
 
     return { velocities: v, lifetimes: l, twinklePhases: tp, sparkleSeeds: sparkle };
-  }, [STAR_COUNT, breakSpeed, starLife, pattern, shellPreset]);
+  }, [STAR_COUNT, breakSpeed, starLife, pattern, shellPreset, previewKey]);
 
   // ── Pistil velocities (25% star count, 40% speed, inner burst) ──
   const PISTIL_COUNT = hasPistil ? Math.max(8, Math.round(STAR_COUNT * 0.25)) : 0;
   const pistilBaseColor = useMemo(() => pistilColor ? new THREE.Color(pistilColor) : new THREE.Color('#FFD700'), [pistilColor]);
   const pistilData = useMemo(() => {
     if (!PISTIL_COUNT) return null;
+    const random = previewRandom(`${previewKey}/pistil`);
     const pv = new Float32Array(PISTIL_COUNT * 3);
     const pl = new Float32Array(PISTIL_COUNT);
     for (let i = 0; i < PISTIL_COUNT; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const speed = breakSpeed * 0.4 * (0.5 + Math.random() * 0.5);
+      const theta = random() * Math.PI * 2;
+      const phi = Math.acos(2 * random() - 1);
+      const speed = breakSpeed * 0.4 * (0.5 + random() * 0.5);
       pv[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
       pv[i * 3 + 1] = Math.cos(phi) * speed;
       pv[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
-      pl[i] = starLife * (0.5 + Math.random() * 0.3);
+      pl[i] = starLife * (0.5 + random() * 0.3);
     }
     return { velocities: pv, lifetimes: pl };
-  }, [PISTIL_COUNT, breakSpeed, starLife]);
+  }, [PISTIL_COUNT, breakSpeed, starLife, previewKey]);
 
   const pistilBuffers = useMemo(() => {
     if (!PISTIL_COUNT) return null;
@@ -1845,8 +1860,8 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
   useEffect(() => { onBurstCountChange?.(visibleBurstCount); }, [onBurstCountChange, visibleBurstCount]);
   useEffect(() => () => onBurstCountChange?.(0), [onBurstCountChange]);
 
-  // Update frustum once per render (not per-burst)
-  updateFrustum(camera);
+  // Refresh before particle callbacks, including camera moves while paused.
+  useFrame(() => updateFrustum(camera), -1);
 
   // ── SFX: register new bursts + tick the scheduler ────────────────────
   // All SFX side-effects run inside useFrame (not in render body) so React
@@ -1892,10 +1907,9 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         const terrainOffset = getHeight(resolvedPos.x, resolvedPos.z);
         const pos: [number, number, number] = [resolvedPos.x, resolvedPos.y + terrainOffset, resolvedPos.z];
         const pt = effect.partType;
-        const patternStr = String(effect.pattern || '');
-        const isTrailing = patternStr === 'willow' || patternStr === 'kamuro' || patternStr === 'brocade' || patternStr === 'palm';
-        const cullRadius = effect.type === 'firework' ? (caliber || 4) * (isTrailing ? 40 : 25) : 50;
-        if (!isSphereInFrustum(pos[0], pos[1], pos[2], cullRadius)) return null;
+        // A ground anchor can be outside the view while the aerial effect is visible.
+        // Aerial particles perform their own visibility check at the burst center.
+        if (effect.type !== 'firework' && !isSphereInFrustum(pos[0], pos[1], pos[2], 50)) return null;
         const eid = effect.id;
 
         if (inPrefire && pt !== 'rocket') {
@@ -2003,7 +2017,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
                 pattern={effect.pattern || 'peony'} angleOffset={vdlAngle} trailType={vdlTrailType}
                 noTrail={vdlNoTrail} secondaryColor={vdlSecondaryColor} colorTransition={vdlColorTransition}
                 hasPistil={vdlHasPistil} pistilColor={vdlPistilColor} niagaraProfile={effect.niagaraProfile}
-                presetId={shellPresetId}
+                previewKey={item.id} presetId={shellPresetId}
               />
             )}
           </group>
@@ -2026,7 +2040,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
             hasPistil={vdlHasPistil}
             pistilColor={vdlPistilColor}
             niagaraProfile={effect.niagaraProfile}
-            presetId={shellPresetId}
+            previewKey={item.id} presetId={shellPresetId}
           />
         );
         // Fallback genérico — qualquer efeito da livraria sem renderer dedicado
