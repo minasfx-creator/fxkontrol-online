@@ -19,7 +19,6 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { useLOD } from '@/hooks/useLOD';
 import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
-import { useAuth } from '@/hooks/useAuth';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
@@ -1702,19 +1701,13 @@ export function estimateFireworkStarCost(
 // TimelineEffects — renders all timeline-driven VFX
 // ═══════════════════════════════════════════════════════════════════════
 export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (count: number) => void } = {}) {
-  const { user } = useAuth();
-  const projectId = useProjectStore(s => s.projectId);
   useRenderCounter('TimelineEffects');
   const { camera } = useThree();
   const timelineItems = useProjectStore(s => s.timelineItems);
   const currentTime = useProjectStore(s => s.currentTime);
   const positions = useProjectStore(s => s.positions);
   const sceneSettings = useSceneStore(st => st.settings);
-  const persistence = useMemo(
-    () => (projectId && user?.id ? { projectId, userId: user.id } : undefined),
-    [projectId, user?.id],
-  );
-  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled, persistence);
+  const { getHeight } = useTerrainHeightCache(positions, sceneSettings.google3DTilesEnabled);
 
   // ── SFX Engine ─────────────────────────────────────────────────────────
   // Manages acoustic firework SFX timing (boom, crackle, hiss) per burst.
