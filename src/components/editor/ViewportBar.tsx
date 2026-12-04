@@ -1,5 +1,6 @@
 /**
- * ViewportBar — Fixed horizontal toolbar at top of 3D viewport.
+ * ViewportBar — view presets and display toggles, in the row along the top
+ * of the desktop 3D viewport.
  * Always visible. Collapses to compact icon-only mode on narrow screens.
  * Provides standard view presets, quick actions, and toggles.
  */
@@ -85,7 +86,7 @@ export default function ViewportBar() {
   const modeLabel = modeLabels[editorMode] || editorMode;
 
   return (
-    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 bg-card/85 backdrop-blur-xl border border-border/25 rounded-xl px-1.5 sm:px-2 py-1 shadow-lg select-none max-w-[95vw] overflow-x-auto scrollbar-none">
+    <div className="relative min-w-0 max-w-full flex items-center gap-0.5 bg-card/85 backdrop-blur-xl border border-border/25 rounded-xl px-1.5 sm:px-2 py-1 shadow-lg select-none overflow-x-auto scrollbar-none">
       {/* Mode chip */}
       <div className={cn(
         'h-6 px-2 sm:px-2.5 rounded-md text-[9px] font-semibold uppercase tracking-wider flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0',

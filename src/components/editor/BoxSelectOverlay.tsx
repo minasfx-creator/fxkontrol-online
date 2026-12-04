@@ -20,9 +20,6 @@ export const useBoxSelectStore = create<{ touchBox: boolean; setTouchBox: (on: b
   setTouchBox: (on) => set({ touchBox: on }),
 }));
 
-/** Kept for callers of the old lasso toggle. */
-export function isLassoActive() { return useBoxSelectStore.getState().touchBox; }
-
 const DEAD_ZONE = 6;
 
 interface Rect { x1: number; y1: number; x2: number; y2: number }

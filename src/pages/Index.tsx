@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useCallback, useEffect, Component, type ReactNode, type ErrorInfo } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, Component, type ReactNode, type ErrorInfo } from 'react';
 import { commandBus } from '@/core/command/CommandBus';
 import { useSearchParams } from 'react-router-dom';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -6,17 +6,16 @@ import { useUndoKeyboard } from '@/hooks/useUndoKeyboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useEditorKeyboardShortcuts } from '@/hooks/useEditorKeyboardShortcuts';
 import { useViewportDrop } from '@/hooks/useViewportDrop';
-import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X } from 'lucide-react';
-import ViewportNavControls from '@/components/editor/ViewportNavControls';
+import { Upload, ChevronDown } from 'lucide-react';
 import { useDisplayStore } from '@/store/useDisplayStore';
-import PanelTabBar, { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
+import { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
+import EditorSideRail, { RAIL_WIDTH, SIDE_PANEL_WIDTH } from '@/components/editor/EditorSideRail';
 import { type MobileTab } from '@/components/editor/MobileTabBar';
 
 // ── Critical-path (static): shell chrome loaded immediately ──
 import Toolbar from '@/components/editor/Toolbar';
 import CrashRecoveryBanner from '@/components/editor/CrashRecoveryBanner';
 import BoxSelectOverlay from '@/components/editor/BoxSelectOverlay';
-import SelectionModeBar from '@/components/editor/SelectionModeBar';
 import RadialMenu from '@/components/editor/RadialMenu';
 import EngineProvider from '@/orchestration/EngineProvider';
 import LiveCard from '@/components/editor/LiveCard';
@@ -180,7 +179,6 @@ function CanvasLoader() {
 
 // Drop extensions and logic moved to useViewportDrop hook
 
-/* ── Nav Controls extracted to src/components/editor/ViewportNavControls.tsx ── */
 
 /* ══════════════════════════════════════════════════════════════════
    INDEX — Immersive Full-Viewport Layout
@@ -200,7 +198,6 @@ function Index() {
   const [remoteMode, setRemoteMode] = useState<'cloud' | 'wifi-auto'>('cloud');
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const [viewportMaximized, setViewportMaximized] = useState(false);
-  const [leftDockOpen, setLeftDockOpen] = useState<string | null>(null);
   const [showMobileWelcome, setShowMobileWelcome] = useState(() => {
     if (!isMobile) return false;
     try { return localStorage.getItem('fxk-mobile-location-set') !== '1'; } catch { return true; }
@@ -262,15 +259,22 @@ function Index() {
     return () => window.removeEventListener('position-double-click', dblClickHandler);
   }, []);
 
-  const SHARED_PANEL_IDS = new Set(['effects', 'scene', 'showsettings']);
-
   const handleTogglePanel = useCallback((id: PanelId) => {
-    setActivePanel((prev) => {
-      const next = prev === id ? null : id;
-      if (next && SHARED_PANEL_IDS.has(next)) setLeftDockOpen(null);
-      return next;
-    });
+    setActivePanel(prev => (prev === id ? null : id));
   }, []);
+
+  // Heights the toolbar and the timeline take, for every part of the layout
+  // (and the assistant button outside it) to read.
+  const layoutVars = useMemo(() => ({
+    '--fxk-top-h': '56px',
+    '--fxk-timeline-h': viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
+  }) as React.CSSProperties, [viewportMaximized, timelineCollapsed]);
+  useEffect(() => {
+    if (isMobile) return;
+    const root = document.documentElement.style;
+    root.setProperty('--fxk-timeline-h', String(layoutVars['--fxk-timeline-h' as keyof React.CSSProperties]));
+    return () => { root.removeProperty('--fxk-timeline-h'); };
+  }, [isMobile, layoutVars]);
 
   const handleLocationSelected = useCallback((location: { name: string; lat: number; lng: number }) => {
     useProjectStore.getState().setGpsOrigin({ lat: location.lat, lng: location.lng, heading: 0, altitude: 0 });
@@ -298,6 +302,7 @@ function Index() {
     if (!activePanel) return null;
     return (
       <>
+        {activePanel === 'library' && <EffectLibrary />}
         {activePanel === 'positions' && <PositionWindow onClose={() => setActivePanel(null)} />}
         {activePanel === 'properties' && <PropertiesPanel />}
         {activePanel === 'fountains' && <FountainPanel onClose={() => setActivePanel(null)} />}
@@ -420,12 +425,11 @@ function Index() {
           </>
         )}
 
-        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Linha do tempo' : mobileTab === 'assets' ? 'Biblioteca de efeitos' : mobileTab === 'properties' ? 'Propriedades' : mobileTab === 'more' ? 'Painéis' : activePanel ? panelLabels.get(activePanel) : undefined}>
+        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Linha do tempo' : mobileTab === 'assets' ? 'Biblioteca de efeitos' : mobileTab === 'properties' ? 'Propriedades' : mobileTab === 'more' ? 'Menu' : activePanel ? panelLabels.get(activePanel) : undefined}>
           {mobileTab === 'timeline' && <Timeline />}
           {mobileTab === 'assets' && <EffectLibrary />}
           {mobileTab === 'properties' && <PropertiesPanel />}
           {mobileTab === 'more' && <UnifiedPanelMenu activePanel={activePanel} onSelectPanel={(id) => { handleMobileOpenPanel(id); setMobileTab(null); setMobilePanelHeight('full'); }} variant="sheet" onDismiss={handleDismissPanel} />}
-          {mobileTab && !['timeline', 'assets', 'properties', 'more'].includes(mobileTab) && activePanel && !isConsolePanel && <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>}
         </MobileFloatingPanel>
 
         {/* Regular panels in floating sheet */}
@@ -455,13 +459,19 @@ function Index() {
     );
   }
 
-  // ═══ DESKTOP LAYOUT — Full Immersive Viewport ═══
+  // ═══ DESKTOP LAYOUT ═══
+  // Toolbar on top, the menu rail (and its panel) on the left, the timeline at
+  // the bottom; the 3D viewport takes exactly the space left, so no menu or
+  // panel ever sits on top of the scene.
+  const viewportLeft = viewportMaximized ? 0 : RAIL_WIDTH + (activePanel ? SIDE_PANEL_WIDTH : 0);
   return (
-    <div className="absolute inset-0 overflow-hidden bg-background">
+    <div className="absolute inset-0 overflow-hidden bg-background" style={layoutVars}>
       <EngineProvider />
-      {/* ─── Layer 0: Full-screen 3D Canvas ────────────── */}
+      {/* ─── 3D viewport: the free area ────────────── */}
       <div
-        className="absolute inset-0 w-full h-full z-0 br2049-atmosphere"
+        className="absolute z-0 br2049-atmosphere"
+        style={{ position: 'absolute', top: 'var(--fxk-top-h)', left: viewportLeft, right: 0, bottom: 'var(--fxk-timeline-h)' }}
+        data-viewport-safe-area
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -472,7 +482,6 @@ function Index() {
           </Suspense>
         </CanvasErrorBoundary>
         <BoxSelectOverlay />
-        <SelectionModeBar />
         <Suspense fallback={null}>
           <ShowStarterGuide />
           <AddPositionWizardHost />
@@ -487,108 +496,27 @@ function Index() {
         )}
       </div>
 
-      {/* ─── Layer 1: Top Bar (z-50) ─────────────────── */}
+      {/* ─── Top bar ─────────────────────────────── */}
       <div className="absolute top-0 left-0 right-0 z-50">
         <CrashRecoveryBanner />
-        <Toolbar onOpenPanel={(id) => handleTogglePanel(id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
+        <Toolbar onOpenPanel={(id) => setActivePanel(id === 'effects' ? 'library' : id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
       </div>
 
-      {/* ─── Layer 2: Right Dock (icon bar, z-40) ──── */}
+      {/* ─── Menu rail + side panel ──────────────── */}
       {!viewportMaximized && (
-        <div className="absolute top-14 right-0 z-40" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
-          <PanelTabBar activePanel={activePanel} onTogglePanel={handleTogglePanel} />
-        </div>
+        <EditorSideRail activePanel={activePanel} onSelect={setActivePanel}>
+          <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
+        </EditorSideRail>
       )}
-
-      {/* ─── Layer 3: Floating Panel (z-40) ─────────── */}
-      {activePanel && !viewportMaximized && (
-        <div
-          className="absolute top-14 right-[52px] z-40 w-[420px] max-w-[40vw]"
-          style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            background: 'hsl(var(--background) / 0.90)',
-            backdropFilter: 'blur(16px) saturate(1.4)',
-            borderLeft: '1px solid hsl(var(--border) / 0.3)',
-            borderBottom: '1px solid hsl(var(--border) / 0.2)',
-          }}
-        >
-          {/* Close button */}
-          <button
-            onClick={() => setActivePanel(null)}
-            className="absolute top-2 right-2 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
-          >
-            <X className="w-3 h-3 text-muted-foreground" />
-          </button>
-          <div className="h-full overflow-hidden flex flex-col">
-            <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Layer 4: Left Dock (z-40, icons only) ─── */}
-      {!viewportMaximized && (
-        <div className="absolute top-14 left-0 z-40 w-[44px] flex flex-col items-center py-2 gap-1" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)', background: 'hsl(var(--background) / 0.50)', backdropFilter: 'blur(8px)', borderRight: '1px solid hsl(var(--border) / 0.2)' }}>
-          {[
-            { id: 'effects', icon: Sparkles, label: 'Effects' },
-            { id: 'scene', icon: Paintbrush, label: 'Scene' },
-            { id: 'showsettings', icon: Cog, label: 'Settings' },
-          ].map(item => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                onClick={() => { const next = leftDockOpen === item.id ? null : item.id; setLeftDockOpen(next); if (next && SHARED_PANEL_IDS.has(next as PanelId)) setActivePanel(null); }}
-                title={item.label}
-                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${leftDockOpen === item.id ? 'bg-muted/30 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/20'}`}
-              >
-                <Icon className="w-4 h-4" />
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ─── Left Dock Floating Panel ──────────────── */}
-      {leftDockOpen && !viewportMaximized && (
-        <div
-          className="absolute top-14 left-[44px] z-40 w-[280px]"
-          style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            background: 'hsl(var(--background) / 0.92)',
-            backdropFilter: 'blur(16px) saturate(1.4)',
-            borderRight: '1px solid hsl(var(--border) / 0.3)',
-          }}
-        >
-          <div className="flex items-center justify-between px-3 py-2 border-b border-border/10">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              {leftDockOpen === 'effects' ? 'Effect Library' : leftDockOpen === 'scene' ? 'Scene Editor' : 'Settings'}
-            </span>
-            <button onClick={() => setLeftDockOpen(null)} className="w-5 h-5 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-all">
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-          <div className="h-[calc(100%-36px)] overflow-y-auto">
-            {leftDockOpen === 'effects' && <EffectLibrary />}
-            {leftDockOpen === 'scene' && <SceneEditorPanel onClose={() => setLeftDockOpen(null)} />}
-            {leftDockOpen === 'showsettings' && <ShowSettingsPanel onClose={() => setLeftDockOpen(null)} />}
-          </div>
-        </div>
-      )}
-
-      {/* ─── Layer 6: Nav Controls (Bottom-Right) ──── */}
-      {!viewportMaximized && <ViewportNavControls />}
 
       {/* ─── Layer 7: Timeline (Bottom, full width) ── */}
       <div
         className="absolute bottom-0 left-0 right-0 z-30"
         style={{
-          height: viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
+          height: 'var(--fxk-timeline-h)',
           background: 'hsl(var(--background) / 0.90)',
           backdropFilter: 'blur(12px)',
           borderTop: viewportMaximized ? 'none' : '1px solid hsl(var(--border) / 0.3)',
-          transition: 'height 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
           overflow: 'hidden',
         }}
       >

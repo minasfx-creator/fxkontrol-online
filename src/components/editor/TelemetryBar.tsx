@@ -36,9 +36,9 @@ export default React.memo(function TelemetryBar() {
       : 'text-destructive';
 
   return (
-    <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none select-none">
+    <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none select-none">
       <div
-        className="mx-auto mt-2 flex items-center justify-center gap-4 sm:gap-6 px-4 sm:px-5 py-1.5 rounded-lg border border-border/10 bg-background/60 backdrop-blur-xl"
+        className="mx-auto mb-2 flex items-center justify-center gap-4 sm:gap-6 px-4 sm:px-5 py-1.5 rounded-lg border border-border/10 bg-background/60 backdrop-blur-xl"
         style={{
           maxWidth: '720px',
           fontFamily: 'ui-monospace, "JetBrains Mono", monospace',

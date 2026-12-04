@@ -38,7 +38,7 @@ import StageFixtures from './StageFixtures';
 import { Camera, Eye, Video, Plane, Users, Maximize, Minimize, AlertTriangle, Globe, Download, ScanEye, Cog, Paintbrush, MapPinned, Film, ChevronDown, Plus, Lock, Ruler, Bookmark, Trash2, Navigation } from 'lucide-react';
 import TacticalDock from './TacticalDock';
 import ViewportConfigMenu from './ViewportConfigMenu';
-import JoiStatusMonitor from './JoiStatusMonitor';
+import SelectionModeBar from './SelectionModeBar';
 import SelectionStatusBar from './SelectionStatusBar';
 import AICoPilotOverlay from './AICoPilotOverlay';
 import TelemetryBar from './TelemetryBar';
@@ -1894,15 +1894,30 @@ export default function SkyCanvas() {
       <PositionBeaconsLayer />
 
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
-      <ViewportBar />
 
       {/* Mobile has its own top HUD; the telemetry strip would sit underneath it. */}
       {!isMobile && <TelemetryBar />}
       <GoogleTilesLoadingOverlay />
       <KeybindingCheatSheet />
 
-      {/* ═══ Google Earth Geo Tools UI ═══ */}
+      {/* ═══ VIEWPORT CONFIG — Unified menu (desktop only) ═══ */}
       {!isMobile && (
+        // One row along the top of the viewport: view menu, selection mode,
+        // view presets, then the geo tools at the far end. It wraps instead of
+        // overlapping when the viewport is narrow.
+        <div className="absolute top-3 left-3 right-14 z-40 flex flex-wrap items-start gap-2 pointer-events-none [&>*]:pointer-events-auto">
+        <ViewportConfigMenu
+          activePreset={activePreset}
+          freeLook={freeLook}
+          flyMode={flyMode}
+          groundMode={groundMode}
+          onPresetChange={(id) => { setActivePreset(id); setFreeLook(false); }}
+          onFreeLookToggle={() => { setFreeLook(!freeLook); if (flyMode) setFlyMode(false); if (groundMode) setGroundMode(false); }}
+          onFlyModeToggle={() => { setFlyMode(!flyMode); if (!flyMode) { setFreeLook(false); setGroundMode(false); } }}
+          onGroundModeToggle={() => { setGroundMode(!groundMode); if (!groundMode) { setFlyMode(false); setFreeLook(false); } }}
+        />
+        <SelectionModeBar />
+        <ViewportBar />
         <ViewportGeoTools
           activeTool={geoTool}
           onToolChange={(tool) => {
@@ -1931,27 +1946,12 @@ export default function SkyCanvas() {
           onUpdateRuler={(id, updates) => setGeoRulers(prev => prev.map(r => r.id === id ? { ...r, ...updates } : r))}
           onUpdatePath={(id, updates) => setGeoPaths(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p))}
         />
-      )}
-
-      {/* ═══ VIEWPORT CONFIG — Unified menu (desktop only) ═══ */}
-      {!isMobile && (
-        <ViewportConfigMenu
-          activePreset={activePreset}
-          freeLook={freeLook}
-          flyMode={flyMode}
-          groundMode={groundMode}
-          onPresetChange={(id) => { setActivePreset(id); setFreeLook(false); }}
-          onFreeLookToggle={() => { setFreeLook(!freeLook); if (flyMode) setFlyMode(false); if (groundMode) setGroundMode(false); }}
-          onFlyModeToggle={() => { setFlyMode(!flyMode); if (!flyMode) { setFreeLook(false); setGroundMode(false); } }}
-          onGroundModeToggle={() => { setGroundMode(!groundMode); if (!groundMode) { setFlyMode(false); setFreeLook(false); } }}
-        />
+        </div>
       )}
 
       {/* ═══ TACTICAL DOCK — Editing tools ═══ */}
       {!isMobile && <TacticalDock />}
 
-      {/* ═══ JOI STATUS MONITOR — HUD ═══ */}
-      {!isMobile && <JoiStatusMonitor />}
 
       {/* ═══ Mini-Dock — utility tools (top-right glassmorphism cluster) ═══ */}
       {!isMobile && (
@@ -2106,7 +2106,7 @@ export default function SkyCanvas() {
         <div className="absolute bottom-3 right-3 text-[9px] font-mono-code text-muted-foreground/60 bg-card/70 backdrop-blur-md px-3 py-2 rounded-xl border border-border/15 space-y-0.5">
           <div className="text-[8px] text-muted-foreground/40 tracking-wider font-display">FX KONTROL v3.2 · Minas FX</div>
           <div>{flyMode ? 'WASD: Move · Mouse: Look · Q/E: Up/Down' : 'Orbit: LMB · Pan: MMB · Zoom: Scroll'}</div>
-          <div>Box: Alt+Drag · Multi: Shift+Click · Edit: Dbl-Click</div>
+          <div>Área: arrastar · Multi: Shift+Click · Foco: Dbl-Click</div>
           <div>{flyMode ? '✈ Fly Mode' : freeLook ? '🔓 Free Look ON' : '🔒 Preset Lock'}</div>
         </div>
       )}

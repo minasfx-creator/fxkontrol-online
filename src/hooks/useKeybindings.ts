@@ -158,7 +158,7 @@ export const KEYBINDING_LIST = [
   { key: 'Ctrl+Shift+Z', action: 'Refazer', category: 'Editing' },
   { key: '?', action: 'Mostrar atalhos', category: 'System' },
   { key: 'Dbl-Click', action: 'Foco na posição 3D', category: 'Viewport' },
-  { key: 'Alt+Drag', action: 'Box Select', category: 'Viewport' },
+  { key: 'Drag', action: 'Box Select', category: 'Viewport' },
   { key: 'Shift+Click', action: 'Multi-Select', category: 'Viewport' },
   { key: 'Scroll', action: 'Zoom', category: 'Viewport' },
   { key: 'MMB Drag', action: 'Pan (Translação)', category: 'Viewport' },

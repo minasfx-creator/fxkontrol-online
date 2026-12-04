@@ -45,7 +45,9 @@ const layer: {
 function safeRect(canvasRect: DOMRect): { l: number; t: number; r: number; b: number } {
   const el = document.querySelector('[data-viewport-safe-area]') as HTMLElement | null;
   const s = el?.getBoundingClientRect();
-  const l = Math.max(canvasRect.left, s ? s.left : canvasRect.left) - canvasRect.left;
+  // The tool strip along the viewport's left edge hides what is under it.
+  const dock = (document.querySelector('[data-viewport-dock]') as HTMLElement | null)?.getBoundingClientRect();
+  const l = Math.max(canvasRect.left, s ? s.left : canvasRect.left, dock && dock.width > 0 ? dock.right - EDGE_PAD + 4 : -Infinity) - canvasRect.left;
   const t = Math.max(canvasRect.top, s ? s.top : canvasRect.top) - canvasRect.top;
   const r = Math.min(canvasRect.right, s ? s.right : canvasRect.right) - canvasRect.left;
   const b = Math.min(canvasRect.bottom, s ? s.bottom : canvasRect.bottom) - canvasRect.top;
