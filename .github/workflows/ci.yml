@@ -33,8 +33,8 @@ jobs:
       - name: Tracked path hygiene
         run: npm run audit:tracked
 
-      - name: Local import inventory (report only during migration)
-        run: npm run audit:imports
+      - name: Local import regression gate
+        run: npm run audit:imports:baseline
 
       - name: Unit tests
         run: npm test

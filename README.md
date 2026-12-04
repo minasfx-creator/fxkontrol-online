@@ -4,6 +4,15 @@
 
 ---
 
+## Repository maintenance / Organização
+
+- [Unified roadmap — plano diretor](docs/UNIFIED_ROADMAP.md)
+- [Repository guide](docs/REPOSITORY_GUIDE.md)
+- [Technology inventory](docs/TECHNOLOGY_INVENTORY.md)
+- [Repository hygiene](docs/REPOSITORY_HYGIENE.md)
+
+The architecture and capacity descriptions below include historical and planned work; see the inventory and CI evidence for verified status.
+
 ## Architecture
 
 ```

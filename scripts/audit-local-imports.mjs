@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const format = (diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
@@ -46,6 +47,26 @@ export function auditLocalImports(configPath = 'tsconfig.app.json') {
   return { scanned: files.length, missing };
 }
 
+// Compare multisets, not only totals: a new broken import must not be
+// hidden by fixing an unrelated old one. Line moves are not regressions.
+export function compareImportBaseline(missing, baseline) {
+  const key = item => JSON.stringify([item.file, item.specifier]);
+  const counts = new Map();
+  for (const item of baseline) {
+    if (!item || typeof item.file !== 'string' || typeof item.specifier !== 'string') throw new Error('Invalid import baseline entry');
+    const k = key(item);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const added = [];
+  for (const item of missing) {
+    const k = key(item);
+    const remaining = counts.get(k) ?? 0;
+    if (remaining > 0) counts.set(k, remaining - 1);
+    else added.push(item);
+  }
+  return { added, resolved: [...counts.values()].reduce((sum, n) => sum + n, 0) };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
@@ -54,6 +75,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = auditLocalImports(config);
     console.log('Local import audit: ' + result.scanned + ' files, ' + result.missing.length + ' unresolved references.');
     for (const item of result.missing) console.log(item.file + ':' + item.line + ':' + item.column + ' -> ' + item.specifier);
+    if (args.includes('--baseline')) {
+      const baseline = JSON.parse(readFileSync(new URL('./local-import-baseline.json', import.meta.url), 'utf8'));
+      if (!Array.isArray(baseline)) throw new Error('Expected import baseline array');
+      const comparison = compareImportBaseline(result.missing, baseline);
+      console.log('Baseline: ' + comparison.added.length + ' new references; ' + comparison.resolved + ' resolved.');
+      for (const item of comparison.added) console.error('NEW ' + item.file + ':' + item.line + ' -> ' + item.specifier);
+      if (comparison.added.length) process.exitCode = 1;
+      if (comparison.resolved) {
+        console.error('Remove resolved entries from the committed baseline to prevent reintroduction.');
+        process.exitCode = 1;
+      }
+    }
     if (strict && result.missing.length) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

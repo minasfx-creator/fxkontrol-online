@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { auditLocalImports } from './audit-local-imports.mjs';
+import { auditLocalImports, compareImportBaseline } from './audit-local-imports.mjs';
 
 test('resolves local imports and reports missing static, type, re-export and dynamic imports', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'fxk-import-audit-'));
@@ -32,4 +32,13 @@ test('resolves local imports and reports missing static, type, re-export and dyn
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('baseline detects different broken references even when totals stay equal', () => {
+  const a = { file: 'src/a.ts', specifier: './missing' };
+  const b = { file: 'src/b.ts', specifier: './missing' };
+  assert.deepEqual(compareImportBaseline([{ ...a, line: 50 }], [a]), { added: [], resolved: 0 });
+  assert.deepEqual(compareImportBaseline([b], [a]), { added: [b], resolved: 1 });
+  assert.deepEqual(compareImportBaseline([a, a], [a]), { added: [a], resolved: 0 });
+  assert.deepEqual(compareImportBaseline([], [a]), { added: [], resolved: 1 });
 });
