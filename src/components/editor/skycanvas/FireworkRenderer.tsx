@@ -18,7 +18,7 @@ import {
 import { useSceneStore } from '@/store/useSceneStore';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 import { useLOD } from '@/hooks/useLOD';
-import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
+import { getLiftTime, getBreakHeight, getRocketApogee, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
@@ -1941,13 +1941,18 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         _rPosQuat.multiply(_rEffQuat);
         _rLaunchDir.set(0, 1, 0).applyQuaternion(_rPosQuat).normalize();
         
+        // Shells break along the launch direction. Rockets climb vertically in
+        // RocketEffect, so their main burst must sit at the rocket apogee —
+        // previously it fell back to `pos` and exploded on the ground.
         const burstPos: [number, number, number] = isShell
           ? [
               pos[0] + _rLaunchDir.x * realBreakHeight,
               pos[1] + _rLaunchDir.y * realBreakHeight,
               pos[2] + _rLaunchDir.z * realBreakHeight,
             ]
-          : pos;
+          : pt === 'rocket'
+            ? [pos[0], pos[1] + getRocketApogee(caliber), pos[2]]
+            : pos;
 
         const scaledHeight = (effect.heightMeters || 4) * effectScale;
 
@@ -2002,7 +2007,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
         if (pt === 'rocket') return (
           <group key={item.id}>
             {prefireProgress < 1 && (
-              <RocketEffect position={pos} color={effect.color} progress={prefireProgress} caliber={caliber} />
+              <RocketEffect position={pos} color={effect.color} progress={prefireProgress} caliber={caliber} showBurst={false} />
             )}
             {progress > 0 && (
               <FireworkBurst

@@ -13,6 +13,7 @@ import { useAddressingStore } from '@/store/useAddressingStore';
 import { getBreakHeight } from '@/lib/pyroPhysics';
 import * as THREE from 'three';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
+import { isPlacementTap, placementMaxDistance, resolveGroundPlacement } from '@/lib/placementRaycast';
 
 const PYRO_COLOR = '#FF6B35';
 const DRONE_COLOR = '#00B4D8';
@@ -117,9 +118,13 @@ const DronePadIcon = forwardRef<THREE.Group, IconProps>(({ color, emissiveIntens
 });
 DronePadIcon.displayName = 'DronePadIcon';
 
-const DISTANCE_REF = 15;
-const SCALE_MIN = 0.15;
-const SCALE_MAX = 0.8;
+// Pins keep a roughly constant on-screen size: world scale grows with camera
+// distance (perspective then cancels it out). The old rule shrank pins with
+// distance on top of perspective, so at show distances (80–160 m) they were
+// sub-pixel — invisible and impossible to tap on a phone.
+const PIN_SCREEN_K = 0.045;
+const SCALE_MIN = 0.6;
+const SCALE_MAX = 30;
 
 /** Enhanced pulsing glow with shockwave + orbiting particles */
 function LinkedGlowRing({ color }: { color: string }) {
@@ -238,12 +243,12 @@ const Pin = forwardRef<THREE.Group, { position: Position; terrainY: number; onRi
       const pulse = Math.sin(clock.getElapsedTime() * 3) * 0.12 + 0.88;
       glowRef.current.scale.setScalar(pulse);
     }
-    // Distance-based scaling — shrink pins when far from camera
+    // Distance-compensated scaling — constant apparent size, emphasised when selected/hovered
     if (groupRef.current) {
       _posVec.current.set(position.x, position.y, position.z);
       const dist = cam.position.distanceTo(_posVec.current);
-      const baseScale = isSelected ? 0.75 : isHovered ? 0.68 : 0.6;
-      const distScale = Math.min(SCALE_MAX, Math.max(SCALE_MIN, baseScale * (DISTANCE_REF / Math.max(dist, 1))));
+      const emphasis = isSelected ? 1.25 : isHovered ? 1.12 : 1;
+      const distScale = emphasis * Math.min(SCALE_MAX, Math.max(SCALE_MIN, dist * PIN_SCREEN_K));
       groupRef.current.scale.setScalar(distScale);
     }
   });
@@ -731,64 +736,79 @@ function GroundClickPlane() {
   const addWaypoint = useProjectStore(s => s.addWaypoint);
   const selectedTrajectoryId = useProjectStore(s => s.selectedTrajectoryId);
   const drawHeight = useProjectStore(s => s.drawHeight);
-  const { scene } = useThree();
+  const { scene, camera, gl } = useThree();
   const [vfxList, setVfxList] = useState<{ id: string; pos: [number, number, number]; color: string }[]>([]);
+  const isActive = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-waypoint';
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-waypoint')) {
-        setEditorMode('select');
-      }
+      if (e.key === 'Escape' && isActive) setEditorMode('select');
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [editorMode, setEditorMode]);
+  }, [isActive, setEditorMode]);
 
-  /** Raycast against Google 3D Tiles to get real terrain Y at click point */
+  /** Raycast against Google 3D Tiles to get real terrain Y at a ground point */
   const getTerrainY = useCallback((x: number, z: number): number => {
     const tilesGroup = scene.getObjectByName('GoogleTilesGroup');
     if (!tilesGroup) return 0;
     const ray = new THREE.Raycaster();
-    const origin = new THREE.Vector3(x, 2000, z);
-    ray.set(origin, new THREE.Vector3(0, -1, 0));
+    ray.set(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0));
     ray.far = 4000;
     const hits = ray.intersectObject(tilesGroup, true);
     return hits.length > 0 ? hits[0].point.y : 0;
   }, [scene]);
 
-  const handleClick = useCallback((e: THREE.Event & { point: THREE.Vector3 }) => {
-    const clickX = Math.round(e.point.x * 10) / 10;
-    const clickZ = Math.round(e.point.z * 10) / 10;
-    const terrainY = getTerrainY(clickX, clickZ);
+  /** Place at a point given in normalized device coordinates (-1..1). */
+  const placeAtNdc = useCallback((ndcX: number, ndcY: number) => {
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+    const { origin, direction } = raycaster.ray;
 
-    if (editorMode === 'add-pyro' || editorMode === 'add-drone') {
+    // Prefer the real terrain surface when photorealistic tiles are loaded.
+    let ground: { x: number; z: number; clamped: boolean } | null = null;
+    const tilesGroup = scene.getObjectByName('GoogleTilesGroup');
+    if (tilesGroup) {
+      raycaster.far = placementMaxDistance(origin.y) * 2;
+      const hit = raycaster.intersectObject(tilesGroup, true)[0];
+      if (hit) ground = { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10, clamped: false };
+    }
+    ground = ground ?? resolveGroundPlacement(origin, direction, 0);
+    if (!ground) {
+      window.dispatchEvent(new CustomEvent('position-place-missed', { detail: { reason: 'sky' } }));
+      return;
+    }
+    const { x: clickX, z: clickZ, clamped } = ground;
+    const mode = useProjectStore.getState().editorMode;
+
+    if (mode === 'add-pyro' || mode === 'add-drone') {
+      const terrainY = getTerrainY(clickX, clickZ);
       useUndoStore.getState().checkpoint();
-      const type = editorMode === 'add-pyro' ? 'pyro' as const : 'drone-pad' as const;
+      const type = mode === 'add-pyro' ? 'pyro' as const : 'drone-pad' as const;
       const prefix = type === 'pyro' ? 'POS' : 'PAD';
       const count = useProjectStore.getState().positions.filter(p => p.type === type).length + 1;
       const id = `pos-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-      const posY = Math.round(terrainY * 100) / 100;
+      const name = `${prefix}-${count.toString().padStart(3, '0')}`;
       addPosition({
         id,
-        name: `${prefix}-${count.toString().padStart(3, '0')}`,
+        name,
         type,
         x: clickX,
         y: 0, // Stored height is relative to the terrain sampled by the viewport.
         z: clickZ,
         heading: 0, pitch: 85, roll: 0,
-        color: type === 'drone-pad' ? '#00B4D8' : '#FF6B35',
+        color: type === 'drone-pad' ? DRONE_COLOR : PYRO_COLOR,
       });
       useProjectStore.getState().selectPosition(id);
-      window.dispatchEvent(new CustomEvent('position-placed', { detail: { id, type } }));
+      window.dispatchEvent(new CustomEvent('position-placed', { detail: { id, type, name, x: clickX, z: clickZ, clamped } }));
 
-      // Spawn placement VFX
-      const vfxColor = type === 'drone-pad' ? '#00B4D8' : '#FF6B35';
-      const vfxId = `vfx-${Date.now()}`;
-      setVfxList(prev => [...prev, { id: vfxId, pos: [clickX, posY, clickZ], color: vfxColor }]);
+      const vfxColor = type === 'drone-pad' ? DRONE_COLOR : PYRO_COLOR;
+      const vfxId = `vfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      setVfxList(prev => [...prev, { id: vfxId, pos: [clickX, Math.round(terrainY * 100) / 100, clickZ], color: vfxColor }]);
       return;
     }
 
-    if (editorMode === 'add-waypoint' && selectedTrajectoryId) {
+    if (mode === 'add-waypoint' && selectedTrajectoryId) {
       const store = useProjectStore.getState();
       const traj = store.trajectories.find((t) => t.id === selectedTrajectoryId);
       const sorted = traj ? [...traj.waypoints].sort((a, b) => a.time - b.time) : [];
@@ -800,20 +820,67 @@ function GroundClickPlane() {
         time,
       });
     }
-  }, [editorMode, addPosition, setEditorMode, addWaypoint, selectedTrajectoryId, drawHeight, getTerrainY]);
+  }, [camera, scene, addPosition, addWaypoint, selectedTrajectoryId, drawHeight, getTerrainY]);
+
+  // Canvas-level tap detection: works for taps above the horizon and ignores
+  // orbit drags / pinches, which the old invisible-plane onClick could not.
+  useEffect(() => {
+    if (!isActive) return;
+    const el = gl.domElement;
+    const active = new Map<number, { x: number; y: number; t: number; type: string }>();
+    let multiTouch = false;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      active.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType });
+      if (active.size > 1) multiTouch = true;
+    };
+    const onUp = (e: PointerEvent) => {
+      const start = active.get(e.pointerId);
+      active.delete(e.pointerId);
+      if (!start) return;
+      const wasMulti = multiTouch;
+      if (active.size === 0) multiTouch = false;
+      if (wasMulti) return;
+      const tap = isPlacementTap({
+        dx: e.clientX - start.x,
+        dy: e.clientY - start.y,
+        durationMs: performance.now() - start.t,
+        pointerType: start.type,
+        activePointers: 1,
+      });
+      if (!tap) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      placeAtNdc(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    };
+    const onCancel = (e: PointerEvent) => {
+      active.delete(e.pointerId);
+      if (active.size === 0) multiTouch = false;
+    };
+    // "Place at crosshair" button in the mobile wizard.
+    const onPlaceCenter = () => placeAtNdc(0, 0);
+
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onCancel);
+    window.addEventListener('position-place-center', onPlaceCenter);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('position-place-center', onPlaceCenter);
+    };
+  }, [isActive, gl, placeAtNdc]);
 
   const removeVfx = useCallback((id: string) => {
     setVfxList(prev => prev.filter(v => v.id !== id));
   }, []);
 
-  if (editorMode !== 'add-pyro' && editorMode !== 'add-drone' && editorMode !== 'add-waypoint') return null;
+  if (vfxList.length === 0) return null;
 
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} onClick={handleClick}>
-        <planeGeometry args={[20000, 20000]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
       {vfxList.map(vfx => (
         <PlacementRingVFX key={vfx.id} position={vfx.pos} color={vfx.color} onComplete={() => removeVfx(vfx.id)} />
       ))}
@@ -821,7 +888,6 @@ function GroundClickPlane() {
   );
 }
 
-/** Click ground to deselect */
 function GroundDeselectPlane() {
   const editorMode = useProjectStore(s => s.editorMode);
   const selectPosition = useProjectStore(s => s.selectPosition);

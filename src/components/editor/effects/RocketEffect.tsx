@@ -15,11 +15,14 @@ export default function RocketEffect({
   color,
   progress,
   caliber = 3,
+  showBurst = true,
 }: {
   position: [number, number, number];
   color: string;
   progress: number;
   caliber?: number;
+  /** Set false when the caller renders the main burst itself (avoids a double explosion). */
+  showBurst?: boolean;
 }) {
   const exhaustRef = useRef<THREE.Points>(null);
   const burstRef = useRef<THREE.Points>(null);
@@ -161,7 +164,7 @@ export default function RocketEffect({
       </points>
 
       {/* Apogee burst */}
-      {progress > burstStart && (
+      {showBurst && progress > burstStart && (
         <>
           {progress < burstStart + 0.05 && (
             <mesh position={[0, apogee, 0]} scale={1.5 + caliber * 0.5}>

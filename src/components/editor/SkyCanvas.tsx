@@ -1561,6 +1561,18 @@ function CameraBookmarkSaver() {
   return null;
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// ActiveBurstScanDriver — runs runActiveBurstScan() once per frame BEFORE any
+// consumer (ExplosionGlowSystem / GI probes / sky scatter / QA metrics) reads
+// it. Without it getActiveBurstScan() stays null and no burst lights the scene.
+// It was lost in the 2026-05-22 revert; negative priority keeps it ahead of
+// consumers without taking over rendering.
+// ═══════════════════════════════════════════════════════════════════════
+function ActiveBurstScanDriver() {
+  useFrame(() => { runActiveBurstScan(); }, -2);
+  return null;
+}
+
 export default function SkyCanvas() {
   const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
@@ -1802,6 +1814,7 @@ export default function SkyCanvas() {
           recoveringContextRef.current = false;
           setTimeout(() => setCanvasReady(true), 100);
         }}>
+        <ActiveBurstScanDriver />
         <PerspectiveCamera makeDefault position={preset.position} fov={60} near={0.1} far={500000} />
         <CameraController targetPosition={[...preset.position]} targetLookAt={[...preset.target]} freeLook={freeLook || flyMode || groundMode} flyMode={flyMode || groundMode} />
         {flyMode && !groundMode && <FlyControls onSpeedChange={flySpeedCb} />}

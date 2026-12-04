@@ -18,6 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useProjectPersistence } from '@/hooks/useProjectPersistence';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { claimKeyEvent, deleteSelection, insertCueAtPlayhead, togglePlayback } from '@/lib/editorKeyActions';
 import { secondsToTimecode, formatTimecode } from '@/lib/smpteEngine';
 // Hardware hooks (useFireOneHardware/usePBusHardware/artnetModuleService) removidos da Toolbar do editor.
 
@@ -376,11 +377,11 @@ export default function Toolbar({ onOpenPanel, isMaximized, onToggleMaximize }: 
       if (ctrl && e.key === 'd' && !isInput) { e.preventDefault(); const store = useProjectStore.getState(); const ids = store.selectedTimelineItemIds.length > 0 ? store.selectedTimelineItemIds : store.selectedTimelineItemId ? [store.selectedTimelineItemId] : []; if (ids.length) store.duplicateTimelineItems(ids); return; }
       if (isInput) return;
       switch (e.key) {
-        case ' ': e.preventDefault(); { const { isPlaying, setPlaying } = useProjectStore.getState(); setPlaying(!isPlaying); } break;
+        case ' ': e.preventDefault(); if (claimKeyEvent(e)) togglePlayback(); break;
         case 'c': case 'C': onOpenPanel?.('effects'); window.dispatchEvent(new Event('focus-effect-search')); break;
         case 'v': case 'V': onOpenPanel?.('positions'); break;
         case 'p': case 'P': onOpenPanel?.('addressing'); break;
-        case 'i': case 'I': { const store = useProjectStore.getState(); store.addTimelineItem({ id: `cue-${Date.now()}`, effectId: 'mort-01', startTime: store.currentTime, trackIndex: 0, position: { x: 0, y: 0, z: 0 } }); toast.success('Empty cue inserted'); break; }
+        case 'i': case 'I': if (claimKeyEvent(e)) insertCueAtPlayhead(); break;
         case 'f': case 'F': if (!e.shiftKey) { window.dispatchEvent(new CustomEvent('open-scripting-tool', { detail: 'fan' })); } break;
         case 'k': case 'K': { const store = useProjectStore.getState(); store.selectedTimelineItemIds.forEach(id => { const item = store.timelineItems.find(i => i.id === id); if (item?.pan != null) store.updateTimelineItem(id, { pan: -(item.pan) }); }); toast.success('Angles mirrored'); break; }
         case 'h': case 'H': if (!ctrl) { window.dispatchEvent(new CustomEvent('open-scripting-tool', { detail: 'spread' })); } break;
@@ -390,7 +391,7 @@ export default function Toolbar({ onOpenPanel, isMaximized, onToggleMaximize }: 
         case 'End': { e.preventDefault(); useProjectStore.getState().setCurrentTime(useProjectStore.getState().duration); break; }
         case 'ArrowLeft': { e.preventDefault(); const store = useProjectStore.getState(); const sorted = [...store.timelineItems].sort((a, b) => a.startTime - b.startTime); const current = store.currentTime; const prev = sorted.filter(i => i.startTime < current - 0.01).pop(); if (prev) { store.setCurrentTime(prev.startTime); store.selectTimelineItem(prev.id); } break; }
         case 'ArrowRight': { e.preventDefault(); const store = useProjectStore.getState(); const sorted = [...store.timelineItems].sort((a, b) => a.startTime - b.startTime); const current = store.currentTime; const next = sorted.find(i => i.startTime > current + 0.01); if (next) { store.setCurrentTime(next.startTime); store.selectTimelineItem(next.id); } break; }
-        case 'Delete': case 'Backspace': { const store = useProjectStore.getState(); if (store.selectedTimelineItemIds.length > 0) store.removeMultipleTimelineItems(store.selectedTimelineItemIds); else if (store.selectedTimelineItemId) store.removeTimelineItem(store.selectedTimelineItemId); break; }
+        case 'Delete': case 'Backspace': if (claimKeyEvent(e)) deleteSelection(); break;
         case 'Escape': setEditorMode('select'); break;
       }
     };

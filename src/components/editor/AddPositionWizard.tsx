@@ -2,14 +2,22 @@
  * AddPositionWizard — Guided 4-step bottom sheet for creating positions
  * Inspired by Finale 3D workflow: Type → Place → Angles → Effect
  */
-import { useState, useCallback, useEffect, useMemo } from 'react';
-import { X, MapPin, Plane, Sparkles, ChevronRight, ChevronLeft, Check, Target } from 'lucide-react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { X, MapPin, Plane, Sparkles, ChevronRight, ChevronLeft, Target, Undo2, Crosshair, Flame } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
+import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
 import { useUndoStore } from '@/store/useUndoStore';
 import AngleQuickEditor from './AngleQuickEditor';
+import { milestoneAt, nextCombo, progressToNextMilestone, type PlacementMilestone } from '@/lib/placementProgress';
+import { placementCameraView, showCameraView, type CameraView } from '@/lib/placementRaycast';
+
+function setViewportView(view: CameraView) {
+  window.dispatchEvent(new CustomEvent('viewport-set-view', { detail: view }));
+}
 
 type WizardStep = 1 | 2 | 3 | 4;
 type PositionType = 'pyro' | 'drone-pad';
@@ -40,26 +48,77 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
   const [selectedCategory, setSelectedCategory] = useState('all');
   const setEditorMode = useProjectStore(s => s.setEditorMode);
   const selectedIds = useProjectStore(s => s.selectedPositionIds);
+  // Gamified placement feedback
+  const [combo, setCombo] = useState(0);
+  const lastPlacedAtRef = useRef<number | null>(null);
+  const comboRef = useRef(0);
+  const placedCountRef = useRef(0);
+  const [celebration, setCelebration] = useState<PlacementMilestone | null>(null);
+  const [placeHint, setPlaceHint] = useState<string | null>(null);
+  const [popKey, setPopKey] = useState(0);
 
   // Listen for position-placed events from GroundClickPlane
   useEffect(() => {
     if (!open || step !== 2) return;
-    const handler = (e: Event) => {
+    const onPlaced = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail?.id) {
-        setPlacedIds(prev => [...prev, detail.id]);
+      if (!detail?.id) return;
+      const count = placedCountRef.current + 1;
+      placedCountRef.current = count;
+      const now = Date.now();
+      comboRef.current = nextCombo(comboRef.current, lastPlacedAtRef.current, now);
+      lastPlacedAtRef.current = now;
+      const milestone = milestoneAt(count);
+      if (milestone) {
+        setCelebration(milestone);
+        haptics.success();
+      } else {
         haptics.tap();
       }
+      setPlacedIds(prev => [...prev, detail.id]);
+      setCombo(comboRef.current);
+      setPopKey(k => k + 1);
+      setPlaceHint(detail.clamped ? 'Toque acima do horizonte — posição colocada no limite. Incline a câmera para baixo para mais precisão.' : null);
     };
-    window.addEventListener('position-placed', handler);
-    return () => window.removeEventListener('position-placed', handler);
+    const onMissed = () => {
+      haptics.toggle();
+      setPlaceHint('Toque no chão (área verde) ou use “Na mira”.');
+    };
+    window.addEventListener('position-placed', onPlaced);
+    window.addEventListener('position-place-missed', onMissed);
+    return () => {
+      window.removeEventListener('position-placed', onPlaced);
+      window.removeEventListener('position-place-missed', onMissed);
+    };
   }, [open, step]);
 
-  // Activate add mode when on step 2
+  useEffect(() => { placedCountRef.current = placedIds.length; }, [placedIds]);
+
+  // Milestone banner auto-hides
+  useEffect(() => {
+    if (!celebration) return;
+    const t = setTimeout(() => setCelebration(null), 1800);
+    return () => clearTimeout(t);
+  }, [celebration]);
+
+  // Let floating chrome (Joi avatar) step aside while the wizard owns the bottom of the screen
+  useEffect(() => {
+    if (!open) return;
+    document.body.dataset.fxkFocusFlow = 'placement';
+    return () => { delete document.body.dataset.fxkFocusFlow; };
+  }, [open]);
+
+  // Activate add mode when on step 2. The camera glides to an elevated view so
+  // the ground fills the screen, then back to a show view that frames the
+  // bursts in the sky once placement ends.
   useEffect(() => {
     if (open && step === 2) {
       setEditorMode(posType === 'pyro' ? 'add-pyro' : 'add-drone');
-      return () => setEditorMode('select');
+      setViewportView(placementCameraView(useProjectStore.getState().positions ?? []));
+      return () => {
+        setEditorMode('select');
+        setViewportView(showCameraView(useProjectStore.getState().positions ?? []));
+      };
     }
   }, [open, step, posType, setEditorMode]);
 
@@ -72,8 +131,29 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
       setPitch(85);
       setRoll(0);
       setSelectedCategory('all');
+      setCombo(0);
+      comboRef.current = 0;
+      lastPlacedAtRef.current = null;
+      setCelebration(null);
+      setPlaceHint(null);
     }
   }, [open]);
+
+  const handleUndoLast = useCallback(() => {
+    const last = placedIds[placedIds.length - 1];
+    if (!last) return;
+    haptics.tap();
+    useProjectStore.getState().removePosition(last);
+    setPlacedIds(prev => prev.slice(0, -1));
+    setCombo(0);
+    comboRef.current = 0;
+    setCelebration(null);
+    setPlaceHint(null);
+  }, [placedIds]);
+
+  const handlePlaceAtCenter = useCallback(() => {
+    window.dispatchEvent(new Event('position-place-center'));
+  }, []);
 
   const handleClose = useCallback(() => {
     setEditorMode('select');
@@ -110,6 +190,8 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
         position: { x: pos?.x ?? 0, y: pos?.y ?? 0, z: pos?.z ?? 0 },
       });
     });
+    const effectName = findEffectById(effectId)?.name ?? 'efeito';
+    toast.success(`🎆 ${placedIds.length} ${placedIds.length === 1 ? 'posição pronta' : 'posições prontas'} com ${effectName}`);
     handleClose();
   }, [placedIds, handleClose]);
 
@@ -136,6 +218,9 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
 
   if (!open) return null;
 
+  const isPlacing = step === 2;
+  const { next: nextMilestone, ratio: milestoneRatio } = progressToNextMilestone(placedIds.length);
+
   return (
     <div className="fixed inset-0 z-[60] flex flex-col justify-end pointer-events-none">
       {/* Backdrop */}
@@ -143,6 +228,8 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
 
       {/* Bottom sheet */}
       <div
+        role="dialog"
+        aria-label="Adicionar posição"
         className="relative pointer-events-auto mx-2 mb-[72px] rounded-t-[24px] rounded-b-2xl overflow-hidden animate-in slide-in-from-bottom duration-300"
         style={{
           background: 'rgba(10, 12, 18, 0.97)',
@@ -152,16 +239,16 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
           borderLeft: '1px solid rgba(255, 255, 255, 0.04)',
           borderRight: '1px solid rgba(255, 255, 255, 0.04)',
           boxShadow: '0 -8px 40px rgba(0, 0, 0, 0.6)',
-          maxHeight: '70dvh',
+          maxHeight: isPlacing ? '34dvh' : '70dvh',
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+        <div className={cn("flex items-center justify-between px-4", isPlacing ? "pt-2 pb-1" : "pt-3 pb-2")}>
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
             <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-foreground/80">
               {step === 1 && 'Tipo'}
-              {step === 2 && 'Posicionar'}
+              {step === 2 && (posType === 'pyro' ? 'Posicionar Pyro' : 'Posicionar Drone Pad')}
               {step === 3 && 'Ângulos HPR'}
               {step === 4 && 'Efeito'}
             </span>
@@ -188,7 +275,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
         </div>
 
         {/* Content */}
-        <div className="px-4 pb-3 overflow-y-auto" style={{ maxHeight: 'calc(70dvh - 100px)' }}>
+        <div className={cn("px-4 overflow-y-auto", isPlacing ? "pb-1" : "pb-3")} style={{ maxHeight: isPlacing ? undefined : 'calc(70dvh - 100px)' }}>
           {/* Step 1: Type selection */}
           {step === 1 && (
             <div className="space-y-2 py-2">
@@ -234,22 +321,69 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
             </div>
           )}
 
-          {/* Step 2: Tap to place */}
+          {/* Step 2: Tap to place — compact so the 3D scene stays visible */}
           {step === 2 && (
-            <div className="py-4 text-center space-y-4">
-              <div className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center fab-glow-pulse" style={{ background: 'hsl(var(--primary) / 0.15)' }}>
-                <Target className="w-8 h-8 text-primary" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-foreground">Toque no viewport para posicionar</p>
-                <p className="text-[11px] text-muted-foreground mt-1">Cada toque cria uma nova posição no mapa 3D</p>
-              </div>
-              {placedIds.length > 0 && (
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full" style={{ background: 'hsl(var(--primary) / 0.1)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-                  <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                  <span className="text-xs font-bold text-primary tabular-nums">{placedIds.length} criada{placedIds.length > 1 ? 's' : ''}</span>
+            <div className="py-1 space-y-2">
+              <div className="flex items-center gap-3">
+                <div
+                  key={popKey}
+                  className={cn(
+                    "relative w-12 h-12 shrink-0 rounded-2xl flex flex-col items-center justify-center",
+                    placedIds.length > 0 ? "animate-in zoom-in-50 duration-200" : "fab-glow-pulse"
+                  )}
+                  style={{ background: 'hsl(var(--primary) / 0.15)', border: '1px solid hsl(var(--primary) / 0.25)' }}
+                >
+                  {placedIds.length === 0
+                    ? <Target className="w-6 h-6 text-primary" />
+                    : <span className="text-lg font-black text-primary tabular-nums leading-none">{placedIds.length}</span>}
+                  {combo >= 3 && (
+                    <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full text-[8px] font-black text-primary-foreground bg-primary flex items-center gap-0.5 shadow-lg">
+                      <Flame className="w-2.5 h-2.5" />x{combo}
+                    </span>
+                  )}
                 </div>
-              )}
+                <div className="min-w-0 flex-1">
+                  {celebration ? (
+                    <p className="text-sm font-bold text-primary animate-in fade-in slide-in-from-bottom-1 duration-200" role="status">
+                      {celebration.emoji} {celebration.title}
+                    </p>
+                  ) : (
+                    <p className="text-sm font-semibold text-foreground leading-tight">
+                      {placedIds.length === 0
+                        ? 'Toque no chão para posicionar'
+                        : `${placedIds.length} ${placedIds.length === 1 ? 'posição criada' : 'posições criadas'}`}
+                    </p>
+                  )}
+                  <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                    {placeHint ?? (placedIds.length === 0
+                      ? 'Cada toque cria uma posição · arraste para girar a câmera'
+                      : 'Continue tocando para adicionar mais')}
+                  </p>
+                  {nextMilestone && (
+                    <div className="mt-1.5 flex items-center gap-2" aria-label={`Próxima meta: ${nextMilestone.count} posições`}>
+                      <div className="h-1 flex-1 rounded-full bg-muted/40 overflow-hidden">
+                        <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${Math.round(milestoneRatio * 100)}%` }} />
+                      </div>
+                      <span className="text-[9px] font-mono text-muted-foreground tabular-nums">{placedIds.length}/{nextMilestone.count} {nextMilestone.emoji}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={handlePlaceAtCenter}
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-bold text-primary border border-primary/30 bg-primary/10 active:scale-95 transition-transform"
+                >
+                  <Crosshair className="w-3.5 h-3.5" /> Na mira
+                </button>
+                <button
+                  onClick={handleUndoLast}
+                  disabled={placedIds.length === 0}
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold text-muted-foreground border border-border/40 active:scale-95 transition-transform disabled:opacity-30"
+                >
+                  <Undo2 className="w-3.5 h-3.5" /> Desfazer última
+                </button>
+              </div>
             </div>
           )}
 
@@ -318,7 +452,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
         </div>
 
         {/* Footer navigation */}
-        <div className="flex items-center justify-between px-4 py-2 border-t border-border/20">
+        <div className={cn("flex items-center justify-between px-4 border-t border-border/20", isPlacing ? "py-1.5" : "py-2")}>
           <button
             onClick={step === 1 ? handleClose : handlePrev}
             className="flex items-center gap-1 px-3 py-2 rounded-xl text-[11px] font-semibold text-muted-foreground active:scale-95 transition-transform"
@@ -330,6 +464,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
           {step < 4 && (
             <button
               onClick={handleNext}
+              aria-label={step === 3 ? 'Confirmar' : 'Próximo'}
               disabled={step === 2 && placedIds.length === 0}
               className={cn(
                 "flex items-center gap-1 px-4 py-2 rounded-xl text-[11px] font-bold transition-all active:scale-95",
@@ -339,7 +474,7 @@ export default function AddPositionWizard({ open, onClose }: AddPositionWizardPr
               )}
               style={step === 2 && placedIds.length === 0 ? undefined : { boxShadow: '0 4px 16px hsl(var(--primary) / 0.3)' }}
             >
-              {step === 3 ? 'Confirmar' : 'Próximo'}
+              {step === 3 ? 'Confirmar' : step === 2 && placedIds.length > 0 ? `Próximo · ${placedIds.length}` : 'Próximo'}
               <ChevronRight className="w-4 h-4" />
             </button>
           )}

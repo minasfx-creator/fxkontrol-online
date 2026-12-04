@@ -73,17 +73,17 @@ export default React.memo(function PlacingModeOverlay() {
         </svg>
       </div>
 
-      {/* TAP TO PLACE text */}
+      {/* Call to action */}
       <p
         className="mt-4 font-mono text-[11px] font-bold uppercase tracking-[0.2em] placing-pulse"
         style={{ color: typeColor }}
       >
-        TAP TO PLACE
+        Toque no chão para posicionar
       </p>
 
-      {/* ESC hint */}
-      <p className="mt-2 text-[9px] text-muted-foreground/40 font-mono uppercase tracking-wider">
-        ESC to cancel
+      {/* ESC hint — keyboard users only */}
+      <p className="hidden md:block mt-2 text-[9px] text-muted-foreground/40 font-mono uppercase tracking-wider">
+        ESC para cancelar
       </p>
     </div>
   );
