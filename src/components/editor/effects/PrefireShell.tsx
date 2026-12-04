@@ -5,6 +5,7 @@ import { getMortarVelocity, getBreakHeight, getLiftTime, GRAVITY } from '@/lib/p
 import { hash01 } from '@/lib/pyroNoise';
 import { isEnabled } from '@/lib/featureFlags';
 import { getFwsimGraphics, sampleCurve } from '@/data/fwsimGraphicsConfig';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
 
 
 const TRAIL_PARTICLES = 80;
@@ -84,6 +85,13 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   caliber?: number;
   heading?: number;
   pitch?: number;
+  angleOffset?: number;
+  /** Real equipment break height (m); falls back to the caliber table. */
+  breakHeight?: number;
+  /** Real equipment launch velocity (m/s); falls back to the caliber table. */
+  muzzleVelocity?: number;
+  /** Lift time (s) matching muzzleVelocity; falls back to the caliber table. */
+  liftTime?: number;
 }>(function PrefireShell({
   position,
   color,
@@ -91,26 +99,24 @@ const PrefireShell = React.forwardRef<THREE.Group, {
   caliber = 4,
   heading = 0,
   pitch = 85,
+  angleOffset = 0,
+  breakHeight,
+  muzzleVelocity,
+  liftTime: liftTimeProp,
 }, _ref) {
   const trailPointsRef = useRef<THREE.Points>(null);
   const sparkPointsRef = useRef<THREE.Points>(null);
   const baseColor = useMemo(() => new THREE.Color(color), [color]);
-  const breakH = useMemo(() => getBreakHeight(caliber), [caliber]);
-  const v0 = useMemo(() => getMortarVelocity(caliber), [caliber]);
-  const liftTime = useMemo(() => getLiftTime(caliber), [caliber]);
+  const breakH = useMemo(() => breakHeight ?? getBreakHeight(caliber), [breakHeight, caliber]);
+  const v0 = useMemo(() => muzzleVelocity ?? getMortarVelocity(caliber), [muzzleVelocity, caliber]);
+  const liftTime = useMemo(() => liftTimeProp ?? getLiftTime(caliber), [liftTimeProp, caliber]);
 
   // Memoized launch direction (Fix 3)
-  const { pitchRad, headingRad, dirX, dirY, dirZ } = useMemo(() => {
-    const pRad = (pitch || 85) * (Math.PI / 180);
-    const hRad = (heading || 0) * (Math.PI / 180);
-    return {
-      pitchRad: pRad,
-      headingRad: hRad,
-      dirX: Math.sin(hRad) * Math.cos(pRad),
-      dirY: Math.sin(pRad),
-      dirZ: -Math.cos(hRad) * Math.cos(pRad),
-    };
-  }, [heading, pitch]);
+  const launchAxis = useMemo(
+    () => resolveLaunchAxis(heading || 0, pitch ?? 85, angleOffset, 40),
+    [heading, pitch, angleOffset],
+  );
+  const { x: dirX, y: dirY, z: dirZ } = launchAxis;
 
   // Pre-allocate trail buffers
   const trailBuffers = useMemo(() => ({
@@ -262,18 +268,15 @@ const PrefireShell = React.forwardRef<THREE.Group, {
 
   return (
     <group position={position}>
-      {/* Muzzle flash */}
-      {progress < flashWindow && (
-        <mesh position={[0, 0.15, 0]}>
-          <sphereGeometry args={[
-            (0.3 + caliber * 0.12 + progress * 4) * (flashV2?.sizeMult ?? 1),
-            12,
-            12,
-          ]} />
+      {/* Muzzle spark: tiny, short, no ground wash (light only at break). */}
+      {progress < flashWindow * 0.5 && (
+        <mesh position={[0, 0.1, 0]}>
+          <sphereGeometry args={[0.06 + caliber * 0.02, 8, 8]} />
           <meshBasicMaterial
             color="#FFEECC"
             transparent
-            opacity={0.6 * Math.pow(1 - progress / flashWindow, 2) * (flashV2?.opacityMult ?? 1)}
+            opacity={0.35 * Math.pow(1 - progress / (flashWindow * 0.5), 2) * Math.min(1, flashV2?.opacityMult ?? 1)}
+            depthWrite={false}
             blending={THREE.AdditiveBlending}
           />
         </mesh>

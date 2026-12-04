@@ -1,34 +1,31 @@
 project_id = "kyywqpyhsgdthcqqohyv"
 
-[functions.generate-formation]
-verify_jwt = false
-
-[functions.get-maps-key]
-verify_jwt = false
-
-[functions.artnet-bridge]
-verify_jwt = false
-
-[functions.mavlink-bridge]
-verify_jwt = false
-
-[functions.satellite-tile]
-verify_jwt = false
-
-[functions.video-choreo-ai]
-verify_jwt = false
-
-[functions.parse-test-report]
-verify_jwt = false
-
-[functions.fxk-ai-chat]
-verify_jwt = false
-
-[functions.warehouse-download]
-verify_jwt = false
-
-[functions.google-places-search]
-verify_jwt = false
-
-[functions.validate-accreditation]
-verify_jwt = false
+[functions]
+  [functions.artnet-bridge]
+    verify_jwt = false
+  [functions.auth-email-hook]
+    verify_jwt = false
+  [functions.bridge-pair]
+    verify_jwt = false
+  [functions.fxk-ai-chat]
+    verify_jwt = false
+  [functions.fxk-relay-config]
+    verify_jwt = false
+  [functions.generate-formation]
+    verify_jwt = false
+  [functions.get-maps-key]
+    verify_jwt = false
+  [functions.google-places-search]
+    verify_jwt = false
+  [functions.mavlink-bridge]
+    verify_jwt = false
+  [functions.parse-test-report]
+    verify_jwt = false
+  [functions.satellite-tile]
+    verify_jwt = false
+  [functions.validate-accreditation]
+    verify_jwt = false
+  [functions.video-choreo-ai]
+    verify_jwt = false
+  [functions.warehouse-download]
+    verify_jwt = false

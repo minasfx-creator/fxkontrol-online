@@ -25,5 +25,13 @@ Disallow: /editor
 Disallow: /command
 Disallow: /admin
 Disallow: /field-test
+Disallow: /settings
+Disallow: /billing
+Disallow: /show-test
+Disallow: /offline-fire
+Disallow: /pcb-viewer
+Disallow: /dev/
 
-Sitemap: https://fxkontrol.com/sitemap.xml
+
+
+Sitemap: https://fxkontrol.online/sitemap.xml

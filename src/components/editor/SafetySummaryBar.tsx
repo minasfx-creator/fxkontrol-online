@@ -40,21 +40,21 @@ export default function SafetySummaryBar() {
   const warnings = readiness?.issues.filter(i => i.severity === 'warning') ?? [];
 
   return (
-    <div className="border-b border-border/20 bg-card/30 px-4 py-2 flex items-center gap-4 text-[8px] font-mono flex-wrap">
+    <div className="border-b border-border/30 bg-card/50 px-4 py-2 flex items-center gap-4 text-[10px] font-mono flex-wrap">
       {/* Mode */}
       <div className="flex items-center gap-1.5">
-        <Eye className="w-3 h-3 text-cyan-400" />
+        <Eye className="w-3.5 h-3.5 text-cyan-400" />
         <span className="text-muted-foreground uppercase">Mode:</span>
-        <span className="text-cyan-400 font-bold uppercase">{mode}</span>
+        <span className="text-cyan-300 font-bold uppercase">{mode}</span>
       </div>
 
       {/* Readiness */}
       <div className="flex items-center gap-1.5">
-        <Shield className="w-3 h-3 text-muted-foreground" />
+        <Shield className="w-3.5 h-3.5 text-muted-foreground" />
         <span className={cn('font-bold uppercase', {
-          'text-emerald-400': readiness?.status?.includes('READY'),
-          'text-red-400': readiness?.status === 'BLOCKED',
-          'text-amber-400': !readiness,
+          'text-emerald-300': readiness?.status?.includes('READY'),
+          'text-red-300': readiness?.status === 'BLOCKED',
+          'text-amber-300': !readiness,
         })}>
           {readiness?.status?.replace(/_/g, ' ') ?? 'EVALUATING'}
         </span>
@@ -63,43 +63,43 @@ export default function SafetySummaryBar() {
       {/* Blockers */}
       {blockers.length > 0 && (
         <div className="flex items-center gap-1">
-          <Lock className="w-3 h-3 text-red-400" />
-          <span className="text-red-400">{blockers.length} blocker(s)</span>
+          <Lock className="w-3.5 h-3.5 text-red-400" />
+          <span className="text-red-300 font-bold">{blockers.length} blocker(s)</span>
         </div>
       )}
 
       {/* Warnings */}
       {warnings.length > 0 && (
         <div className="flex items-center gap-1">
-          <AlertTriangle className="w-3 h-3 text-amber-400" />
-          <span className="text-amber-400">{warnings.length} warning(s)</span>
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-amber-300 font-bold">{warnings.length} warning(s)</span>
         </div>
       )}
 
       {/* Telemetry stale */}
       {staleCount > 0 && (
         <div className="flex items-center gap-1">
-          <Radio className="w-3 h-3 text-amber-400" />
-          <span className="text-amber-400">{staleCount} stale</span>
+          <Radio className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-amber-300 font-bold">{staleCount} stale</span>
         </div>
       )}
 
       {/* Simulated count */}
       <div className="flex items-center gap-1">
-        <Cpu className="w-3 h-3 text-blue-400" />
-        <span className="text-blue-400">{simulatedCount}/{totalAdapters} simulated</span>
+        <Cpu className="w-3.5 h-3.5 text-blue-400" />
+        <span className="text-blue-300 font-bold">{simulatedCount}/{totalAdapters} simulated</span>
       </div>
 
       {/* Not integrated */}
       {notIntegratedCount > 0 && (
-        <span className="text-red-400">{notIntegratedCount} not integrated</span>
+        <span className="text-red-300 font-bold">{notIntegratedCount} not integrated</span>
       )}
 
       {/* Allowed ops */}
-      <div className="flex items-center gap-1 ml-auto">
-        <span className="text-muted-foreground/50">OPS:</span>
+      <div className="flex items-center gap-1.5 ml-auto">
+        <span className="text-muted-foreground uppercase">OPS:</span>
         {readiness?.allowed_operations.map(op => (
-          <span key={op} className="px-1 py-0.5 rounded text-[7px] bg-emerald-500/10 text-emerald-400">{op}</span>
+          <span key={op} className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">{op}</span>
         ))}
       </div>
     </div>

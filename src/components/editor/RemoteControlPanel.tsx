@@ -89,8 +89,11 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
   const [wifiScanning, setWifiScanning] = useState(false);
   const [slavePermissions, setSlavePermissions] = useState<RemotePermissions>(DEFAULT_PERMISSIONS);
   const [masterPermissions, setMasterPermissions] = useState<Map<string, RemotePermissions>>(new Map());
+  const masterPermissionsRef = useRef<Map<string, RemotePermissions>>(new Map());
+  useEffect(() => { masterPermissionsRef.current = masterPermissions; }, [masterPermissions]);
   const [showQR, setShowQR] = useState(false);
   const [actionMirror, setActionMirror] = useState<{ action: string; sender: string; ts: number }[]>([]);
+
 
   // Multi-site
   const [multiManager] = useState(() => new MultiSessionManager());
@@ -148,6 +151,27 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
 
     const s = createRemoteSession(newCode, 'receiver', {
       onCommand: (packet) => {
+        // Master-side permission enforcement — never trust the sender's client-side gating.
+        // Slaves start with DEFAULT_PERMISSIONS (all false) until the master explicitly grants access.
+        const perms = (packet.senderId && masterPermissionsRef.current.get(packet.senderId)) || DEFAULT_PERMISSIONS;
+        const hwPayload = packet.action === 'hardware' ? (packet.payload as any) : null;
+        const hwAction = hwPayload?.action as string | undefined;
+
+        if (packet.action === 'panic' && !perms.canPanic) {
+          toast.warning(`Slave ${packet.senderId?.slice(0, 4) ?? '??'} tentou E-STOP sem permissão`);
+          return;
+        }
+        if (packet.action === 'hardware') {
+          const isFire = hwAction === 'fire' || hwAction === 'trigger';
+          const isArm = hwAction === 'arm';
+          const isDisarm = hwAction === 'disarm';
+          const isEstop = hwAction === 'estop' || hwAction === 'panic';
+          if ((isFire && !perms.canFire) || (isArm && !perms.canArm) || (isDisarm && !perms.canArm) || (isEstop && !perms.canPanic)) {
+            toast.warning(`Slave ${packet.senderId?.slice(0, 4) ?? '??'} tentou ${hwAction} sem permissão`);
+            return;
+          }
+        }
+
         executeRemoteCommand(packet, {
           projectStore: useProjectStore.getState(),
           sfxStore: useLiveSfxStore.getState(),
@@ -163,6 +187,7 @@ export default function RemoteControlPanel({ onClose, onOpenPanel, initialMode =
           ...prev,
         ].slice(0, 5));
       },
+
       onPresence: (devs) => {
         setDevices(devs);
         const hasController = devs.some(d => d.role === 'controller');

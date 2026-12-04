@@ -5,11 +5,15 @@ interface DisplayState {
   nightMode: boolean;
   showMode: boolean;
   operationMode: 'design' | 'live';
+  /** Viewport interaction: true enquanto uma seleção por caixa/lasso estiver ativa. */
+  boxSelectActive: boolean;
   setBacklight: (v: number) => void;
   setNightMode: (v: boolean) => void;
   setShowMode: (v: boolean) => void;
   setOperationMode: (v: 'design' | 'live') => void;
+  setBoxSelectActive: (v: boolean) => void;
 }
+
 
 const stored = (key: string, fallback: any) => {
   if (typeof window === 'undefined') return fallback;
@@ -23,6 +27,9 @@ export const useDisplayStore = create<DisplayState>((set) => ({
   nightMode: stored('fxk-nightmode', false),
   showMode: stored('fxk-showmode', false),
   operationMode: stored('fxk-opmode', 'design') as 'design' | 'live',
+  boxSelectActive: false,
+  setBoxSelectActive: (v) => set({ boxSelectActive: v }),
+
   setBacklight: (v) => {
     localStorage.setItem('fxk-backlight', JSON.stringify(v));
     set({ backlight: v });

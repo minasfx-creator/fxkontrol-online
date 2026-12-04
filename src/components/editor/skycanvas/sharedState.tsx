@@ -2,72 +2,202 @@
  * SkyCanvas Shared State — Module-level singletons shared across all SkyCanvas sub-modules.
  * Eliminates prop-drilling and enables centralized per-frame scanning.
  */
+import { applyCueOverrides } from '@/lib/pyroEquipment';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { getEffectById as getEffectByIdFromMap } from '@/data/effectLibraryMap';
 import { getCompound, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
-import { getBreakHeight } from '@/lib/pyroPhysics';
+import { getBreakHeight, getTypedPrefire, type FinalePartType } from '@/lib/pyroPhysics';
+import type { TimelineItem } from '@/types/projectTypes';
+import { resolveLaunchAxis } from '@/lib/cometBallistics';
+import { useSceneStore } from '@/store/useSceneStore';
 
 // ═══ Module-level active burst counter for conditional PostProcessing ═══
 let _activeBurstCount = 0;
 export function getActiveBurstCount() { return _activeBurstCount; }
 
 // ═══ ActiveBurstScanner — centralized per-frame timeline scan ═══
-export interface ActiveBurstScanResult {
-  freshBursts: { x: number; y: number; z: number; color: string; caliber: number; effectId: string }[];
-  activeBursts: number;
-  luminance: number;
-  scatterColors: { color: string; intensity: number }[];
-  scatterMax: number;
+export type BurstPhase = 'lift' | 'break' | 'decay';
+
+export interface BurstSnapshot {
+  id: string;
+  effectId: string;
+  x: number;
+  y: number;
+  z: number;
+  color: string;
+  caliber: number;
+  energy: number;
+  intensity: number;
+  phase: BurstPhase;
+  breakTime: number;
+  burstElapsed: number;
+  isFresh: boolean;
 }
 
-let _activeBurstScan: ActiveBurstScanResult | null = null;
+export interface ActiveBurstScanResult {
+  /** All aerial-firework phases, including lift snapshots with zero light. */
+  snapshots: BurstSnapshot[];
+  /** Break/decay snapshots that may illuminate the scene. */
+  illuminatingBursts: BurstSnapshot[];
+  freshBursts: BurstSnapshot[];
+  activeBursts: number;
+  luminance: number;
+  scatterColor: THREE.Color;
+  scatterMax: number;
+  frameId: number;
+}
+
+const BURST_POOL_SIZE = 128;
+const _burstPool: BurstSnapshot[] = Array.from({ length: BURST_POOL_SIZE }, () => ({
+  id: '', effectId: '', x: 0, y: 0, z: 0, color: '#ffffff', caliber: 4,
+  energy: 0, intensity: 0, phase: 'lift', breakTime: 0, burstElapsed: 0, isFresh: false,
+}));
+const _snapshots: BurstSnapshot[] = [];
+const _illuminatingBursts: BurstSnapshot[] = [];
+const _freshBursts: BurstSnapshot[] = [];
+const _scatterColor = new THREE.Color();
+const _scatterTemp = new THREE.Color();
+let _frameId = 0;
+let _previousScanTime: number | null = null;
+let _activeBurstScan: ActiveBurstScanResult = {
+  snapshots: _snapshots,
+  illuminatingBursts: _illuminatingBursts,
+  freshBursts: _freshBursts,
+  activeBursts: 0,
+  luminance: 0,
+  scatterColor: _scatterColor,
+  scatterMax: 0,
+  frameId: 0,
+};
 export function getActiveBurstScan() { return _activeBurstScan; }
+
+export function resolveBurstPhase(burstElapsed: number): BurstPhase {
+  if (burstElapsed < 0) return 'lift';
+  if (burstElapsed < 0.3) return 'break';
+  return 'decay';
+}
+
+function resolveItemPlacement(item: TimelineItem): {
+  position: { x: number; y: number; z: number };
+  heading: number;
+  pitch: number;
+} {
+  if (!item.positionId) {
+    return {
+      position: item.position,
+      heading: item.cueHeading ?? 0,
+      pitch: item.cuePitch ?? 85,
+    };
+  }
+  const linked = useProjectStore.getState().positions.find(position => position.id === item.positionId);
+  return {
+    position: linked ?? item.position,
+    heading: item.cueHeading ?? linked?.heading ?? 0,
+    pitch: item.cuePitch ?? linked?.pitch ?? 85,
+  };
+}
 
 export function runActiveBurstScan(): ActiveBurstScanResult {
   const { timelineItems, currentTime } = useProjectStore.getState();
-  const freshBursts: ActiveBurstScanResult['freshBursts'] = [];
-  const scatterColors: ActiveBurstScanResult['scatterColors'] = [];
+  const effectScale = useSceneStore.getState().settings.effectScale;
+  _snapshots.length = 0;
+  _illuminatingBursts.length = 0;
+  _freshBursts.length = 0;
+  _scatterColor.setRGB(0, 0, 0);
   let activeBursts = 0;
   let luminance = 0;
   let scatterMax = 0;
+  let poolIndex = 0;
 
-  for (let i = 0; i < timelineItems.length; i++) {
+  for (let i = 0; i < timelineItems.length && poolIndex < _burstPool.length; i++) {
     const item = timelineItems[i];
     const elapsed = currentTime - item.startTime;
-    if (elapsed < 0 || elapsed > 2.0) continue;
+    if (elapsed < 0) continue;
+
+    const baseEffect = getEffectById(item.effectId);
+    const effect = baseEffect ? applyCueOverrides(baseEffect, item) : baseEffect;
+    const isFirework = !!effect && effect.type === 'firework';
+    if (!isFirework || !effect) continue;
+    const caliber = effect?.caliber || 4;
+    const partType = (effect.partType || 'shell') as FinalePartType;
+    const isAerial = partType === 'shell' || partType === 'single_shot' || partType === 'rocket';
+    if (!isAerial) continue;
+    const prefire = getTypedPrefire(partType, caliber, effect.prefire);
+    const burstElapsed = elapsed - prefire;
+    if (burstElapsed > 2.0) continue;
+
+    const phase = resolveBurstPhase(burstElapsed);
+    const intensity = burstElapsed < 0 ? 0
+      : burstElapsed < 0.3 ? 1 - burstElapsed / 0.3
+      : Math.max(0, 1 - (burstElapsed - 0.3) / 1.7) * 0.22;
+    const energy = Math.min(1.5, 0.35 + caliber / 12);
+    const breakTime = item.startTime + prefire;
+    const crossedBreak = burstElapsed >= 0 && (
+      _previousScanTime === null
+        ? burstElapsed < 0.05
+        : _previousScanTime < breakTime && currentTime >= breakTime
+    );
+    const placement = resolveItemPlacement(item);
+    const axis = resolveLaunchAxis(
+      placement.heading,
+      placement.pitch,
+      effect.angleOffset || 0,
+      40,
+    );
+    const breakDistance = (effect.breakHeightMeters ?? getBreakHeight(caliber)) * effectScale;
+    const snapshot = _burstPool[poolIndex++];
+    snapshot.id = item.id;
+    snapshot.effectId = effect.id;
+    snapshot.x = placement.position.x + axis.x * breakDistance;
+    snapshot.y = placement.position.y + axis.y * breakDistance;
+    snapshot.z = placement.position.z + axis.z * breakDistance;
+    snapshot.color = effect.color;
+    snapshot.caliber = caliber;
+    snapshot.energy = energy;
+    snapshot.intensity = intensity;
+    snapshot.phase = phase;
+    snapshot.breakTime = breakTime;
+    snapshot.burstElapsed = burstElapsed;
+    snapshot.isFresh = crossedBreak;
+    _snapshots.push(snapshot);
+
+    if (phase === 'lift') continue;
+    _illuminatingBursts.push(snapshot);
 
     activeBursts++;
-    luminance += elapsed < 0.5 ? 1.5 : 0.3;
+    luminance += intensity * energy * 1.5;
+    if (crossedBreak) _freshBursts.push(snapshot);
 
-    if (elapsed < 0.05) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        freshBursts.push({
-          x: item.position.x,
-          y: item.position.y,
-          z: item.position.z,
-          color: effect.color,
-          caliber: effect.caliber || 4,
-          effectId: effect.id,
-        });
-      }
-    }
-
-    if (elapsed < 0.3) {
-      const effect = getEffectById(item.effectId);
-      if (effect && effect.type === 'firework') {
-        const intensity = 0.4 * (1 - elapsed / 0.3);
-        scatterColors.push({ color: effect.color, intensity });
-        scatterMax = Math.max(scatterMax, intensity);
-      }
+    if (burstElapsed < 0.3) {
+      const scatterIntensity = 0.4 * intensity;
+      _scatterColor.add(_scatterTemp.set(effect.color).multiplyScalar(Math.min(scatterIntensity * 0.3, 0.15)));
+      scatterMax = Math.max(scatterMax, scatterIntensity);
     }
   }
 
-  _activeBurstScan = { freshBursts, activeBursts, luminance, scatterColors, scatterMax };
+  _frameId++;
+  _activeBurstScan.activeBursts = activeBursts;
+  _activeBurstScan.luminance = luminance;
+  _activeBurstScan.scatterMax = scatterMax;
+  _activeBurstScan.frameId = _frameId;
   _activeBurstCount = activeBursts;
+  _previousScanTime = currentTime;
   return _activeBurstScan;
+}
+
+/** Test/reset hook; also prevents stale break crossings after a scene unload. */
+export function resetActiveBurstScan(): void {
+  _snapshots.length = 0;
+  _illuminatingBursts.length = 0;
+  _freshBursts.length = 0;
+  _scatterColor.setRGB(0, 0, 0);
+  _previousScanTime = null;
+  _activeBurstCount = 0;
+  _activeBurstScan.activeBursts = 0;
+  _activeBurstScan.luminance = 0;
+  _activeBurstScan.scatterMax = 0;
 }
 
 // ═══ PyroChem: map hex colors → real chemical compounds (cached) ═══

@@ -280,8 +280,19 @@ export function startDMXStream(
       await sendDMXFrame(stream, getChannels());
     } catch {
       if (stream._consecutiveErrors >= SEND_ERROR_THRESHOLD) {
+        // Watchdog trip: tear the link down honestly so the UI reflects
+        // the truth (was: silent stop that left "CONECTADO" on-screen +
+        // leaked writer/reader locks until the tab closed).
+        stream._inFlight = false;
         stopDMXStream(stream);
-        if (activeStream === stream) activeStream = null;
+        reportDmxFailure({
+          reason: 'send-error',
+          message: `Link DMX interrompido após ${SEND_ERROR_THRESHOLD} falhas consecutivas`,
+          action: 'Verifique cabo/porta e reabra a conexão no assistente.',
+        });
+        // Fire-and-forget: close() awaits internal writer flush that may
+        // hang on a yanked USB device — don't block the render loop.
+        void closeDMXOutput(stream).catch(() => {});
         return;
       }
     } finally {

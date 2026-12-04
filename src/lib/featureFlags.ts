@@ -33,7 +33,16 @@ const FLAGS = {
   /** HDR ember-tail decay uses pow(life,2.4) instead of linear */
   r_hdr_ember_tail: true,
   /** Ambient LightProbe driven by top-N luminous bursts */
-  r_lightprobe_from_bursts: false,
+  r_lightprobe_from_bursts: true,
+  /** Realismo v3: corpo negro (Planckian) + resfriamento de Newton + silhueta alinhada a velocidade em tela + fumaca iluminada pelo burst. */
+  r_star_realism_v3: true,
+  r_star_ballistics_v1: true,
+  /** Cometa: massa pontual com arrasto + eixo canonizado + faíscas para trás. */
+  r_comet_ballistics_v1: true,
+  /** Mine: velocidades alinhadas ao eixo real do tubo + leque planar FWsim. */
+  r_mine_tube_axis_v1: true,
+  /** Giro residual do morteiro: eixo inclinado + tangencial (omega x r) + quebra assimetrica. */
+  r_shell_spin_v1: true,
   /** Pass 1: velocity-stretched stars + HDR break flash + ember temperature ramp */
   r_star_stretch_v2: true,
   /** Pass 2: per-star spark trails wired from sparkTrailsGPU (desktop only) */
@@ -98,4 +107,18 @@ export function isEnabled(flag: FeatureFlag): boolean {
 
 export function getFlags(): Readonly<typeof FLAGS> {
   return FLAGS;
+}
+
+/**
+ * Override em runtime SOMENTE de flags de render (`r_*`), para benches visuais
+ * A/B (ex.: /dev/burst-lab). Flags de segurança, hardware e modo de operação
+ * não são alcançáveis por aqui — a assinatura rejeita qualquer chave fora de
+ * `r_*` em tempo de compilação e em runtime.
+ */
+export type RenderFlag = Extract<FeatureFlag, `r_${string}`>;
+
+export function setRenderFlagOverride(flag: RenderFlag, value: boolean): boolean {
+  if (!String(flag).startsWith('r_') || !(flag in FLAGS)) return false;
+  (FLAGS as Record<string, boolean>)[flag] = value;
+  return true;
 }

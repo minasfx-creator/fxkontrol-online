@@ -1,0 +1,1 @@
+ALTER TABLE public.timeline_items ADD COLUMN IF NOT EXISTS programming jsonb;

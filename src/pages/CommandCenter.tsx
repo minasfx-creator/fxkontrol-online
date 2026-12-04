@@ -3,7 +3,7 @@
  * 7 focused consoles: 4 main + Show Control + Module + DMX Monitor
  * Landscape mobile: game-style HUD with side rail + top bar
  */
-import { useState, useCallback, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { StatusChips, SidebarStatusWidget } from '@/components/editor/CommandStatusIndicators';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ambientSound } from '@/lib/ambientSound';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import {
   Zap, Flame, Gauge, Layers, Activity, Cpu, Radio,
   Shield, Map, Menu, Maximize, AlertOctagon, Target,
-  FileText, FileOutput, Wifi, BookOpen, Gamepad2, FileCode2, FileBarChart
+  FileText, FileOutput, Wifi, BookOpen, Gamepad2, FileCode2, FileBarChart, Search, X
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -32,10 +32,9 @@ const ShowCommanderPanel = lazy(() => import('@/components/editor/ShowCommanderP
 const FXKNetPanel = lazy(() => import('@/components/editor/live-firing/FXKNetPanel'));
 const DMXMonitorPanel = lazy(() => import('@/components/editor/dmx/DMXMonitorPanel'));
 const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop'));
-const QuickHardwarePanel = lazy(() => import('@/components/editor/QuickHardwarePanel'));
-const VerificationConsole = lazy(() => import('@/components/editor/VerificationBar'));
+const UnifiedConnectPanel = lazy(() => import('@/components/editor/connect/UnifiedConnectPanel'));
+const ReadinessHubPanel = lazy(() => import('@/components/editor/readiness/ReadinessHubPanel'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
-const ShowPlanInspector = lazy(() => import('@/components/editor/ShowPlanInspector'));
 const SystemOverviewConsole = lazy(() => import('@/components/editor/SystemOverviewConsole'));
 const SafetyConsole = lazy(() => import('@/components/editor/SafetyConsole'));
 const FieldDiagnosticsConsole = lazy(() => import('@/components/editor/FieldDiagnosticsConsole'));
@@ -45,14 +44,12 @@ const AuditBlackBoxConsole = lazy(() => import('@/components/editor/AuditBlackBo
 const CueValidationConsole = lazy(() => import('@/components/editor/CueValidationConsole'));
 const AddressingConsole = lazy(() => import('@/components/editor/AddressingConsole'));
 const ExecutionStatusConsole = lazy(() => import('@/components/editor/ExecutionStatusConsole'));
-const ExportReadinessPanel = lazy(() => import('@/components/editor/ExportReadinessPanel'));
 const CurrentStateMatrix = lazy(() => import('@/components/editor/CurrentStateMatrix'));
 const HardwareOverview = lazy(() => import('@/components/editor/HardwareOverview'));
 const RelayBankMonitor = lazy(() => import('@/components/editor/RelayBankMonitor'));
 const BatteryPowerMonitor = lazy(() => import('@/components/editor/BatteryPowerMonitor'));
 const MuxContinuityMonitor = lazy(() => import('@/components/editor/MuxContinuityMonitor'));
 const ArtNetDMXMonitor = lazy(() => import('@/components/editor/ArtNetDMXMonitor'));
-const ReadinessDashboard = lazy(() => import('@/components/editor/ReadinessDashboard'));
 const SafetySummaryBar = lazy(() => import('@/components/editor/SafetySummaryBar'));
 const ManualComplianceMatrix = lazy(() => import('@/components/editor/ManualComplianceMatrix'));
 const UnrealIntegrationConsole = lazy(() => import('@/components/editor/UnrealIntegrationConsole'));
@@ -130,7 +127,6 @@ const MODE_SECTIONS = [
       { key: 'pyro_fire' as CommandMode, label: 'FXK-PYRO', icon: Flame },
       { key: 'super_dmx' as CommandMode, label: 'FXK-DMX', icon: Zap },
       { key: 'fireone_export' as CommandMode, label: 'FIREONE', icon: FileOutput },
-      { key: 'export_readiness' as CommandMode, label: 'EXPORT', icon: FileOutput },
       { key: 'execution_status' as CommandMode, label: 'EXEC STATUS', icon: Activity },
     ],
   },
@@ -160,7 +156,7 @@ const MODE_SECTIONS = [
     icon: Shield,
     modes: [
       { key: 'safety_console' as CommandMode, label: 'SAFETY', icon: Shield },
-      { key: 'verification' as CommandMode, label: 'VERIFY', icon: Shield },
+      { key: 'verification' as CommandMode, label: 'READINESS', icon: Shield },
       { key: 'continuity' as CommandMode, label: 'CONTINUITY', icon: Zap },
       { key: 'audit_blackbox' as CommandMode, label: 'AUDIT', icon: FileText },
     ],
@@ -175,7 +171,6 @@ const MODE_SECTIONS = [
       { key: 'battery_power' as CommandMode, label: 'BATTERY', icon: Zap },
       { key: 'mux_continuity' as CommandMode, label: 'MUX/CONT', icon: Radio },
       { key: 'artnet_monitor' as CommandMode, label: 'ART-NET', icon: Wifi },
-      { key: 'readiness' as CommandMode, label: 'READINESS', icon: Shield },
       { key: 'module' as CommandMode, label: 'MODULE', icon: Cpu },
       { key: 'hardware' as CommandMode, label: 'CONNECT', icon: Radio },
       { key: 'field_diag' as CommandMode, label: 'FIELD DIAG', icon: Cpu },
@@ -199,7 +194,9 @@ export default function CommandCenter() {
   const [swapPhase, setSwapPhase] = useState<'idle' | 'out' | 'in'>('idle');
   const [swapFlash, setSwapFlash] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // Derive initial category from initialMode
+  const [modeQuery, setModeQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   const initialCategoryIndex = useMemo(() => {
     const idx = MODE_SECTIONS.findIndex(s => s.modes.some(m => m.key === initialMode));
     return idx >= 0 ? idx : 0;
@@ -294,10 +291,10 @@ export default function CommandCenter() {
       case 'drone_ops': return <DroneCommandPanel fs />;
       case 'show_control': return <ShowCommanderPanel fs />;
       case 'module': return <FXKNetPanel fs />;
-      case 'hardware': return <QuickHardwarePanel fs />;
+      case 'hardware': return <UnifiedConnectPanel />;
       case 'dmx_monitor': return <DMXMonitorPanel fs />;
       case 'field_test': return <FieldTestDesktop />;
-      case 'verification': return <div className="flex flex-col h-full"><VerificationConsole /><div className="flex-1 overflow-auto"><ShowPlanInspector /></div></div>;
+      case 'verification': return <ReadinessHubPanel initialTab="verify" />;
       case 'continuity': return <ContinuityMatrix />;
       case 'sys_overview': return <SystemOverviewConsole />;
       case 'safety_console': return <SafetyConsole />;
@@ -308,14 +305,14 @@ export default function CommandCenter() {
       case 'cue_validation': return <CueValidationConsole />;
       case 'addressing': return <AddressingConsole />;
       case 'execution_status': return <ExecutionStatusConsole />;
-      case 'export_readiness': return <ExportReadinessPanel />;
+      case 'export_readiness': return <ReadinessHubPanel initialTab="export" />;
       case 'state_matrix': return <CurrentStateMatrix />;
       case 'hw_overview': return <HardwareOverview />;
       case 'relay_bank': return <RelayBankMonitor />;
       case 'battery_power': return <BatteryPowerMonitor />;
       case 'mux_continuity': return <MuxContinuityMonitor />;
       case 'artnet_monitor': return <ArtNetDMXMonitor />;
-      case 'readiness': return <ReadinessDashboard />;
+      case 'readiness': return <ReadinessHubPanel initialTab="system" />;
       case 'manual_compliance': return <ManualComplianceMatrix />;
       case 'unreal_status': return <UnrealIntegrationConsole />;
       case 'swarm_contract': return <SwarmContractInspector />;
@@ -390,6 +387,8 @@ export default function CommandCenter() {
                     '--ff-accent-glow': mAccent?.glow,
                   } as React.CSSProperties}
                   title={mode.label}
+                  aria-label={mode.label}
+                  aria-pressed={isActive}
                 >
                   {Logo ? <Logo size={18} active={isActive} /> : <mode.icon className="w-3.5 h-3.5" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.3)' }} />}
                 </button>
@@ -426,34 +425,41 @@ export default function CommandCenter() {
             <TacticalMinimap accentColor={accent.color} width={100} height={80} />
 
             {/* ═══ FF Quick-Action Bar (floating, bottom-right) ═══ */}
-            <div className="ff-quick-actions">
+            <div className="ff-quick-actions" role="toolbar" aria-label="Ações rápidas">
               {/* E-STOP */}
               <button
                 onClick={() => { useLiveSfxStore.getState().clearAll(); }}
-                className="ff-action-ring w-10 h-10"
+                className="ff-action-ring w-11 h-11"
+                aria-label="Parada de emergência: limpar efeitos ativos"
+                title="E-STOP"
               >
-                <AlertOctagon className="w-4 h-4 text-destructive" />
+                <AlertOctagon className="w-4 h-4 text-destructive" aria-hidden="true" />
               </button>
-              {/* ARM/SAFE */}
-              <button
+              {/* ARM/SAFE indicator */}
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label={isArmed ? 'Sistema armado' : 'Sistema em modo seguro'}
                 className={cn(
-                  "h-7 px-2.5 rounded-full text-[7px] font-black font-mono tracking-wider border transition-all",
+                  "h-7 px-2.5 rounded-full text-[9px] font-black font-mono tracking-wider border flex items-center transition-all",
                   isArmed
                     ? "bg-destructive/20 border-destructive/40 text-destructive"
-                    : "bg-muted/40 border-border/20 text-muted-foreground/50"
+                    : "bg-muted/40 border-border/40 text-muted-foreground"
                 )}
               >
                 {isArmed ? 'ARMED' : 'SAFE'}
-              </button>
+              </div>
               {/* Fullscreen */}
               <button
                 onClick={() => {
                   if (document.fullscreenElement) { document.exitFullscreen(); }
                   else { document.documentElement.requestFullscreen?.(); }
                 }}
-                className="w-7 h-7 flex items-center justify-center rounded-full bg-muted/30 border border-border/20"
+                className="w-11 h-11 flex items-center justify-center rounded-full bg-muted/30 border border-border/40"
+                aria-label="Alternar tela cheia"
+                title="Tela cheia"
               >
-                <Maximize className="w-3 h-3 text-muted-foreground/60" />
+                <Maximize className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -516,15 +522,17 @@ export default function CommandCenter() {
                     key={mode.key}
                     onClick={() => handleModeChange(mode.key)}
                     className={cn("ff-loadout-card", isActive && "active")}
+                    aria-label={mode.label}
+                    aria-pressed={isActive}
                     style={{
                       '--ff-accent': mAccent?.color,
                       '--ff-accent-glow': mAccent?.glow,
                     } as React.CSSProperties}
                   >
-                    {Logo ? <Logo size={24} active={isActive} /> : <mode.icon className="w-5 h-5" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.3)' }} />}
-                    <span className={cn(
-                      "text-[7px] font-mono font-bold tracking-wider uppercase mt-0.5",
-                      isActive ? "text-foreground" : "text-muted-foreground/40"
+                    {Logo ? <Logo size={24} active={isActive} /> : <mode.icon className="w-5 h-5" aria-hidden="true" style={{ color: isActive ? mAccent?.color : 'hsl(var(--muted-foreground) / 0.7)' }} />}
+                    <span aria-hidden="true" className={cn(
+                      "text-[9px] font-mono font-bold tracking-wider uppercase mt-0.5",
+                      isActive ? "text-foreground" : "text-muted-foreground"
                     )}>
                       {mode.label}
                     </span>
@@ -587,6 +595,7 @@ export default function CommandCenter() {
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <nav
+            aria-label="Categorias de consoles"
             className="pointer-events-auto mx-2 mb-1 rounded-2xl px-1 py-1 flex items-center justify-around"
             style={{
               background: 'hsl(220 22% 3% / 0.9)',
@@ -596,6 +605,7 @@ export default function CommandCenter() {
               boxShadow: '0 8px 32px hsl(0 0% 0% / 0.5)',
             }}
           >
+            <div role="tablist" aria-label="Categorias" className="flex items-center justify-around w-full">
             {MOBILE_CATEGORIES.map((cat, idx) => {
               const isActive = mobileCategory === idx;
               const Icon = cat.icon;
@@ -603,8 +613,11 @@ export default function CommandCenter() {
               return (
                 <button
                   key={cat.label}
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`${cat.label} — ${sectionModes.length} consoles`}
                   onClick={() => setMobileCategory(idx)}
-                  className={cn("ff-hex-category active:scale-90", isActive && "active")}
+                  className={cn("ff-hex-category active:scale-90 min-h-11 min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-xl", isActive && "active")}
                 >
                   <div className={cn(
                     "w-9 h-9 rounded-full flex items-center justify-center border-2 transition-all",
@@ -614,19 +627,20 @@ export default function CommandCenter() {
                   )} style={isActive ? {
                     boxShadow: '0 0 10px hsl(var(--primary) / 0.3)',
                   } : undefined}>
-                    <Icon className={cn("w-4 h-4 transition-colors", isActive ? "text-primary" : "text-muted-foreground/35")} />
+                    <Icon aria-hidden="true" className={cn("w-4 h-4 transition-colors", isActive ? "text-primary" : "text-muted-foreground")} />
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className={cn("text-[7px] font-bold font-mono tracking-[0.15em] uppercase", isActive ? "text-primary" : "text-muted-foreground/30")}>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    <span className={cn("text-[9px] font-bold font-mono tracking-[0.15em] uppercase", isActive ? "text-primary" : "text-muted-foreground")}>
                       {cat.label}
                     </span>
-                    <span className={cn("text-[6px] font-mono tabular-nums", isActive ? "text-primary/50" : "text-muted-foreground/20")}>
+                    <span className={cn("text-[8px] font-mono tabular-nums", isActive ? "text-primary/70" : "text-muted-foreground/60")}>
                       {sectionModes.length}
                     </span>
                   </div>
                 </button>
               );
             })}
+            </div>
           </nav>
         </div>
       </div>
@@ -662,19 +676,23 @@ export default function CommandCenter() {
           <div className="px-2.5 pt-3 pb-1.5">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="w-full h-9 rounded-lg border border-border/10 bg-background/40 hover:border-primary/20 transition-all active:scale-[0.97] flex items-center justify-center"
+              className="w-full h-9 rounded-lg border border-border/10 bg-background/40 hover:border-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 transition-all active:scale-[0.97] flex items-center justify-center"
+              aria-label={sidebarCollapsed ? 'Expandir navegação de consoles' : 'Recolher navegação de consoles'}
+              aria-expanded={!sidebarCollapsed}
               title={sidebarCollapsed ? 'Expandir navegação' : 'Recolher navegação'}
             >
-              <Menu className="w-4 h-4 text-muted-foreground/60" />
+              <Menu className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
             </button>
           </div>
         ) : (
           <div className="px-2.5 pt-3 pb-2">
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              aria-label={sidebarCollapsed ? 'Expandir navegação de consoles' : 'Recolher navegação de consoles'}
+              aria-expanded={!sidebarCollapsed}
               className={cn(
                 "w-full rounded-lg border transition-all duration-500 ease-expo-out",
-                "hover:border-primary/15 active:scale-[0.97]",
+                "hover:border-primary/15 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                 sidebarCollapsed ? "p-2.5" : "px-3.5 py-2.5"
               )}
               style={{
@@ -698,8 +716,8 @@ export default function CommandCenter() {
                     boxShadow: connectedCount > 0 ? `0 0 10px ${accent.color}50` : 'none',
                   }} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[8px] font-bold text-foreground/90 font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
-                    <p className="text-[7px] text-muted-foreground/40 font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
+                    <p className="text-[10px] font-bold text-foreground font-mono tracking-[0.2em] truncate">FXK COMMAND</p>
+                    <p className="text-[9px] text-muted-foreground font-mono tracking-wider">{connectedCount} LINKS ACTIVE</p>
                   </div>
                 </div>
               )}
@@ -707,73 +725,126 @@ export default function CommandCenter() {
           </div>
         )}
 
+        {/* Search — filter consoles by label */}
+        {!sidebarCollapsed && (
+          <div className="px-2.5 pb-2">
+            <label htmlFor="cmd-search" className="sr-only">Buscar console</label>
+            <div className="relative">
+              <Search aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+              <input
+                id="cmd-search"
+                ref={searchInputRef}
+                type="search"
+                inputMode="search"
+                value={modeQuery}
+                onChange={(e) => setModeQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { setModeQuery(''); (e.target as HTMLInputElement).blur(); } }}
+                placeholder="Buscar console…"
+                aria-label="Buscar console pelo nome"
+                className="w-full h-8 pl-7 pr-7 rounded-md text-[11px] font-mono bg-background/60 border border-border/40 text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              />
+              {modeQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setModeQuery(''); searchInputRef.current?.focus(); }}
+                  aria-label="Limpar busca"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Mode List — Apple-style selection indicators */}
         <ScrollArea className="flex-1 px-1.5">
-          <div className="space-y-4 pb-3">
-            {MODE_SECTIONS.map(section => (
-              <div key={section.label}>
-                {!sidebarCollapsed && (
-                  <div className="flex items-center gap-2 px-2.5 mb-1.5">
-                    <p className={cn("text-[7px] font-bold tracking-[0.3em] font-mono shrink-0 opacity-60", section.accent)}>
-                      {section.label}
-                    </p>
-                    <div className="h-[1px] flex-1" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.08), transparent)' }} />
-                  </div>
-                )}
-                <div className="space-y-0.5">
-                  {section.modes.map(mode => {
-                    const isActive = activeMode === mode.key;
-                    const mAccent = CONSOLE_ACCENTS[mode.key];
-                    const Logo = CONSOLE_LOGOS[mode.key];
-                    return (
-                      <button
-                        key={mode.key}
-                        onClick={() => handleModeChange(mode.key)}
-                        className={cn(
-                          "w-full flex items-center gap-2.5 rounded-lg transition-all duration-300 ease-expo-out relative group",
-                          sidebarCollapsed ? "justify-center p-2.5" : "px-3 py-2.5 min-h-[42px]",
-                          isActive
-                            ? "text-foreground"
-                            : "text-muted-foreground/40 hover:text-foreground/60 active:scale-[0.97]"
-                        )}
-                        style={isActive ? {
-                          background: `linear-gradient(135deg, ${mAccent?.glow}, ${mAccent?.color}05)`,
-                          boxShadow: `0 0 20px ${mAccent?.color}08, inset 0 1px 0 hsl(0 0% 100% / 0.03)`,
-                        } : undefined}
-                        title={sidebarCollapsed ? mode.label : undefined}
-                      >
-                        {isActive && (
-                          <div className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-all duration-500" style={{
-                            backgroundColor: mAccent?.color,
-                            boxShadow: `0 0 8px ${mAccent?.color}60`,
-                          }} />
-                        )}
-                        {!isActive && (
-                          <div className="absolute inset-0 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                            style={{ background: `linear-gradient(135deg, ${mAccent?.glow}50, transparent)` }} />
-                        )}
-                        <div className="relative z-10 flex items-center gap-2.5 w-full">
-                          {Logo
-                            ? <Logo size={sidebarCollapsed ? 24 : 20} active={isActive} />
-                            : <mode.icon className={cn("shrink-0", sidebarCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                          }
-                          {!sidebarCollapsed && (
-                            <span className="text-[9px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
-                          )}
-                          {!sidebarCollapsed && isActive && (
-                            <div className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse shrink-0" style={{
-                              backgroundColor: mAccent?.color,
-                              boxShadow: `0 0 6px ${mAccent?.color}`,
-                            }} />
-                          )}
+          <nav aria-label="Consoles do Command Center">
+            {(() => {
+              const q = modeQuery.trim().toLowerCase();
+              const filtered = MODE_SECTIONS
+                .map(s => ({ ...s, modes: q ? s.modes.filter(m => m.label.toLowerCase().includes(q)) : s.modes }))
+                .filter(s => s.modes.length > 0);
+              if (filtered.length === 0) {
+                return (
+                  <p role="status" className="px-3 py-4 text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
+                    Nenhum console para “{modeQuery}”.
+                  </p>
+                );
+              }
+              return (
+                <div className="space-y-4 pb-3">
+                  {filtered.map(section => (
+                    <section key={section.label} aria-labelledby={`sec-${section.label}`}>
+                      {!sidebarCollapsed && (
+                        <div className="flex items-center gap-2 px-2.5 mb-1.5">
+                          <h2 id={`sec-${section.label}`} className={cn("text-[10px] font-bold tracking-[0.25em] font-mono shrink-0 m-0", section.accent)}>
+                            {section.label}
+                          </h2>
+                          <div className="h-[1px] flex-1" aria-hidden="true" style={{ background: 'linear-gradient(90deg, hsl(var(--primary) / 0.2), transparent)' }} />
                         </div>
-                      </button>
-                    );
-                  })}
+                      )}
+                      <ul className="space-y-0.5 list-none m-0 p-0">
+                        {section.modes.map(mode => {
+                          const isActive = activeMode === mode.key;
+                          const mAccent = CONSOLE_ACCENTS[mode.key];
+                          const Logo = CONSOLE_LOGOS[mode.key];
+                          return (
+                            <li key={mode.key}>
+                              <button
+                                onClick={() => handleModeChange(mode.key)}
+                                aria-label={mode.label}
+                                aria-current={isActive ? 'page' : undefined}
+                                className={cn(
+                                  "w-full flex items-center gap-2.5 rounded-lg transition-all duration-300 ease-expo-out relative group",
+                                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                                  sidebarCollapsed ? "justify-center p-2.5 min-h-11" : "px-3 py-2.5 min-h-[44px]",
+                                  isActive
+                                    ? "text-foreground"
+                                    : "text-muted-foreground hover:text-foreground active:scale-[0.97]"
+                                )}
+                                style={isActive ? {
+                                  background: `linear-gradient(135deg, ${mAccent?.glow}, ${mAccent?.color}05)`,
+                                  boxShadow: `0 0 20px ${mAccent?.color}08, inset 0 1px 0 hsl(0 0% 100% / 0.03)`,
+                                } : undefined}
+                                title={sidebarCollapsed ? mode.label : undefined}
+                              >
+                                {isActive && (
+                                  <div aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-all duration-500" style={{
+                                    backgroundColor: mAccent?.color,
+                                    boxShadow: `0 0 8px ${mAccent?.color}60`,
+                                  }} />
+                                )}
+                                {!isActive && (
+                                  <div aria-hidden="true" className="absolute inset-0 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                                    style={{ background: `linear-gradient(135deg, ${mAccent?.glow}50, transparent)` }} />
+                                )}
+                                <div className="relative z-10 flex items-center gap-2.5 w-full">
+                                  {Logo
+                                    ? <Logo size={sidebarCollapsed ? 24 : 20} active={isActive} />
+                                    : <mode.icon aria-hidden="true" className={cn("shrink-0", sidebarCollapsed ? "w-5 h-5" : "w-4 h-4")} />
+                                  }
+                                  {!sidebarCollapsed && (
+                                    <span className="text-[11px] font-bold truncate font-mono tracking-wider uppercase">{mode.label}</span>
+                                  )}
+                                  {!sidebarCollapsed && isActive && (
+                                    <div aria-hidden="true" className="ml-auto h-1.5 w-1.5 rounded-full animate-pulse shrink-0" style={{
+                                      backgroundColor: mAccent?.color,
+                                      boxShadow: `0 0 6px ${mAccent?.color}`,
+                                    }} />
+                                  )}
+                                </div>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
+              );
+            })()}
+          </nav>
         </ScrollArea>
 
         {/* Safety Footer — frosted glass */}
@@ -821,20 +892,20 @@ export default function CommandCenter() {
 
             <div className="flex items-center gap-3">
               {(() => { const L = CONSOLE_LOGOS[activeMode]; return L ? <L size={26} active /> : null; })()}
-              <Badge variant="outline" className={cn("text-[7px] h-5 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
+              <Badge variant="outline" className={cn("text-[10px] h-6 px-2.5 font-black border font-mono tracking-[0.15em] rounded-md", accent.badge)}>
                 {accent.label}
               </Badge>
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[7px] text-muted-foreground/25 font-mono tracking-[0.15em]">
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[10px] text-muted-foreground font-mono tracking-[0.12em] uppercase">
                 {accent.subtitle}
               </span>
             </div>
             <div className="flex items-center gap-3">
               <StatusChips />
-              <div className="h-3.5 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.08)' }} />
-              <span className="text-[9px] font-mono font-bold" style={{ color: 'hsl(32 100% 55%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.25)' }}>{missionClock}</span>
+              <div className="h-4 w-[1px] rounded-full" style={{ background: 'hsl(var(--primary) / 0.18)' }} />
+              <span className="text-[11px] font-mono font-bold tabular-nums" style={{ color: 'hsl(32 100% 62%)', textShadow: '0 0 8px hsl(32 100% 50% / 0.35)' }}>{missionClock}</span>
               {connectedCount > 0 && (
-                <Badge variant="outline" className="text-[7px] h-5 border-primary/10 text-primary/70 font-mono tracking-wider rounded-md">
+                <Badge variant="outline" className="text-[10px] h-6 px-2 border-primary/30 text-primary font-mono font-bold tracking-wider rounded-md">
                   {connectedCount} ONLINE
                 </Badge>
               )}

@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Square, Trash2, ZoomIn, ZoomOut, Magnet, Copy, GripVertical, Zap, Sparkles, ChevronDown, ChevronRight, Clock, Move, Crosshair, Link2, Unlink, Scissors, ClipboardPaste, Eye, EyeOff, Headphones } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Square, Trash2, ZoomIn, ZoomOut, Magnet, Copy, GripVertical, Zap, Sparkles, ChevronDown, ChevronRight, Clock, Move, Crosshair, Link2, Unlink, Scissors, ClipboardPaste, Eye, EyeOff, Headphones, Undo2, Redo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useTimelineHistory, recordTimelineHistory } from '@/store/useTimelineHistory';
 import { useProjectStore } from '@/store/useProjectStore';
 import { EFFECT_LIBRARY } from '@/data/effectLibrary';
 import { findEffectById } from '@/data/effectsLibraries/resolveEffect';
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils';
 import AudioWaveform from './AudioWaveform';
 import PyroTimelineTrack from './PyroTimelineTrack';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
+import { snapTimelineTime, type SnapItem, type SnapResult } from '@/lib/timelineSnap';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -26,6 +28,39 @@ function snapTimeToBeat(time: number, bpm: number | null, snapEnabled: boolean, 
   const threshold = 8 / pixelsPerSecond;
   return Math.abs(time - nearestBeat) < threshold ? nearestBeat : time;
 }
+
+/** Converte timelineItems em candidatos de snap (resolve duração real do efeito). */
+function toSnapItems(items: { id: string; startTime: number; trackIndex: number; effectId: string; durationOverride?: number }[]): SnapItem[] {
+  return items.map((i) => ({
+    id: i.id,
+    startTime: i.startTime,
+    trackIndex: i.trackIndex,
+    duration: i.durationOverride ?? findEffectById(i.effectId)?.duration ?? 2,
+  }));
+}
+
+/** Guia visual do snap durante o arraste da biblioteca para a timeline. */
+function SnapGuide({ time, label, pixelsPerSecond, active }: { time: number; label: string; pixelsPerSecond: number; active: boolean }) {
+  return (
+    <div
+      className="absolute top-0 bottom-0 z-40 pointer-events-none"
+      style={{ left: `${time * pixelsPerSecond}px` }}
+      aria-hidden="true"
+    >
+      <div
+        className="w-[2px] h-full"
+        style={{ background: active ? 'hsl(var(--primary))' : 'hsl(var(--primary) / 0.45)', boxShadow: active ? '0 0 6px hsl(var(--primary) / 0.7)' : 'none' }}
+      />
+      <span
+        className="absolute top-0 left-1 whitespace-nowrap text-[8px] font-mono px-1 rounded-sm"
+        style={{ background: 'hsl(var(--card))', color: active ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))' }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
 
 const BeatGrid = React.forwardRef<HTMLDivElement, { duration: number; pixelsPerSecond: number; bpm: number | null; scrollLeft?: number; viewportWidth?: number }>(function BeatGrid({ duration, pixelsPerSecond, bpm, scrollLeft = 0, viewportWidth = 1200 }, _ref) {
   if (!bpm) return null;
@@ -195,10 +230,13 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
   onSelect: (e: React.MouseEvent) => void;
   onDragStart: (e: React.MouseEvent, itemId: string) => void;
   onContextMenu: (e: React.MouseEvent, item: any) => void;
-  onResize: (itemId: string, edge: 'left' | 'right', deltaTime: number) => void;
+  /** Recebe o tempo CRU da borda arrastada (left: novo início | right: novo fim). O snap é aplicado pelo parent. */
+  onResize: (itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => void;
+  onResizeStart?: (itemId: string, edge: 'left' | 'right') => void;
+  onResizeEnd?: () => void;
   sectionColor?: string;
 }>(function DraggableTimelineItem({
-  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, sectionColor,
+  item, effect, pixelsPerSecond, isSelected, isMultiSelected, isLinkedHighlight, onSelect, onDragStart, onContextMenu, onResize, onResizeStart, onResizeEnd, sectionColor,
 }, ref) {
   const pft = effect.type === 'firework' ? getPreFireTime(effect.name) : 0;
   const pftPx = pft * pixelsPerSecond;
@@ -213,26 +251,32 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
     const startX = e.clientX;
     const startTime = item.startTime;
     const startDuration = effectDuration;
+    let activated = false;
 
     const handleMove = (me: MouseEvent) => {
       const dx = me.clientX - startX;
+      // Dead zone de 4px evita micro-ajustes acidentais ao clicar na alça
+      if (!activated) {
+        if (Math.abs(dx) < 4) return;
+        activated = true;
+        onResizeStart?.(item.id, edge);
+      }
       const dt = dx / pixelsPerSecond;
       if (edge === 'right') {
-        const newDur = Math.max(0.2, startDuration + dt);
-        onResize(item.id, 'right', newDur);
+        onResize(item.id, 'right', startTime + startDuration + dt);
       } else {
-        const newStart = Math.max(0, startTime + dt);
-        onResize(item.id, 'left', newStart);
+        onResize(item.id, 'left', startTime + dt);
       }
     };
     const handleUp = () => {
       setResizing(null);
+      if (activated) onResizeEnd?.();
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
-  }, [item, pixelsPerSecond, effectDuration, onResize]);
+  }, [item, pixelsPerSecond, effectDuration, onResize, onResizeStart, onResizeEnd]);
 
   // Angle indicator
   const pan = item.pan ?? 0;
@@ -247,11 +291,19 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           title={`Pre-Fire: ${pft.toFixed(1)}s`}
         />
       )}
-      {/* Left resize handle */}
+      {/* Alça esquerda — ajusta início mantendo o fim */}
       <div
-        className="absolute top-0 left-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar início de ${effect.name}`}
+        title="Arraste para ajustar o início (snap ativo)"
+        className={cn(
+          "absolute top-0 -left-1 w-2 h-7 cursor-col-resize z-20 rounded-l-md transition-colors",
+          resizing === 'left' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
         onMouseDown={(e) => handleResizeStart(e, 'left')}
       />
+
       <button
         ref={ref}
         onClick={onSelect}
@@ -294,12 +346,24 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           </svg>
         )}
       </button>
-      {/* Right resize handle */}
+      {/* Alça direita — ajusta duração */}
       <div
-        className="absolute top-0 right-0 w-[3px] h-7 cursor-col-resize z-20 hover:bg-primary/30 transition-colors"
-        style={{ left: `${widthPx - 3}px` }}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Ajustar duração de ${effect.name}`}
+        title={`Duração ${effectDuration.toFixed(2)}s — arraste para ajustar (snap ativo)`}
+        className={cn(
+          "absolute top-0 w-2 h-7 cursor-col-resize z-20 rounded-r-md transition-colors",
+          resizing === 'right' ? "bg-primary/60" : "hover:bg-primary/35"
+        )}
+        style={{ left: `${widthPx - 4}px` }}
         onMouseDown={(e) => handleResizeStart(e, 'right')}
       />
+      {resizing && (
+        <div className="absolute -top-4 left-0 px-1 rounded bg-primary/85 text-[8px] font-mono text-primary-foreground whitespace-nowrap pointer-events-none z-30">
+          {effectDuration.toFixed(2)}s
+        </div>
+      )}
     </div>
   );
 }));
@@ -369,6 +433,8 @@ function TimelineTrackRow({
   const selectedPositionId = useProjectStore(s => s.selectedPositionId);
   const selectedPositionIds = useProjectStore(s => s.selectedPositionIds);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [dropPreview, setDropPreview] = useState<{ time: number; label: string; snapped: boolean } | null>(null);
+
   const [muted, setMuted] = useState(false);
   const [trackCtxMenu, setTrackCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const items = timelineItems.filter((i) => i.trackIndex === trackIndex);
@@ -382,12 +448,34 @@ function TimelineTrackRow({
     return SECTION_COLORS[pos.section] || undefined;
   }, [positions]);
 
+  /** Resolve o instante do drop com snap por timestamp (playhead > cues vizinhos > beat). */
+  const resolveDropTime = useCallback((clientX: number, rect: DOMRect, movingDuration: number): SnapResult => {
+    const x = clientX - rect.left;
+    return snapTimelineTime({
+      time: x / pixelsPerSecond,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: useProjectStore.getState().currentTime,
+      items: toSnapItems(useProjectStore.getState().timelineItems),
+      trackIndex,
+      movingDuration,
+    });
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, trackIndex]);
+
   const handleDragOver = useCallback((e: React.DragEvent) => {
     const effectId = e.dataTransfer.types.includes('application/effect-id');
     if (!effectId) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-  }, []);
+    const snap = resolveDropTime(e.clientX, e.currentTarget.getBoundingClientRect(), 0);
+    setDropPreview((prev) =>
+      prev && Math.abs(prev.time - snap.time) < 0.001 && prev.snapped === snap.snapped
+        ? prev
+        : { time: snap.time, label: snap.label, snapped: snap.snapped }
+    );
+  }, [resolveDropTime]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('application/effect-id')) return;
@@ -396,12 +484,16 @@ function TimelineTrackRow({
   }, [trackIndex]);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragOver(false);
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDragOver(false);
+      setDropPreview(null);
+    }
   }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
+    setDropPreview(null);
     const effectId = e.dataTransfer.getData('application/effect-id');
     if (!effectId) return;
     const effect = findEffectById(effectId);
@@ -412,9 +504,7 @@ function TimelineTrackRow({
     if (effect.type === 'laser' && trackIndex !== 0 && trackIndex !== 2) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
+    const time = resolveDropTime(e.clientX, rect, effect.duration ?? 0).time;
 
     const targetIds = selectedPositionIds.length > 0
       ? selectedPositionIds.filter(id => positions.find(p => p.id === id)?.type === 'pyro')
@@ -422,25 +512,34 @@ function TimelineTrackRow({
         ? [selectedPositionId]
         : [];
 
+    const createdIds: string[] = [];
+    recordTimelineHistory('Criar cue');
     if (targetIds.length > 0) {
       targetIds.forEach((posId, i) => {
         const pos = positions.find(p => p.id === posId);
         if (!pos) return;
+        const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`;
+        createdIds.push(id);
         addTimelineItem({
-          id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`,
+          id,
           effectId: effect.id, startTime: time, trackIndex,
           position: { x: pos.x, y: pos.y, z: pos.z },
           positionId: posId, positionIds: targetIds.length > 1 ? targetIds : undefined, positionName: pos.name,
         });
       });
     } else {
+      const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      createdIds.push(id);
       addTimelineItem({
-        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id,
         effectId: effect.id, startTime: time, trackIndex,
         position: { x: (Math.random() - 0.5) * 16, y: effect.type === 'firework' ? 0 : 5 + Math.random() * 10, z: (Math.random() - 0.5) * 8 },
       });
     }
-  }, [pixelsPerSecond, duration, trackIndex, addTimelineItem, bpm, snapToBeat, positions, selectedPositionId, selectedPositionIds]);
+    // Seleciona o cue recém-criado para edição imediata
+    if (createdIds.length > 0) selectTimelineItem(createdIds[0]);
+  }, [resolveDropTime, trackIndex, addTimelineItem, selectTimelineItem, positions, selectedPositionId, selectedPositionIds]);
+
 
   const handleItemDragStart = useCallback((e: React.MouseEvent, itemId: string) => {
     const item = timelineItems.find(i => i.id === itemId);
@@ -449,6 +548,9 @@ function TimelineTrackRow({
     const startTime = item.startTime;
     let dragActivated = false;
 
+    const currentEffect = findEffectById(item.effectId);
+    const currentDuration = item.durationOverride ?? currentEffect?.duration ?? 2;
+
     const handleMove = (me: MouseEvent) => {
       const dx = me.clientX - startX;
 
@@ -456,47 +558,39 @@ function TimelineTrackRow({
       if (!dragActivated) {
         if (Math.abs(dx) < 4) return;
         dragActivated = true;
+        recordTimelineHistory('Mover cue');
         dragState.current = { itemId, startX, startTime };
       }
 
       const dt = dx / pixelsPerSecond;
-      let newTime = Math.max(0, Math.min(startTime + dt, duration));
-      newTime = snapTimeToBeat(newTime, bpm, snapToBeat, pixelsPerSecond);
+      // Snap unificado: playhead (áudio) > bordas de cues vizinhos > beat/compasso
+      const snap = snapTimelineTime({
+        time: startTime + dt,
+        pixelsPerSecond,
+        duration,
+        bpm,
+        snapToBeat,
+        playhead: useProjectStore.getState().currentTime,
+        items: toSnapItems(useProjectStore.getState().timelineItems),
+        trackIndex: item.trackIndex,
+        ignoreItemId: itemId,
+        movingDuration: currentDuration,
+      });
 
-      // ── Magnetic snap to adjacent items (edge-to-edge) ──
-      const snapThresholdSec = 6 / pixelsPerSecond;
-      const currentEffect = findEffectById(item.effectId);
-      const currentDuration = item.durationOverride ?? currentEffect?.duration ?? 2;
-
-      for (const other of timelineItems) {
-        if (other.id === itemId || other.trackIndex !== item.trackIndex) continue;
-        const otherEffect = findEffectById(other.effectId);
-        const otherDur = other.durationOverride ?? otherEffect?.duration ?? 2;
-        const otherEnd = other.startTime + otherDur;
-
-        // Snap my start to other's end
-        if (Math.abs(newTime - otherEnd) < snapThresholdSec) {
-          newTime = otherEnd;
-          break;
-        }
-        // Snap my end to other's start
-        if (Math.abs((newTime + currentDuration) - other.startTime) < snapThresholdSec) {
-          newTime = other.startTime - currentDuration;
-          break;
-        }
-      }
-
-      updateTimelineItem(itemId, { startTime: newTime });
+      setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+      updateTimelineItem(itemId, { startTime: snap.time });
     };
     const handleUp = () => {
       dragState.current = null;
       dragActivated = false;
+      setDropPreview(null);
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
   }, [timelineItems, pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+
 
   const handleItemSelect = useCallback((e: React.MouseEvent, itemId: string) => {
     e.stopPropagation();
@@ -519,13 +613,50 @@ function TimelineTrackRow({
     setContextMenu({ x: e.clientX, y: e.clientY, item });
   }, []);
 
-  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', value: number) => {
+  const MIN_CUE_DURATION = 0.2;
+
+  /** Registra o histórico uma única vez no início do resize. */
+  const handleResizeStart = useCallback(() => {
+    recordTimelineHistory('Ajustar duração do cue');
+  }, []);
+
+  const handleResizeEnd = useCallback(() => setDropPreview(null), []);
+
+  /**
+   * Ajuste de duração por alça, com o MESMO snap do drop/move
+   * (playhead do áudio > bordas de cues vizinhos > beat/compasso > limites do show).
+   * Alça direita: move o fim (duração). Alça esquerda: move o início mantendo o fim.
+   */
+  const handleResize = useCallback((itemId: string, edge: 'left' | 'right', rawEdgeTime: number) => {
+    const state = useProjectStore.getState();
+    const item = state.timelineItems.find(i => i.id === itemId);
+    if (!item) return;
+    const currentDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
+
+    const snap = snapTimelineTime({
+      time: rawEdgeTime,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: state.currentTime,
+      items: toSnapItems(state.timelineItems),
+      trackIndex: item.trackIndex,
+      ignoreItemId: itemId,
+      movingDuration: 0, // a borda em si é o ponto de snap
+    });
+
     if (edge === 'right') {
-      updateTimelineItem(itemId, { durationOverride: value });
+      const newDuration = Math.max(MIN_CUE_DURATION, snap.time - item.startTime);
+      updateTimelineItem(itemId, { durationOverride: newDuration });
     } else {
-      updateTimelineItem(itemId, { startTime: value });
+      const end = item.startTime + currentDuration;
+      const newStart = Math.max(0, Math.min(snap.time, end - MIN_CUE_DURATION));
+      updateTimelineItem(itemId, { startTime: newStart, durationOverride: end - newStart });
     }
-  }, [updateTimelineItem]);
+
+    setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+  }, [updateTimelineItem, pixelsPerSecond, duration, bpm, snapToBeat]);
 
   // Marquee selection
   const handleMarqueeStart = useCallback((e: React.MouseEvent) => {
@@ -611,7 +742,12 @@ function TimelineTrackRow({
         onDragOver={handleDragOver} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave} onDrop={handleDrop}
         onMouseDown={handleMarqueeStart}
       >
+        {/* Guia de snap (drop da biblioteca / reposicionamento) */}
+        {dropPreview && (
+          <SnapGuide time={dropPreview.time} label={dropPreview.label} pixelsPerSecond={pixelsPerSecond} active={dropPreview.snapped} />
+        )}
         {/* Marquee selection rectangle */}
+
         {marquee && (
           <div
             className="absolute pointer-events-none z-30 border border-dashed border-primary/50 rounded-sm"
@@ -647,6 +783,8 @@ function TimelineTrackRow({
               onDragStart={handleItemDragStart}
               onContextMenu={handleContextMenu}
               onResize={handleResize}
+              onResizeStart={handleResizeStart}
+              onResizeEnd={handleResizeEnd}
               sectionColor={getItemSectionColor(item)}
             />
           );
@@ -761,43 +899,123 @@ const FORMATION_PRESETS_MAP: Record<string, string> = {
   wave: '🌊', spiral: '🌀', line: '➖', 'v-shape': '✌️',
 };
 
+/**
+ * Drag&drop + reposicionamento com snap por timestamp para tracks secundárias
+ * (Drone FX, Laser). Mesma semântica de snap da track principal.
+ */
+function useTrackDropAndMove(opts: {
+  trackIndex: number;
+  pixelsPerSecond: number;
+  duration: number;
+  bpm: number | null;
+  snapToBeat: boolean;
+  acceptType: string;
+  defaultPosition: { x: number; y: number; z: number };
+}) {
+  const { trackIndex, pixelsPerSecond, duration, bpm, snapToBeat, acceptType, defaultPosition } = opts;
+  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
+  const updateTimelineItem = useProjectStore(s => s.updateTimelineItem);
+  const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
+  const [dropPreview, setDropPreview] = useState<{ time: number; label: string; snapped: boolean } | null>(null);
+
+  const resolve = useCallback((clientX: number, rect: DOMRect, movingDuration: number, ignoreItemId?: string): SnapResult => {
+    const state = useProjectStore.getState();
+    return snapTimelineTime({
+      time: (clientX - rect.left) / pixelsPerSecond,
+      pixelsPerSecond,
+      duration,
+      bpm,
+      snapToBeat,
+      playhead: state.currentTime,
+      items: toSnapItems(state.timelineItems),
+      trackIndex,
+      ignoreItemId,
+      movingDuration,
+    });
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, trackIndex]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('application/effect-id')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    const snap = resolve(e.clientX, e.currentTarget.getBoundingClientRect(), 0);
+    setDropPreview((prev) => (prev && Math.abs(prev.time - snap.time) < 0.001 && prev.snapped === snap.snapped
+      ? prev : { time: snap.time, label: snap.label, snapped: snap.snapped }));
+  }, [resolve]);
+
+  const handleDragLeave = useCallback(() => setDropPreview(null), []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDropPreview(null);
+    const effectId = e.dataTransfer.getData('application/effect-id');
+    if (!effectId) return;
+    const effect = findEffectById(effectId);
+    if (!effect || effect.type !== acceptType) return;
+    const time = resolve(e.clientX, e.currentTarget.getBoundingClientRect(), effect.duration ?? 0).time;
+    const id = `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    recordTimelineHistory('Criar cue');
+    addTimelineItem({ id, effectId: effect.id, startTime: time, trackIndex, position: { ...defaultPosition } });
+    selectTimelineItem(id);
+  }, [resolve, acceptType, addTimelineItem, selectTimelineItem, trackIndex, defaultPosition]);
+
+  /** Reposiciona um cue existente mantendo o snap (áudio/vizinhos/beat). */
+  const handleItemMoveStart = useCallback((e: React.MouseEvent, itemId: string) => {
+    const item = useProjectStore.getState().timelineItems.find(i => i.id === itemId);
+    if (!item) return;
+    const startX = e.clientX;
+    const startTime = item.startTime;
+    const movingDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
+    let activated = false;
+
+    const onMove = (me: MouseEvent) => {
+      const dx = me.clientX - startX;
+      if (!activated) {
+        if (Math.abs(dx) < 4) return; // dead zone
+        activated = true;
+        recordTimelineHistory('Mover cue');
+      }
+      const state = useProjectStore.getState();
+      const snap = snapTimelineTime({
+        time: startTime + dx / pixelsPerSecond,
+        pixelsPerSecond, duration, bpm, snapToBeat,
+        playhead: state.currentTime,
+        items: toSnapItems(state.timelineItems),
+        trackIndex: item.trackIndex,
+        ignoreItemId: itemId,
+        movingDuration,
+      });
+      setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
+      updateTimelineItem(itemId, { startTime: snap.time });
+    };
+    const onUp = () => {
+      setDropPreview(null);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+
+  return { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart };
+}
+
 // ── DRONE FX Track — only visible when formations exist ──
 function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number; duration: number }) {
     const droneFormations = useProjectStore(s => s.droneFormations);
   const timelineItems = useProjectStore(s => s.timelineItems);
   const selectedTimelineItemId = useProjectStore(s => s.selectedTimelineItemId);
   const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
-  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
   const bpm = useProjectStore(s => s.bpm);
   const snapToBeat = useProjectStore(s => s.snapToBeat);
-  
+
   const droneFxItems = useMemo(() => timelineItems.filter((i) => i.trackIndex === 3), [timelineItems]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    const hasEffect = e.dataTransfer.types.includes('application/effect-id');
-    if (!hasEffect) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart } = useTrackDropAndMove({
+    trackIndex: 3, pixelsPerSecond, duration, bpm, snapToBeat,
+    acceptType: 'drone', defaultPosition: { x: 0, y: 20, z: 0 },
+  });
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const effectId = e.dataTransfer.getData('application/effect-id');
-    if (!effectId) return;
-    const effect = findEffectById(effectId);
-    if (!effect || effect.type !== 'drone') return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
-
-    addTimelineItem({
-      id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      effectId: effect.id, startTime: time, trackIndex: 3,
-      position: { x: 0, y: 20, z: 0 },
-    });
-  }, [pixelsPerSecond, duration, addTimelineItem, bpm, snapToBeat]);
 
   if (droneFormations.length === 0) return null;
 
@@ -810,8 +1028,11 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
       <div
         className="flex-1 relative h-8"
         style={{ background: 'hsl(var(--background) / 0.4)' }}
-        onDragOver={handleDragOver} onDrop={handleDrop}
+        onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
       >
+        {dropPreview && (
+          <SnapGuide time={dropPreview.time} label={dropPreview.label} pixelsPerSecond={pixelsPerSecond} active={dropPreview.snapped} />
+        )}
         {droneFormations.map((f) => {
           const totalDuration = f.transitionDuration + f.holdDuration;
           const widthPx = Math.max(totalDuration * pixelsPerSecond, 20);
@@ -828,8 +1049,10 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
             <button
               key={item.id}
               onClick={(e) => { e.stopPropagation(); selectTimelineItem(item.id); }}
+              onMouseDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
+              title={`${effect.name} · arraste para reposicionar`}
               className={cn(
-                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-pointer border",
+                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing border",
                 isSelected ? "border-primary/50 shadow-[0_0_6px_hsl(var(--primary)/0.15)] z-10" : "border-white/[0.04] hover:border-white/[0.08]"
               )}
               style={{ left: `${item.startTime * pixelsPerSecond}px`, width: `${Math.max(effect.duration * pixelsPerSecond, 20)}px`, backgroundColor: `${effect.color}15` }}
@@ -839,6 +1062,7 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
             </button>
           );
         })}
+
       </div>
     </div>
   );
@@ -849,7 +1073,6 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
     const timelineItems = useProjectStore(s => s.timelineItems);
   const selectedTimelineItemId = useProjectStore(s => s.selectedTimelineItemId);
   const selectTimelineItem = useProjectStore(s => s.selectTimelineItem);
-  const addTimelineItem = useProjectStore(s => s.addTimelineItem);
   const bpm = useProjectStore(s => s.bpm);
   const snapToBeat = useProjectStore(s => s.snapToBeat);
   const laserEnabled = useLaserPreviewStore((s) => s.globalEnabled);
@@ -860,29 +1083,11 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
     return effect?.type === 'laser';
   }), [timelineItems]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    const hasEffect = e.dataTransfer.types.includes('application/effect-id');
-    if (!hasEffect) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart } = useTrackDropAndMove({
+    trackIndex: 4, pixelsPerSecond, duration, bpm, snapToBeat,
+    acceptType: 'laser', defaultPosition: { x: 0, y: 0.5, z: 0 },
+  });
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const effectId = e.dataTransfer.getData('application/effect-id');
-    if (!effectId) return;
-    const effect = findEffectById(effectId);
-    if (!effect || effect.type !== 'laser') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    let time = Math.max(0, Math.min(x / pixelsPerSecond, duration));
-    time = snapTimeToBeat(time, bpm, snapToBeat, pixelsPerSecond);
-    addTimelineItem({
-      id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      effectId: effect.id, startTime: time, trackIndex: 4,
-      position: { x: 0, y: 0.5, z: 0 },
-    });
-  }, [pixelsPerSecond, duration, addTimelineItem, bpm, snapToBeat]);
 
   return (
     <div className="flex border-b border-white/[0.03]">
@@ -893,7 +1098,10 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
         {laserEnabled && <div className="w-1.5 h-1.5 rounded-full bg-green-400 ml-auto animate-pulse" />}
       </div>
       {!collapsed && (
-        <div className="flex-1 relative h-8" style={{ background: 'hsl(var(--background) / 0.4)' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+        <div className="flex-1 relative h-8" style={{ background: 'hsl(var(--background) / 0.4)' }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+          {dropPreview && (
+            <SnapGuide time={dropPreview.time} label={dropPreview.label} pixelsPerSecond={pixelsPerSecond} active={dropPreview.snapped} />
+          )}
           {laserItems.map((item) => {
             const effect = findEffectById(item.effectId);
             if (!effect) return null;
@@ -903,10 +1111,13 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
               <button
                 key={item.id}
                 onClick={(e) => { e.stopPropagation(); selectTimelineItem(item.id); }}
+                onMouseDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
+                title={`${effect.name} · arraste para reposicionar`}
                 className={cn(
-                  "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-pointer border",
+                  "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing border",
                   isSelected ? "border-primary/50 shadow-[0_0_6px_hsl(var(--primary)/0.15)] z-10" : "border-white/[0.04] hover:border-white/[0.08]"
                 )}
+
                 style={{ left: `${item.startTime * pixelsPerSecond}px`, width: `${widthPx}px`, backgroundColor: `${effect.color}15` }}
               >
                 <Zap className="w-2 h-2 mr-0.5 flex-shrink-0" style={{ color: effect.color }} />
@@ -1089,6 +1300,17 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
         if (selectedTimelineItemIds.length > 0) { removeMultipleTimelineItems(selectedTimelineItemIds); }
         else if (selectedTimelineItemId) { removeTimelineItem(selectedTimelineItemId); }
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) useTimelineHistory.getState().redo();
+        else useTimelineHistory.getState().undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        useTimelineHistory.getState().redo();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
         e.preventDefault();
         const ids = selectedTimelineItemIds.length > 0 ? selectedTimelineItemIds : selectedTimelineItemId ? [selectedTimelineItemId] : [];
@@ -1131,6 +1353,8 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
   const zoomIn = () => setPixelsPerSecond((p) => Math.min(MAX_PPS, p * 1.3));
   const zoomOut = () => setPixelsPerSecond((p) => Math.max(MIN_PPS, p / 1.3));
   const zoomPercent = Math.round((pixelsPerSecond / 12) * 100);
+  const undoCount = useTimelineHistory(s => s.past.length);
+  const redoCount = useTimelineHistory(s => s.future.length);
 
   // Progress percentage for the scrubber
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
@@ -1182,6 +1406,28 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
               onClick={() => setPlaybackSpeed(s)}
             >{s}x</button>
           ))}
+        </div>
+
+        <div className="w-px h-4 bg-white/[0.04] mx-0.5" />
+
+        {/* Undo / Redo */}
+        <div className="flex items-center gap-0 rounded-lg p-px" style={{ background: 'hsl(var(--muted) / 0.1)' }}>
+          <Button
+            variant="ghost" size="icon"
+            className="h-6 w-6 rounded-md hover:bg-white/[0.06] disabled:opacity-25"
+            disabled={undoCount === 0}
+            title="Desfazer (Ctrl+Z)"
+            aria-label="Desfazer última alteração na timeline"
+            onClick={() => useTimelineHistory.getState().undo()}
+          ><Undo2 className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
+          <Button
+            variant="ghost" size="icon"
+            className="h-6 w-6 rounded-md hover:bg-white/[0.06] disabled:opacity-25"
+            disabled={redoCount === 0}
+            title="Refazer (Ctrl+Shift+Z)"
+            aria-label="Refazer alteração na timeline"
+            onClick={() => useTimelineHistory.getState().redo()}
+          ><Redo2 className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
         </div>
 
         <div className="w-px h-4 bg-white/[0.04] mx-0.5" />

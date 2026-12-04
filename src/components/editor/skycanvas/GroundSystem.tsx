@@ -5,6 +5,7 @@
  * InstancedTrussBars, InstancedMovingHeadBodies, InstancedSFXMarkers,
  * StageGround, TreelineSilhouette.
  */
+import { NIGHT_GROUND_LEVEL } from '@/render/finish/sceneFinish';
 import { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Grid } from '@react-three/drei';
@@ -240,7 +241,8 @@ const UNIFIED_TERRAIN_FRAGMENT = `
     vec3 atmosphereColor = vec3(0.003, 0.004, 0.008);
     color = mix(color, atmosphereColor, fogFactor);
     color *= 1.0 - fogFactor * 0.5;
-    
+    color *= ${NIGHT_GROUND_LEVEL.toFixed(3)}; // night finish: generic terrain stays dark
+
     gl_FragColor = vec4(color, 1.0);
   }
 `;

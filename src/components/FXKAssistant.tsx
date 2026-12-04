@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { playGlitchBurst } from '@/utils/glitchSound';
 type JoiEmotion = 'caring' | 'celebrating' | 'serious';
-import { X, Minimize2, Send, Zap, ShieldCheck, Activity, Sparkles, Maximize2, Trash2, ThumbsUp, ThumbsDown, AlertTriangle, FileText, Download, Gavel, Plane, MapPin, Globe, Volume2, VolumeX, Mic, MicOff, Play, Paperclip, File, Image as ImageIcon, XCircle } from 'lucide-react';
+import { X, Minimize2, Send, Zap, ShieldCheck, Activity, Sparkles, Maximize2, Trash2, ThumbsUp, ThumbsDown, AlertTriangle, FileText, Download, Gavel, Plane, MapPin, Globe, Volume2, VolumeX, Mic, MicOff, Play, Paperclip, File, Image as ImageIcon, XCircle, CreditCard, Settings, Coins } from 'lucide-react';
 const lazyExportPdf = () => import('@/utils/joiPdfExport').then(m => m.exportJoiPdf);
 const lazyExportDocx = () => import('@/utils/joiDocxExport').then(m => m.exportJoiDocx);
 import { parseKmzReadyBlock, stripKmzReadyBlock, downloadAeroKmz } from '@/utils/joiAeroKmzExport';
@@ -30,6 +30,8 @@ import { JOIArtifactCanvas } from '@/components/joi/JOIArtifactCanvas';
 import { joiExecutionEngine } from '@/core/joi/JOIExecutionEngine';
 import { joiStyleAwareGenerator } from '@/core/joi/JOIStyleAwareGenerator';
 import type { JOIExecutionTrace } from '@/core/joi/joiTypes';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 import { MermaidRenderer } from '@/components/joi/MermaidRenderer';
 
@@ -151,14 +153,32 @@ async function streamChat(
       Authorization: `Bearer ${accessToken}`,
       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     },
-    body: JSON.stringify({ messages, projectContext: true }),
+    body: JSON.stringify({
+      messages,
+      projectContext: true,
+      environment: (import.meta.env.VITE_PAYMENTS_CLIENT_TOKEN as string | undefined)?.startsWith('test_') ? 'sandbox' : 'live',
+    }),
     signal,
   });
 
   if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ error: 'Erro de conexão' }));
+    const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
+    if (resp.status === 402) {
+      if (err.code === 'SUBSCRIPTION_REQUIRED') {
+        const e = new Error(err.error || 'Assinatura necessária. Ative seu teste grátis em /pricing.');
+        (e as any).code = 'SUBSCRIPTION_REQUIRED';
+        throw e;
+      }
+      const e = new Error('Créditos AI esgotados. Adicione créditos no workspace (Settings → Plans & credits) para continuar usando a Joi.');
+      (e as any).code = 'AI_CREDITS_EXHAUSTED';
+      throw e;
+    }
+    if (resp.status === 429) {
+      throw new Error('Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.');
+    }
     throw new Error(err.error || `HTTP ${resp.status}`);
   }
+
 
   if (!resp.body) throw new Error('No stream body');
 
@@ -408,6 +428,7 @@ export function FXKAssistant() {
   const [connectionOk, setConnectionOk] = useState<boolean | null>(null);
   const [statusText, setStatusText] = useState('COMPANION ONLINE');
   const [joiEmotion, setJoiEmotion] = useState<JoiEmotion>('caring');
+  const [showCreditsModal, setShowCreditsModal] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -651,6 +672,9 @@ export function FXKAssistant() {
     } catch (e: any) {
       if (e.name !== 'AbortError') {
         setMessages(prev => [...prev, { role: 'assistant', content: `⚠ ${e.message}`, ts: Date.now() }]);
+        if (e.code === 'AI_CREDITS_EXHAUSTED' || e.message?.includes('Créditos AI esgotados')) {
+          setShowCreditsModal(true);
+        }
       }
       setLoading(false);
     }
@@ -1301,6 +1325,57 @@ export function FXKAssistant() {
           </button>
         </div>
       )}
+
+      {/* AI credits exhausted modal */}
+      <Dialog open={showCreditsModal} onOpenChange={setShowCreditsModal}>
+        <DialogContent className="sm:max-w-md border-amber-500/30 bg-[hsl(220_22%_6%)] text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-400">
+              <CreditCard className="h-5 w-5" />
+              Créditos de IA esgotados
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground pt-2">
+              Seus créditos IA do mês acabaram. Compre um pacote avulso ou faça upgrade de plano para continuar usando a Joi, SwarmGPT e o AI Show Builder.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="text-xs text-muted-foreground space-y-1 py-2">
+            <p>• <strong className="text-foreground">Pacotes avulsos</strong> (500, 1.500 ou 5.000 créditos) — compra única, não expiram.</p>
+            <p>• <strong className="text-foreground">Upgrade de plano</strong> (Pro US$ 49,90/mês · Business US$ 149,90/mês) — mais créditos por mês.</p>
+            <p className="pt-1">Editor 3D e simulação continuam livres.</p>
+          </div>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+            <Button variant="ghost" onClick={() => setShowCreditsModal(false)}>Fechar</Button>
+            <Button
+              variant="outline"
+              onClick={() => { setShowCreditsModal(false); window.location.assign('/pricing#planos'); }}
+            >
+              Ver planos
+            </Button>
+            <Button
+              variant="default"
+              className="bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
+              onClick={() => { setShowCreditsModal(false); window.location.assign('/ai-credits'); }}
+            >
+              <Coins className="h-4 w-4 mr-1" />
+              Comprar créditos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+/** Extract the Lovable project id from preview/published hostnames when possible. */
+function extractLovableProjectId(): string | null {
+  try {
+    const host = window.location.hostname;
+    // Preview host: id-preview--<uuid>.lovable.app
+    const previewMatch = host.match(/id-preview--([a-f0-9-]{36})\.lovable\.app$/i);
+    if (previewMatch) return previewMatch[1];
+    // Legacy lovableproject.com host: <uuid>.lovableproject.com
+    const legacyMatch = host.match(/^([a-f0-9-]{36})\.lovableproject\.com$/i);
+    if (legacyMatch) return legacyMatch[1];
+  } catch { /* noop */ }
+  return null;
 }

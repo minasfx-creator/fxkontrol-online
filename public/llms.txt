@@ -1,0 +1,17 @@
+# FX KONTROL
+
+> Professional drone swarm and pyrotechnics show design platform by Minas FX. Real-time 3D choreography, physics simulation, and live show control for drone light shows, fireworks, flame effects and lasers.
+
+FX KONTROL is a web-based mission-control application for designing, simulating, and safely executing large-scale pyrotechnic and drone-swarm shows. It integrates industry-standard formats (Finale 3D VDL, FWsim presets, Showven PBUS, DMX/Art-Net, FireOne, MAVLink) with hardened safety state machines, black-box audit logging, and hardware pairing wizards for FXK16/FXK32Q modules, Sparkular/cFlamer Showven devices, laser fixtures and DMX universes.
+
+## Pages
+
+- [Home](/): FX KONTROL platform overview and entry point.
+- [Sign in](/auth): Sign in or create an account to access the show design suite.
+- [Festival Stage Demo](/festival-demo): Interactive festival stage rendering demo.
+- [Two-Wire Pairing](/pairing/two-wire): Pairing wizard for two-wire ignition devices.
+- [FXK32Q Pairing](/pairing/fxk32q): Pairing wizard for FXK32Q 32-channel pyro modules.
+
+## Optional
+
+- [Minas FX](https://minasfx.com): Manufacturer and operator behind FX KONTROL.

@@ -186,10 +186,18 @@ async function openWebSerialLink(opts: SerialOpenOpts): Promise<SerialLink> {
     },
     async close() {
       try { nav2.serial?.removeEventListener?.('disconnect', disconnectHandler); } catch { /* ignore */ }
-      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch { /* ignore */ }
-      try { await writer.close(); } catch { /* ignore */ }
+      // Cada etapa com timeout defensivo — em Chrome/Android, se o cabo
+      // foi arrancado antes do close(), writer.close() e port.close()
+      // podem nunca resolver e travar o botão "Reconectar" do wizard.
+      const withDeadline = <T,>(p: Promise<T>, ms: number) =>
+        Promise.race<T | null>([
+          p.then((v) => v as T | null),
+          new Promise<null>((r) => setTimeout(() => r(null), ms)),
+        ]);
+      try { if (reader) { await withDeadline(reader.cancel(), 300); reader.releaseLock(); } } catch { /* ignore */ }
+      try { await withDeadline(writer.close(), 300); } catch { /* ignore */ }
       try { writer.releaseLock(); } catch { /* ignore */ }
-      try { await port.close(); } catch { /* ignore */ }
+      try { await withDeadline(port.close(), 500); } catch { /* ignore */ }
     },
   } as SerialLink;
 }

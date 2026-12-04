@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import PositionPins from './PositionPins';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
+import NightSkyDome from './skycanvas/NightSkyDome';
+import { getRenderQuality } from '@/render/finish/renderQuality';
 import { BoxSelectR3F } from './BoxSelectOverlay';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
@@ -50,6 +52,8 @@ import ARCompassHUD from './ARCompassHUD';
 import ARScanEffect from './ARScanEffect';
 import ViewportBar from './ViewportBar';
 import { useViewportStore } from '@/store/useViewportStore';
+import { useDisplayStore } from '@/store/useDisplayStore';
+
 
 import { cn } from '@/lib/utils';
 import {
@@ -140,7 +144,6 @@ import {
   WebGLErrorBoundary,
   GRAVITY,
   _posQuat, _effQuat, _pitchQuat, _posEuler, _effEuler, _launchDir, _pitchAxis,
-  type ActiveBurstScanResult,
 } from './skycanvas/sharedState';
 
 // ═══ Lazy-loaded subsystem chunks ═══
@@ -163,6 +166,7 @@ const ContactShadowsLayer = lzn(() => import('./skycanvas/LightingSystem'), 'Con
 const DebugFeed = lzn(() => import('./skycanvas/LightingSystem'), 'DebugFeed');
 const GlobalIlluminationController = lzn(() => import('./skycanvas/LightingSystem'), 'GlobalIlluminationController');
 const LensFlareController = lzn(() => import('./skycanvas/LightingSystem'), 'LensFlareController');
+const BurstLightProbeController = lzn(() => import('./skycanvas/LightingSystem'), 'BurstLightProbeController');
 const GroundReflections = lzn(() => import('./skycanvas/LightingSystem'), 'GroundReflections');
 
 // estimateFireworkStarCost is a function, import eagerly from barrel (tiny)
@@ -170,11 +174,6 @@ import { estimateFireworkStarCost } from './skycanvas/FireworkRenderer';
 
 // Re-export for external consumers
 export function getActiveBurstCount() { return _getActiveBurstCount(); }
-
-// Module-level refs shared between SkyGradient / AdaptiveExposure / fireworks
-let _skyScatterUniforms_local: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-let _adaptiveExposure_local = 1.2;
-let _activeBurstScan_local: ActiveBurstScanResult | null = null;
 
 // lumaTonemapScale REMOVED — PostProcessing ACES Filmic is the single tonemap pass
 
@@ -286,6 +285,14 @@ const PlaybackClock = React.forwardRef<any>(function PlaybackClock(_props, _ref)
 
   return null;
 });
+
+/** Runs before every lighting consumer so they all read one immutable frame snapshot. */
+function ActiveBurstFrameScanner() {
+  useFrame(() => {
+    runActiveBurstScan();
+  }, -100);
+  return null;
+}
 /**
  * HardeningWatchdog — feeds FPS/renderer metrics to the hardening engine each frame.
  * Runs inside the R3F Canvas context.
@@ -478,12 +485,6 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
   }
 }
 
-// Module-level refs — local aliases for backward compat within this file
-let _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
-let _adaptiveExposure = 1.2;
-let _activeBurstScan: ActiveBurstScanResult | null = null;
-let _activeBurstCount = 0;
-
 // FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
 
@@ -496,7 +497,7 @@ import { evaluateTimeOfDay } from '@/render_ultra/environment/timeOfDay';
 
 // SkyGradient fallback for EnvironmentV2Switcher — no synthetic sky in Google Earth mode
 function SkyGradientFallback() {
-  return null;
+  return <NightSkyDome />;
 }
 
 // Moon, SatelliteOverlay, GrassGround, AtmosphericParticles, FloorLogo, TreelineSilhouette
@@ -1181,21 +1182,19 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     }
   }, [controlsRef.current]);
 
-  // Disable OrbitControls while box-select is active
+  // Disable OrbitControls while box-select is active (canonical: useDisplayStore)
   useEffect(() => {
-    const handler = (e: CustomEvent) => {
-      if (controlsRef.current) {
-        controlsRef.current.enabled = !e.detail;
-        if (e.detail) {
-          useViewportStore.getState().setInteractionState('boxSelecting');
-        } else {
-          useViewportStore.getState().setInteractionState('idle');
-        }
-      }
+    const apply = (active: boolean) => {
+      if (!controlsRef.current) return;
+      controlsRef.current.enabled = !active;
+      useViewportStore.getState().setInteractionState(active ? 'boxSelecting' : 'idle');
     };
-    window.addEventListener('box-select-active' as any, handler as any);
-    return () => window.removeEventListener('box-select-active' as any, handler as any);
+    apply(useDisplayStore.getState().boxSelectActive);
+    return useDisplayStore.subscribe((s) => {
+      apply(s.boxSelectActive);
+    });
   }, []);
+
 
   // Double-click focus: fly camera to a 3D point
   useEffect(() => {
@@ -1592,6 +1591,7 @@ export default function SkyCanvas() {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768; // eslint-disable-line -- kept as static for perf-sensitive render loop; useIsMobile used at page level
   const deviceProfile = useMemo(() => getDeviceProfile(), []);
   const isLowTierMobile = isMobile && deviceProfile.tier === 'low';
+  const renderQuality = useMemo(() => getRenderQuality(), []);
   const environment = useSceneStore(st => st.environment);
   const google3DTilesEnabled = useSceneStore(st => st.settings.google3DTilesEnabled);
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
@@ -1774,9 +1774,9 @@ export default function SkyCanvas() {
       <Canvas
         key={canvasInstanceKey}
         resize={{ debounce: 50, scroll: false }}
-        shadows
+        shadows={renderQuality.shadows}
         gl={{
-          antialias: !isLowTierMobile,
+          antialias: renderQuality.antialias,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.2,
           powerPreference: isLowTierMobile ? 'default' : 'high-performance',
@@ -1785,8 +1785,8 @@ export default function SkyCanvas() {
           logarithmicDepthBuffer: !isLowTierMobile,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
-        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1.5, 2]}
-        performance={{ min: isLowTierMobile ? 0.35 : 0.5 }}
+        dpr={renderQuality.dpr}
+        performance={{ min: renderQuality.performanceMin }}
         onCreated={() => {
           recoveringContextRef.current = false;
           setTimeout(() => setCanvasReady(true), 100);
@@ -1797,6 +1797,7 @@ export default function SkyCanvas() {
         {groundMode && <GroundControls onSpeedChange={flySpeedCb} />}
 
         <ContextLossGuard recoveringRef={recoveringContextRef} onRemount={handleContextRemount} />
+        <ActiveBurstFrameScanner />
         <HardeningWatchdog />
         <FXKQualityController />
         <SceneLighting />
@@ -1804,6 +1805,7 @@ export default function SkyCanvas() {
         <Suspense fallback={null}>
           <AdaptiveExposureController />
           {!environment.disableLighting && <GlobalIlluminationController />}
+          {!environment.disableLighting && <BurstLightProbeController />}
           {!google3DTilesEnabled && <GroundReflections />}
           {!environment.disableLighting && <LensFlareController />}
           <ContactShadowsLayer />
@@ -1867,7 +1869,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_activeBurstCount, 8) : _activeBurstCount} />}
+          {renderQuality.postFx !== 'none' && <PostProcessing quality={renderQuality.postFx} activeBurstCount={isMobile ? Math.min(_getActiveBurstCount(), 8) : _getActiveBurstCount()} />}
         </SubsystemBoundary>
         {!isLowTierMobile && <StressTestFireworks />}
         

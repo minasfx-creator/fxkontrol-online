@@ -36,6 +36,12 @@ export interface TimelineItem {
   positionIds?: string[];
   cueHeading?: number;
   cuePitch?: number;
+  /** Per-cue programming: caliber in mm (overrides the effect). */
+  caliberOverrideMm?: number;
+  /** Per-cue programming: launch velocity in m/s (sets break height + lift time). */
+  velocityOverride?: number;
+  /** Per-cue programming: burn time in seconds. */
+  burnTimeOverride?: number;
 }
 
 export type PositionType = 'pyro' | 'drone-pad' | 'light';

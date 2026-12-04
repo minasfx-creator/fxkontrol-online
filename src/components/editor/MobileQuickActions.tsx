@@ -97,11 +97,11 @@ export default React.memo(function MobileQuickActions({ panelOpen = false }: Mob
             >
               <Icon className="w-4 h-4" />
               <span className={cn(
-                "text-[8px] font-semibold mt-0.5",
+                "text-[9px] font-bold mt-0.5 tracking-wide",
                 variant === 'active' && "text-primary",
                 variant === 'primary' && "text-primary",
                 variant === 'danger' && "text-destructive",
-                variant === 'default' && "text-muted-foreground/50"
+                variant === 'default' && "text-muted-foreground"
               )}>{label}</span>
             </button>
           ))}

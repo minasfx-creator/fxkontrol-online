@@ -189,7 +189,7 @@ class NetworkHealthService {
 
   private _simulateRTT(transport: TransportId): number {
     // Simulated RTT values based on transport type
-    const baseRTT: Record<TransportId, number> = { wifi: 12, rs485: 25, relay: 60 };
+    const baseRTT: Record<TransportId, number> = { wifi: 12, rs485: 25, relay: 60, artnet: 8 };
     const base = baseRTT[transport] || 20;
     const jitter = (Math.random() - 0.5) * base * 0.6;
     return Math.max(1, Math.round(base + jitter));

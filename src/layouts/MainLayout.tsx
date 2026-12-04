@@ -8,20 +8,22 @@ import { ambientSound } from '@/lib/ambientSound';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import DockBar from '@/components/DockBar';
 import { useFormationTransformShortcuts } from '@/hooks/useFormationTransformShortcuts';
+import { PaymentTestModeBanner } from '@/components/PaymentTestModeBanner';
+import { TrialBanner } from '@/components/TrialBanner';
 
 function EditorTransformShortcuts() {
   useFormationTransformShortcuts();
   return null;
 }
 
-// RenderCounterOverlay (dev) removido — Joi é produto final, sem instrumentação dev.
-const RenderCounterOverlay = () => null;
 
 // Lazy-load heavy components that aren't needed for initial paint
 const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
 const FXKAssistant = lazy(() => import('@/components/FXKAssistant').then(m => ({ default: m.FXKAssistant })));
 const RotationDock = lazy(() => import('@/components/editor/RotationDock'));
 const CommsDock = lazy(() => import('@/components/editor/CommsDock'));
+const MainMenu = lazy(() => import('@/components/MainMenu'));
+
 
 function SidebarToggleButton() {
   const { state, toggleSidebar } = useSidebar();
@@ -66,8 +68,10 @@ export default function MainLayout() {
 
   const backlight = useDisplayStore(s => s.backlight);
 
-  const showDock = !isEditor && !isCommand && !isMobile;
+  // Desktop keeps the persistent sidebar as sole nav. DockBar is mobile-only
+  // (sidebar collapses into an offcanvas Sheet there), preventing nav duplication.
   const showMobileDock = !isEditor && !isCommand && isMobile;
+
 
   // Start ambient hum on first user gesture
   useEffect(() => {
@@ -108,8 +112,6 @@ export default function MainLayout() {
     };
   }, [location.pathname]);
 
-  // handlePanic removido com o botão PANIC do editor.
-  // E-STOP físico vive em /command via uiCommandGateway.
 
   return (
     <SidebarProvider defaultOpen={!isMobile}>
@@ -124,9 +126,8 @@ export default function MainLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {/* ARMED banner intentionally removed from editor chrome.
-              Editor is a pure design/composition surface — disparos e hardware vivem só em /command. */}
-
+          {!commandImmersive && !isEditor && <PaymentTestModeBanner />}
+          {!commandImmersive && !isEditor && <TrialBanner />}
           {/* Header */}
           {!commandImmersive && !isEditor && (
             <header
@@ -136,7 +137,7 @@ export default function MainLayout() {
                 background: 'rgba(8, 10, 14, 0.85)',
                 backdropFilter: 'blur(48px) saturate(1.8)',
                 WebkitBackdropFilter: 'blur(48px) saturate(1.8)',
-                borderColor: 'hsl(32 100% 50% / 0.06)',
+                borderColor: 'hsl(var(--primary) / 0.06)',
               }}
             >
               <div className="absolute inset-0 animate-holographic-scan pointer-events-none opacity-20" />
@@ -146,8 +147,8 @@ export default function MainLayout() {
                 <SidebarToggleButton />
               )}
               <div className="ml-3 flex items-center gap-2 relative z-10">
-                <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(32 100% 50%)', boxShadow: '0 0 6px hsl(32 100% 50% / 0.5)' }} />
-                <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'hsl(32 100% 50% / 0.8)', textShadow: '0 0 8px hsl(32 100% 50% / 0.3)' }}>
+                <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: 'hsl(var(--primary))', boxShadow: '0 0 6px hsl(var(--primary) / 0.5)' }} />
+                <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'hsl(var(--primary) / 0.8)', textShadow: '0 0 8px hsl(var(--primary) / 0.3)' }}>
                   FX KONTROL
                 </span>
               </div>
@@ -158,7 +159,8 @@ export default function MainLayout() {
           )}
 
           <main role="main" className={`${(isEditor || isCommand) ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 overflow-auto p-4 md:p-6'} relative`}
-            style={showDock || showMobileDock ? { paddingBottom: '72px' } : undefined}>
+            style={showMobileDock ? { paddingBottom: '72px' } : undefined}>
+
             {(isEditor || isCommand) ? (
               <Outlet />
             ) : (
@@ -187,7 +189,9 @@ export default function MainLayout() {
       {/* Overlays OUTSIDE the filtered div so position:fixed works correctly */}
       <Suspense fallback={null}>
         <FXKAssistant />
+        <MainMenu />
       </Suspense>
+
 
       {/* Editor-only floating docks: Rotation & Communications */}
       {isEditor && !isMobile && (
@@ -198,15 +202,7 @@ export default function MainLayout() {
         </Suspense>
       )}
 
-      {/* PANIC floating button removed — Editor é zona de criação;
-          E-STOP físico só em /command (rota dedicada, intertravamentos completos). */}
-
-      {(showDock || showMobileDock) && <DockBar />}
-
-      {/* Dev-only render counter overlay */}
-      <Suspense fallback={null}>
-        <RenderCounterOverlay />
-      </Suspense>
+      {showMobileDock && <DockBar />}
     </SidebarProvider>
   );
 }

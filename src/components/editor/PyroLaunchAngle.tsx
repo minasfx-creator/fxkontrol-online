@@ -1,3 +1,4 @@
+import { useDisplayStore } from '@/store/useDisplayStore';
 import { useRef, useState, useCallback, useMemo, useEffect, forwardRef } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
@@ -494,7 +495,7 @@ const LaunchAngleGizmo = forwardRef<THREE.Group, {
     useUndoStore.getState().checkpoint();
     setIsDragging(true);
     // Freeze camera (reuse box-select-active pattern)
-    window.dispatchEvent(new CustomEvent('box-select-active', { detail: true }));
+    useDisplayStore.getState().setBoxSelectActive(true);
     const nativeEvent = e.nativeEvent || e;
     dragStartRef.current = {
       heading: effectiveHeading,
@@ -595,7 +596,7 @@ const LaunchAngleGizmo = forwardRef<THREE.Group, {
       batchStartRef.current.clear();
       (gl.domElement as HTMLElement).style.cursor = '';
       // Re-enable camera
-      window.dispatchEvent(new CustomEvent('box-select-active', { detail: false }));
+      useDisplayStore.getState().setBoxSelectActive(false);
     };
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);

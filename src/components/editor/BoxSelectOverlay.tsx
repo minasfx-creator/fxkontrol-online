@@ -3,6 +3,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { isLassoActive } from './SelectionModeBar';
+import { useDisplayStore } from '@/store/useDisplayStore';
 
 /**
  * R3F-aware box selection — projects all positions to screen space
@@ -65,7 +66,7 @@ export function BoxSelectR3F() {
 /**
  * HTML overlay that draws the selection rectangle.
  * Click+Drag on empty canvas area — 8px dead-zone before activating.
- * Dispatches box-select-active to disable OrbitControls during drag.
+ * Sets useDisplayStore.boxSelectActive to disable OrbitControls during drag.
  */
 export default function BoxSelectOverlay() {
   const [isSelecting, setIsSelecting] = useState(false);
@@ -126,7 +127,7 @@ export default function BoxSelectOverlay() {
       pendingRef.current = { x, y, active: true };
 
       // Immediately disable OrbitControls to prevent any rotation
-      window.dispatchEvent(new CustomEvent('box-select-active', { detail: true }));
+      useDisplayStore.getState().setBoxSelectActive(true);
     };
 
     const onMove = (e: MouseEvent) => {
@@ -177,7 +178,7 @@ export default function BoxSelectOverlay() {
       pendingRef.current.active = false;
 
       // Re-enable OrbitControls
-      window.dispatchEvent(new CustomEvent('box-select-active', { detail: false }));
+      useDisplayStore.getState().setBoxSelectActive(false);
 
       if (!selectingRef.current) return;
       selectingRef.current = false;
