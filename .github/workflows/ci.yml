@@ -6,7 +6,7 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "ccr-*", "claude/**" ]
+    branches: [ "main", "ccr-*", "claude/**", "chore/repository-organization" ]
   pull_request:
     branches: [ "main" ]
 
