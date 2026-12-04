@@ -26,7 +26,7 @@ import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker, getFlickerParams, strobeFlicker, getCombustionHdrBoost } from '@/lib/pyroNoise';
 import { updateFrustum, isSphereInFrustum } from '@/lib/frustumCuller';
-import { clampNiagaraHDR, getNiagaraBudgets } from '@/lib/niagaraBlenderRules';
+import { clampNiagaraHDR, getNiagaraBudgets, getMaxEnergy } from '@/lib/niagaraBlenderRules';
 import { isEnabled } from '@/lib/featureFlags';
 import { thermalColor, autoMatchFormulation } from '@/render_ultra/fireworks/particleChemistry';
 import { getBurstConfig, type BurstPattern } from '@/render_ultra/fireworks/burstSimulation';
@@ -71,6 +71,9 @@ import {
 import QuadcopterModel from '../QuadcopterModel';
 import EffectVectorOverlay from '@/render/behavior/EffectVectorOverlay';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
+import { burstStarLook } from '@/render/shaders/burstStarLook';
+import { BURST_VERTEX, BURST_FRAGMENT } from '@/render/shaders/shellBurstShaders';
+import ShellBurstAtmosphere from './ShellBurstAtmosphere';
 
 // ═══════════════════════════════════════════════════════════════════════
 // GC-free pre-allocated singletons for render loop
@@ -80,169 +83,6 @@ const _smokeGrayTarget = new THREE.Color(0.35, 0.30, 0.25);
 const _smokeBlendResult = new THREE.Color();
 
 // ═══════════════════════════════════════════════════════════════════════
-const STAR_VERTEX_SHADER = `
-  attribute float aSize;
-  attribute float aLife;
-  varying vec3 vColor;
-  varying float vLife;
-  varying float vSize;
-  void main() {
-    vColor = color;
-    vLife = aLife;
-    vSize = aSize;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * (6000.0 / -mvPos.z);
-    gl_PointSize = clamp(gl_PointSize, 0.5, 192.0);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const STAR_FRAGMENT_SHADER = `
-  varying vec3 vColor;
-  varying float vLife;
-  varying float vSize;
-
-  void main() {
-    vec2 uv = gl_PointCoord - 0.5;
-    float dist = length(uv);
-    
-    float core = exp(-dist * dist * 80.0);
-    float inner = exp(-dist * dist * 25.0);
-    float outer = exp(-dist * dist * 8.0);
-    
-    float alpha = core * 1.0 + inner * 0.7 + outer * 0.15;
-    
-    vec3 whiteHot = vec3(1.18, 1.08, 0.90);
-    vec3 col = mix(vColor, whiteHot, core * 0.45);
-    col += vColor * outer * 0.35;
-    
-    float youth = max(0.0, 1.0 - vLife * 4.0);
-    col += mix(vColor, whiteHot, 0.4) * youth * 0.35;
-    
-    float edge = 1.0 - smoothstep(0.42, 0.5, dist);
-
-    gl_FragColor = vec4(col, alpha * edge);
-  }
-`;
-
-// ── v2 Shader: velocity-stretched sprite + HDR break flash + ember ramp ──
-// Pass 1 of realism refinement. Projects current per-particle velocity into
-// screen-space to elongate the sprite along the motion vector ("riscar o céu"),
-// adds an exponential break-flash HDR boost in the first ~80ms after spawn,
-// and lerps the dying star color toward an amber ember tone.
-const STAR_VERTEX_SHADER_V2 = `
-  attribute float aSize;
-  attribute float aLife;
-  attribute vec3 aVel;
-  varying vec3 vColor;
-  varying float vLife;
-  varying float vSize;
-  varying vec2 vVelDir;
-  varying float vSpeedFactor;
-  void main() {
-    vColor = color;
-    vLife = aLife;
-    vSize = aSize;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    // Project a small velocity offset into clip space to derive screen direction
-    vec4 mvVelEnd = modelViewMatrix * vec4(position + aVel * 0.04, 1.0);
-    vec4 clipP = projectionMatrix * mvPos;
-    vec4 clipE = projectionMatrix * mvVelEnd;
-    vec2 sp = clipP.xy / max(0.0001, clipP.w);
-    vec2 se = clipE.xy / max(0.0001, clipE.w);
-    vec2 d = se - sp;
-    float dlen = length(d);
-    vVelDir = dlen > 0.0001 ? d / dlen : vec2(0.0, 1.0);
-    vSpeedFactor = clamp(dlen * 65.0, 0.0, 1.0);
-    gl_PointSize = aSize * (6000.0 / -mvPos.z);
-    gl_PointSize = clamp(gl_PointSize, 0.5, 192.0);
-    gl_Position = clipP;
-  }
-`;
-
-const STAR_FRAGMENT_SHADER_V2 = `
-  varying vec3 vColor;
-  varying float vLife;
-  varying float vSize;
-  varying vec2 vVelDir;
-  varying float vSpeedFactor;
-
-  void main() {
-    vec2 uv = gl_PointCoord - 0.5;
-    // Velocity-aligned frame: stretch sprite along motion, squash across it
-    vec2 vT = vec2(-vVelDir.y, vVelDir.x);
-    vec2 uvAligned = vec2(dot(uv, vT), dot(uv, vVelDir));
-    float stretch = 1.0 + vSpeedFactor * 1.6;
-    uvAligned.x *= stretch;        // narrower across velocity
-    uvAligned.y /= stretch;        // longer along velocity
-    float dist = length(uvAligned);
-
-    float core = exp(-dist * dist * 80.0);
-    float inner = exp(-dist * dist * 25.0);
-    float outer = exp(-dist * dist * 8.0);
-    float alpha = core * 1.0 + inner * 0.7 + outer * 0.15;
-
-    vec3 whiteHot = vec3(1.18, 1.08, 0.90);
-    vec3 col = mix(vColor, whiteHot, core * 0.45);
-    col += vColor * outer * 0.35;
-
-    // Ember temperature ramp — dying stars warm toward amber
-    // (Planckian-locus inspired; chem layer still owns absolute brightness)
-    vec3 emberHue = vec3(1.0, 0.34, 0.08);
-    float emberMix = smoothstep(0.55, 0.95, vLife);
-    col = mix(col, emberHue * (0.45 + vColor.r * 0.55), emberMix * 0.55);
-
-    // Break flash — HDR pop in first ~80ms, decays exp(-life*35)*5.5
-    // Pushes color above 1.0 → bloom amplifies → perceived flash
-    float breakFlash = exp(-vLife * 35.0) * 5.5;
-    col += vColor * breakFlash + whiteHot * breakFlash * 0.45;
-
-    // Youth retention (preserved from v1)
-    float youth = max(0.0, 1.0 - vLife * 4.0);
-    col += mix(vColor, whiteHot, 0.4) * youth * 0.30;
-
-    float edge = 1.0 - smoothstep(0.42, 0.5, dist);
-    gl_FragColor = vec4(col, alpha * edge);
-  }
-`;
-
-let _starMaterialInstance: THREE.ShaderMaterial | null = null;
-let _starMaterialV2Instance: THREE.ShaderMaterial | null = null;
-let _starMaterialVersion = 0;
-function _sharedStarMaterial(): THREE.ShaderMaterial {
-  // Lazy: pick v2 shader at first call if flag is on, fall back otherwise.
-  // Singleton per-shader so we don't churn programs.
-  const useV2 = isEnabled('r_star_stretch_v2');
-  if (useV2) {
-    if (!_starMaterialV2Instance) {
-      _starMaterialV2Instance = new THREE.ShaderMaterial({
-        vertexShader: STAR_VERTEX_SHADER_V2,
-        fragmentShader: STAR_FRAGMENT_SHADER_V2,
-        vertexColors: true,
-        transparent: true,
-        depthWrite: false,
-        depthTest: true,
-        blending: THREE.AdditiveBlending,
-      });
-      _starMaterialVersion++;
-    }
-    return _starMaterialV2Instance;
-  }
-  if (!_starMaterialInstance) {
-    _starMaterialInstance = new THREE.ShaderMaterial({
-      vertexShader: STAR_VERTEX_SHADER,
-      fragmentShader: STAR_FRAGMENT_SHADER,
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-    });
-    _starMaterialVersion++;
-  }
-  return _starMaterialInstance;
-}
-
 // ═══════════════════════════════════════════════════════════════════════
 // buildPresetVelocities — Geometry-aware initializer for FWsim ShellPresets
 // (rev6 geometries: ring/double-ring/saturn-ring/heart/smiley/bow-tie/
@@ -432,6 +272,33 @@ function resolveShellPresetForEffect(effect: { id: string; name?: string }): She
   return id ? FINALE_SHELL_PRESETS[id] : undefined;
 }
 
+function createEditorStarMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: BURST_VERTEX,
+    fragmentShader: BURST_FRAGMENT,
+    vertexColors: true,
+    uniforms: {
+      uColor: { value: new THREE.Color(1, 1, 1) },
+      uColor2: { value: new THREE.Color(1, 1, 1) },
+      uColorChangePoint: { value: 2 },
+      uBaseSize: { value: 16 },
+      uCaliberScale: { value: 4 },
+      uHDRMultiplier: { value: 3.5 },
+      uTime: { value: 0 },
+      uThermalSpeed: { value: 1 },
+      uMaxEnergy: { value: getMaxEnergy(0) },
+      uRealism: { value: 1 },
+      uStretchGain: { value: 1 },
+      uCoreHdr: { value: 1 },
+      uHeadBias: { value: 0.5 },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
 export const FireworkBurst = React.forwardRef<THREE.Group, {
   position: [number, number, number]; color: string; progress: number; 
   caliber?: number; pattern?: string;
@@ -459,7 +326,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
   
   const lod = useLOD(position);
   const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
-  const { particleDensity, hdrMultiplier, effectBrightness, gpuParticlePhysics, frustumCullingBursts } = useSceneStore(st => st.settings);
+  const { particleDensity, hdrMultiplier, effectBrightness, gpuParticlePhysics, frustumCullingBursts, thermalTransitionSpeed } = useSceneStore(st => st.settings);
+  const realismOn = useMemo(() => isEnabled('r_star_realism_v3'), []);
+  const starLook = useMemo(() => burstStarLook(pattern), [pattern]);
 
   // ── Finale shell-preset (rev6 geometries) ──────────────────────────
   const shellPreset = useMemo<ShellPreset | undefined>(
@@ -747,8 +616,11 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       colors: new Float32Array(PISTIL_COUNT * 3),
       sizes: new Float32Array(PISTIL_COUNT),
       lives: new Float32Array(PISTIL_COUNT),
+      maxLives: pistilData?.lifetimes ?? new Float32Array(PISTIL_COUNT),
+      brightness: new Float32Array(PISTIL_COUNT).fill(1),
+      velocities: new Float32Array(PISTIL_COUNT * 3),
     };
-  }, [PISTIL_COUNT]);
+  }, [PISTIL_COUNT, pistilData]);
 
   // ── Crossette sub-break buffer (pre-allocated slots after main stars) ──
   const CROSSETTE_SUB_COUNT = pattern === 'crossette' ? STAR_COUNT * 4 : 0;
@@ -772,28 +644,31 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       colors: new Float32Array(STAR_COUNT * 3),
       sizes: new Float32Array(STAR_COUNT),
       lives: new Float32Array(STAR_COUNT),
-      // Pass 1 (r_star_stretch_v2): current per-particle velocity, updated each
-      // frame in the physics loop and consumed by STAR_VERTEX_SHADER_V2 to
-      // elongate the sprite along the motion direction in screen space.
+      maxLives: lifetimes,
+      brightness: new Float32Array(STAR_COUNT).fill(1),
+      // Current velocity drives the shared laboratory/show sprite streak.
       vels: new Float32Array(STAR_COUNT * 3),
       trailPos: new Float32Array(trailVertCount * 3),
       trailCol: new Float32Array(trailVertCount * 3),
       trailVertCount,
     };
-  }, [STAR_COUNT, TRAIL_LENGTH]);
+  }, [STAR_COUNT, TRAIL_LENGTH, lifetimes]);
 
   const trailVertCount = particleBuffers.trailVertCount;
-  const starMaterial = useMemo(() => _sharedStarMaterial(), [_starMaterialVersion]);
+  const starMaterial = useMemo(() => createEditorStarMaterial(), []);
+  const pistilMaterial = useMemo(() => createEditorStarMaterial(), []);
 
   useEffect(() => {
     return () => {
       if (pointsRef.current) pointsRef.current.geometry.dispose();
+      starMaterial.dispose();
+      pistilMaterial.dispose();
       if (trailRef.current) {
         trailRef.current.geometry.dispose();
         if (trailRef.current.material instanceof THREE.Material) trailRef.current.material.dispose();
       }
     };
-  }, []);
+  }, [starMaterial, pistilMaterial]);
 
   useFrame(({ clock, camera }) => {
     if (!pointsRef.current || !trailRef.current) return;
@@ -832,6 +707,30 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     // Larger star sizes for bigger calibers — was 0.9 for 6", now 1.4
     const baseSize = caliber <= 3 ? 0.5 : caliber <= 4 ? 0.8 : caliber <= 6 ? 1.4
       : caliber <= 8 ? 1.8 : caliber <= 10 ? 2.2 : 2.6;
+
+    const starUniforms = starMaterial.uniforms;
+    starUniforms.uTime.value = t;
+    starUniforms.uBaseSize.value = baseSize * 20;
+    starUniforms.uCaliberScale.value = caliber;
+    starUniforms.uHDRMultiplier.value = hdrMultiplier;
+    starUniforms.uThermalSpeed.value = thermalTransitionSpeed;
+    starUniforms.uMaxEnergy.value = getMaxEnergy(0);
+    starUniforms.uRealism.value = realismOn ? 1 : 0;
+    starUniforms.uStretchGain.value = starLook.stretch;
+    starUniforms.uCoreHdr.value = starLook.coreHdr;
+    starUniforms.uHeadBias.value = starLook.headBias;
+
+    const pistilUniforms = pistilMaterial.uniforms;
+    pistilUniforms.uTime.value = t;
+    pistilUniforms.uBaseSize.value = baseSize * 14;
+    pistilUniforms.uCaliberScale.value = caliber;
+    pistilUniforms.uHDRMultiplier.value = hdrMultiplier;
+    pistilUniforms.uThermalSpeed.value = thermalTransitionSpeed;
+    pistilUniforms.uMaxEnergy.value = getMaxEnergy(0);
+    pistilUniforms.uRealism.value = realismOn ? 1 : 0;
+    pistilUniforms.uStretchGain.value = 0.8;
+    pistilUniforms.uCoreHdr.value = 0.8;
+    pistilUniforms.uHeadBias.value = 0.35;
     
     const dragPos = (v0: number, t: number, k: number) => {
       if (k < 0.001) return v0 * t;
@@ -1096,7 +995,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         ? 0.6 + starAge * 8
         : starAge < 0.4 ? 1.0 : 1.0 - (starAge - 0.4) / 0.6 * 0.7;
       sizes[i] = isClusterDiadem ? 0 : baseSize * Math.max(0.1, sizeOverLife) * (1 + flashIntensity * 0.8);
-      lives[i] = starAge;
+      lives[i] = t;
 
       for (let s = 0; s < TRAIL_LENGTH; s++) {
         const t0 = Math.max(0, t - s * trailDt);
@@ -1313,7 +1212,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           pc[i * 3 + 1] = Math.min(1.5, pistilBaseColor.g * pistilFade * flashBoost + ignitionFlash * 0.25);
           pc[i * 3 + 2] = Math.min(1.5, pistilBaseColor.b * pistilFade * flashBoost + ignitionFlash * 0.15);
           ps[i] = baseSize * 0.7 * Math.max(0.1, pistilFade) * (1 + ignitionFlash * 0.5);
-          plv[i] = pistilAge;
+          plv[i] = delayedT;
         }
       }
       const piGeo = pistilRef.current.geometry;
@@ -1321,6 +1220,11 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
       const piCol = piGeo.getAttribute('color') as THREE.BufferAttribute;
       const piSize = piGeo.getAttribute('aSize') as THREE.BufferAttribute;
       const piLife = piGeo.getAttribute('aLife') as THREE.BufferAttribute;
+      const piVelocity = piGeo.getAttribute('aVelocity') as THREE.BufferAttribute;
+      if (piVelocity) {
+        piVelocity.array.set(pistilData.velocities);
+        piVelocity.needsUpdate = true;
+      }
       if (piPos) { piPos.array = pp; piPos.needsUpdate = true; }
       if (piCol) { piCol.array = pc; piCol.needsUpdate = true; }
       if (piSize) { piSize.array = ps; piSize.needsUpdate = true; }
@@ -1337,7 +1241,7 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
     if (sizeAttr) { sizeAttr.array = sizes; sizeAttr.needsUpdate = true; }
     if (lifeAttr) { lifeAttr.array = lives; lifeAttr.needsUpdate = true; }
     // Pass 1: feed current velocities into vertex shader for stretch effect
-    const velAttr = pGeo.getAttribute('aVel') as THREE.BufferAttribute | undefined;
+    const velAttr = pGeo.getAttribute('aVelocity') as THREE.BufferAttribute | undefined;
     if (velAttr) { velAttr.array = particleBuffers.vels; velAttr.needsUpdate = true; }
 
     const lGeo = trailRef.current.geometry;
@@ -1357,7 +1261,9 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
           <bufferAttribute attach="attributes-color" args={[particleBuffers.colors, 3]} />
           <bufferAttribute attach="attributes-aSize" args={[particleBuffers.sizes, 1]} />
           <bufferAttribute attach="attributes-aLife" args={[particleBuffers.lives, 1]} />
-          <bufferAttribute attach="attributes-aVel" args={[particleBuffers.vels, 3]} />
+          <bufferAttribute attach="attributes-aMaxLife" args={[particleBuffers.maxLives, 1]} />
+          <bufferAttribute attach="attributes-aBrightness" args={[particleBuffers.brightness, 1]} />
+          <bufferAttribute attach="attributes-aVelocity" args={[particleBuffers.vels, 3]} />
         </bufferGeometry>
       </points>
       
@@ -1371,12 +1277,15 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
 
       {/* Pistil — inner burst with different color */}
       {hasPistil && pistilBuffers && (
-        <points ref={pistilRef} material={starMaterial} frustumCulled={false} renderOrder={50}>
+        <points ref={pistilRef} material={pistilMaterial} frustumCulled={false} renderOrder={50}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[pistilBuffers.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[pistilBuffers.colors, 3]} />
             <bufferAttribute attach="attributes-aSize" args={[pistilBuffers.sizes, 1]} />
             <bufferAttribute attach="attributes-aLife" args={[pistilBuffers.lives, 1]} />
+            <bufferAttribute attach="attributes-aMaxLife" args={[pistilBuffers.maxLives, 1]} />
+            <bufferAttribute attach="attributes-aBrightness" args={[pistilBuffers.brightness, 1]} />
+            <bufferAttribute attach="attributes-aVelocity" args={[pistilBuffers.velocities, 3]} />
           </bufferGeometry>
         </points>
       )}
@@ -1392,6 +1301,17 @@ export const FireworkBurst = React.forwardRef<THREE.Group, {
         />
       )}
 
+      {realismOn && !isClusterDiadem && (
+        <ShellBurstAtmosphere
+          color={color}
+          progress={progress}
+          caliber={caliber}
+          pattern={pattern}
+          burnSeconds={burnSeconds ?? starLife * 0.88}
+        />
+      )}
+
+      {!realismOn && (<>
       {/* Core flash — bright white, 80ms (suppressed for invisible-body presets) */}
       {!isClusterDiadem && progress < 0.08 && (
         <mesh renderOrder={100}>
@@ -1455,6 +1375,7 @@ depthTest={true}
           )}
         </>
       )}
+      </>)}
       {/* Ember particles — falling hot debris with glow trail */}
       {progress > 0.25 && (
         <EmberParticles
