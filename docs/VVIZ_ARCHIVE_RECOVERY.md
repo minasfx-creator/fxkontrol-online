@@ -1,0 +1,5 @@
+# VVIZ archive reader recovery
+
+Historical reference: 03e0ce9e7cc0e84ece96080c023c67d9adcf7468. Reintroduces five missing local modules referenced by the current barrel. The recovery is deliberately conservative: the archive reader returns unchanged JSON, rejects invalid top-level structure, enforces a configurable file-size limit up to 80 MiB and reports phase progress/cancellation. Historical reduction/normalization names remain for compatibility but do not alter data. Lossy reduction options are rejected. Legacy batchSize has no effect because the reader performs no batched transformation.
+
+Not a full VVIZ specification validator, streaming parser, import into the live editor, playback system, hardware integration or exporter. Parsing is synchronous after file.text(); the size cap is not a guarantee of peak memory or UI responsiveness. Existing src/lib/vvizImporter.ts and uploadVvizArchive.ts are unchanged; no UI route or consumer was switched. Test fixture uses generic visual metadata and assets. Expected removal of five missing references must be verified in CI. No claims of compatibility with real project files or functional integration before tests.

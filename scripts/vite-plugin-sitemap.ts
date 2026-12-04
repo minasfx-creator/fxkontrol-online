@@ -45,8 +45,6 @@ export function sitemapFromRegistry(options: SitemapPluginOptions = {}): Plugin 
   const registryPath = options.registryPath ?? path.join(root, 'src/seo/publicRoutes.mjs');
   const outputPath = options.outputPath ?? path.join(root, 'public/sitemap.xml');
 
-  let lastWritten = '';
-
   async function loadRegistry(): Promise<RegistryModule> {
     // Cache-bust by mtime so dev HMR picks up edits without a restart.
     const stat = await fs.stat(registryPath);
@@ -62,11 +60,10 @@ export function sitemapFromRegistry(options: SitemapPluginOptions = {}): Plugin 
       // Skip write if unchanged — avoids file-watcher feedback loops.
       let prev = '';
       try { prev = await fs.readFile(outputPath, 'utf8'); } catch { /* missing ok */ }
-      if (prev === xml && lastWritten === xml) return;
+      if (prev === xml) return;
 
       await fs.mkdir(path.dirname(outputPath), { recursive: true });
       await fs.writeFile(outputPath, xml, 'utf8');
-      lastWritten = xml;
 
       const count = (xml.match(/<url>/g) || []).length;
       const rel = path.relative(root, outputPath) || outputPath;

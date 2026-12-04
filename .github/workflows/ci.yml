@@ -6,7 +6,7 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "ccr-*", "claude/**" ]
+    branches: [ "main", "ccr-*", "claude/**", "chore/repository-organization" ]
   pull_request:
     branches: [ "main" ]
 
@@ -26,6 +26,15 @@ jobs:
 
       - name: Clean install
         run: npm ci --no-audit --no-fund
+
+      - name: Test repository audit
+        run: npm run test:repo-audit
+
+      - name: Tracked path hygiene
+        run: npm run audit:tracked
+
+      - name: Local import regression gate
+        run: npm run audit:imports:baseline
 
       - name: Unit tests
         run: npm test

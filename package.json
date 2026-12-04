@@ -14,7 +14,12 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "audit:imports": "node scripts/audit-local-imports.mjs",
+    "audit:imports:strict": "node scripts/audit-local-imports.mjs --strict",
+    "test:repo-audit": "node --test scripts/audit-local-imports.test.mjs scripts/sitemap-registry.test.mjs scripts/audit-tracked-paths.test.mjs",
+    "audit:tracked": "node scripts/audit-tracked-paths.mjs",
+    "audit:imports:baseline": "node scripts/audit-local-imports.mjs --baseline"
   },
   "build": {
     "appId": "com.fxkontrol.app",
@@ -41,11 +46,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "public/pwa-icon-512.png",
@@ -67,7 +76,10 @@
       {
         "from": "public",
         "to": "public",
-        "filter": ["favicon.ico", "pwa-icon-512.png"]
+        "filter": [
+          "favicon.ico",
+          "pwa-icon-512.png"
+        ]
       }
     ]
   },

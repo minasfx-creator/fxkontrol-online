@@ -1,0 +1,78 @@
+[
+  {
+    "file": "src/components/show3d/v2/SkyCanvas2.tsx",
+    "specifier": "./LightPointsLayer"
+  },
+  {
+    "file": "src/components/show3d/v2/SkyCanvas2.tsx",
+    "specifier": "./PyroPadsLayer"
+  },
+  {
+    "file": "src/components/show3d/v2/SkyCanvas2.tsx",
+    "specifier": "./ExplosionsLayer"
+  },
+  {
+    "file": "src/components/show3d/v2/SkyCanvas2.tsx",
+    "specifier": "./StageLayer"
+  },
+  {
+    "file": "src/components/show3d/v2/SkyCanvas2.tsx",
+    "specifier": "./FixturesLayer"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./utils/geometry"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./advanced"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./core/types"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./core/validation/validateTrajectory"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./core/pipeline/planFormationFromAsset"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./physics"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./fields"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./gpu"
+  },
+  {
+    "file": "src/modules/swarmgpt/index.ts",
+    "specifier": "./marketplace"
+  },
+  {
+    "file": "src/modules/swarmgpt/pipeline/generateSwarmGPTShow.ts",
+    "specifier": "../validation/validateChoreographyPlan"
+  },
+  {
+    "file": "src/modules/swarmgpt/pipeline/generateSwarmGPTShow.ts",
+    "specifier": "../compiler/compilePlanToTimeline"
+  },
+  {
+    "file": "src/modules/swarmgpt/pipeline/generateSwarmGPTShowV3.ts",
+    "specifier": "../validation/validateChoreographyPlan"
+  },
+  {
+    "file": "src/modules/swarmgpt/pipeline/generateSwarmGPTShowV3.ts",
+    "specifier": "../compiler/compilePlanToTimeline"
+  },
+  {
+    "file": "src/modules/swarmgpt/pipeline/postProcess.ts",
+    "specifier": "../advanced"
+  }
+]
