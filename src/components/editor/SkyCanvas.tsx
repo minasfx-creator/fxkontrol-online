@@ -482,7 +482,7 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
 let _skyScatterUniforms: { uExplosionScatter: { value: THREE.Color }; uScatterIntensity: { value: number } } | null = null;
 let _adaptiveExposure = 1.2;
 let _activeBurstScan: ActiveBurstScanResult | null = null;
-let _activeBurstCount = 0;
+
 
 // FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
@@ -1562,6 +1562,7 @@ function CameraBookmarkSaver() {
 }
 
 export default function SkyCanvas() {
+  const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
   useKeybindings();
   const editorMode = useProjectStore((s) => s.editorMode);
@@ -1795,7 +1796,7 @@ export default function SkyCanvas() {
           logarithmicDepthBuffer: !isLowTierMobile,
           outputColorSpace: THREE.SRGBColorSpace,
         }}
-        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1.5, 2]}
+        dpr={isLowTierMobile ? [1, 1] : isMobile ? [1, 1.25] : [1, 2]}
         performance={{ min: isLowTierMobile ? 0.35 : 0.5 }}
         onCreated={() => {
           recoveringContextRef.current = false;
@@ -1864,7 +1865,7 @@ export default function SkyCanvas() {
         {!isMobile && <CollisionAvoidanceOverlay config={DEFAULT_AVOIDANCE} />}
         <SubsystemBoundary name="Pyrotechnics">
           <Suspense fallback={null}>
-            <TimelineEffects />
+            <TimelineEffects onBurstCountChange={setActiveBurstCount} />
             <LiveSFXEffects />
           </Suspense>
         </SubsystemBoundary>
@@ -1877,7 +1878,7 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(_activeBurstCount, 8) : _activeBurstCount} />}
+          {!isLowTierMobile && <PostProcessing activeBurstCount={isMobile ? Math.min(activeBurstCount, 8) : activeBurstCount} />}
         </SubsystemBoundary>
         {!isLowTierMobile && <StressTestFireworks />}
         
