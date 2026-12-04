@@ -524,7 +524,7 @@ const HighlightDesaturation = forwardRef<HighlightDesaturationEffect, { intensit
 );
 
 const ACESHuePreserve = forwardRef<ACESHuePreserveEffect, { exposure?: number; huePreserveStrength?: number; highlightThreshold?: number; fwsimContrast?: number; fwsimHdrMax?: number }>(
-  function ACESHuePreserve({ exposure = 1.0, huePreserveStrength = 0.7, highlightThreshold = 1.5, fwsimContrast = 1.0, fwsimHdrMax = 0.0 }, ref) {
+  function ACESHuePreserve({ exposure = 1.0, huePreserveStrength = 0.6, highlightThreshold = 1.5, fwsimContrast = 1.0, fwsimHdrMax = 0.0 }, ref) {
     const effect = useMemo(() => new ACESHuePreserveEffect({ exposure, huePreserveStrength, highlightThreshold, fwsimContrast, fwsimHdrMax }), []);
     useMemo(() => {
       effect.exposure = exposure;
@@ -843,7 +843,7 @@ export default function PostProcessing({ activeBurstCount = 0 }: { activeBurstCo
         return (
           <ACESHuePreserve
             exposure={1.0}
-            huePreserveStrength={0.7}
+            huePreserveStrength={0.6}
             highlightThreshold={1.5}
             fwsimContrast={tm ? tm.contrast : 1.0}
             fwsimHdrMax={tm ? tm.hdrMax : 0.0}
