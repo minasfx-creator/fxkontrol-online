@@ -27,6 +27,12 @@ jobs:
       - name: Clean install
         run: npm ci --no-audit --no-fund
 
+      - name: Test repository audit
+        run: npm run test:repo-audit
+
+      - name: Local import inventory (report only during migration)
+        run: npm run audit:imports
+
       - name: Unit tests
         run: npm test
 
