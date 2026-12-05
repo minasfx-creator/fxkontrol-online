@@ -20,7 +20,7 @@ export default function ViewportFloatingMenu({ sections }: { sections: Section[]
   const [point, setPoint] = useState(readPoint);
   const [active, setActive] = useState(sections[0]?.id);
   const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem(STORAGE_KEY + '.collapsed') === '1'; } catch { return false; }
+    try { return localStorage.getItem(STORAGE_KEY + '.collapsed') !== '0'; } catch { return true; }
   });
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY + '.collapsed', collapsed ? '1' : '0'); } catch {}

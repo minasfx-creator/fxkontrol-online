@@ -50,3 +50,10 @@ A revisão posterior elimina o dropdown de câmera dentro de outro menu: a aba C
 
 ## UX — biblioteca compacta
 Removido o preview 3D inline (132 px) e sua importação do catálogo principal. Cada linha mantém miniatura estática de 24 px ou fallback visual, nome, metadados existentes e botão independente de detalhes. Clique simples seleciona sem expandir, com arraste/duplo clique e ações existentes preservados sem mudanças. Cabeçalho e busca compactados, texto em português, indicador redundante sobre o campo de busca retirado. Componentes de preview não foram excluídos do repositório. Nenhuma alteração no modelo de dados, efeitos ou lógica de operação. Validar no desktop e no CI; sem merge automático.
+
+## UX — limpeza transversal, rodada 2
+- Biblioteca: filtros de origem e família recolhidos por padrão, contador visível de filtros ativos, limpeza explícita, filtros principais com nomes acessíveis. Área de lista flexível com min-height zero. Não altera os critérios de filtragem nem os dados.
+- Viewport: primeira visita abre a paleta recolhida; preferência existente continua respeitada.
+- Ajuda de atalhos: usa Dialog compartilhado para foco e Escape, reduz cabeçalho e remove versão antiga do rodapé. Mantém a lista de comandos original.
+- Commander: não remove indicadores de modo real/teste, estado ou segurança; não modifica operação.
+- PR 29 primeira revisão (8dffe13): duas execuções CI aprovadas. Esta revisão requer nova CI e validação visual; não houve merge/deploy automático.

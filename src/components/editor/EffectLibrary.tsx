@@ -525,6 +525,8 @@ export default function EffectLibrary() {
   const [typeFilter, setTypeFilter] = useState<FilterType>('all');
   const [familyFilter, setFamilyFilter] = useState<Set<string>>(new Set());
   const [sourceFilter, setSourceFilter] = useState<EffectSource | 'all'>('all');
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
+  const advancedFilterCount = (sourceFilter === 'all' ? 0 : 1) + familyFilter.size;
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [createVdl, setCreateVdl] = useState('');
@@ -812,6 +814,10 @@ export default function EffectLibrary() {
             return (
               <button
                 key={f.key}
+                type="button"
+                title={f.label}
+                aria-label={f.label}
+                aria-pressed={isActive}
                 onClick={() => setTypeFilter(f.key)}
                 className={cn(
                   "flex-1 py-1 rounded-md text-[8px] font-semibold uppercase transition-all flex items-center justify-center gap-0.5",
@@ -827,6 +833,17 @@ export default function EffectLibrary() {
           })}
         </div>
 
+        <div className="mt-1 flex items-center gap-1">
+          <button type="button" aria-expanded={advancedFiltersOpen} aria-controls="fxk-library-advanced-filters"
+            onClick={() => setAdvancedFiltersOpen(v => !v)}
+            className="flex min-w-0 flex-1 items-center gap-1 rounded px-1.5 py-1 text-[10px] text-muted-foreground hover:bg-muted/40 hover:text-foreground">
+            {advancedFiltersOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+            Filtros adicionais
+            {advancedFilterCount > 0 && <span className="rounded bg-primary/15 px-1.5 text-primary">{advancedFilterCount}</span>}
+          </button>
+          {advancedFilterCount > 0 && <button type="button" onClick={() => { setSourceFilter('all'); setFamilyFilter(new Set()); }} className="rounded px-1.5 py-1 text-[10px] text-muted-foreground hover:text-foreground">Limpar</button>}
+        </div>
+        <div id="fxk-library-advanced-filters" hidden={!advancedFiltersOpen}>
         {/* Source library filter — where each effect came from */}
         <div className="mt-1.5 flex items-center gap-1 overflow-x-auto scrollbar-none" role="radiogroup" aria-label="Biblioteca de origem">
           <span className="text-[8px] font-semibold uppercase tracking-wider text-muted-foreground/40 shrink-0">Origem</span>
@@ -852,7 +869,7 @@ export default function EffectLibrary() {
         {familyChips.length > 0 && (
           <div className="mt-1.5 flex items-center gap-1">
             <span className="text-[8px] font-semibold uppercase tracking-wider text-muted-foreground/40 shrink-0">
-              Family
+              Família
             </span>
             <div className="flex-1 overflow-x-auto scrollbar-thin">
               <div className="flex gap-1 pb-0.5">
@@ -860,7 +877,7 @@ export default function EffectLibrary() {
                   <button
                     onClick={() => setFamilyFilter(new Set())}
                     className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-destructive/15 text-destructive hover:bg-destructive/25 transition-colors shrink-0"
-                    title="Clear family filter"
+                    title="Limpar filtro de família" aria-label="Limpar filtro de família"
                   >
                     × {familyFilter.size}
                   </button>
@@ -900,10 +917,11 @@ export default function EffectLibrary() {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Content */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="min-h-0 flex-1">
         {viewMode === 'table' ? (
           /* ─── Finale 3D Table View ─── */
           <EffectTableView effects={filteredEffects} />
