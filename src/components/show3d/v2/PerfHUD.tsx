@@ -14,9 +14,10 @@ interface PerfFrame {
   triangles: number;
   dpr: number;
   bursts: number;
+  updatedAt: number;
 }
 
-const _state: PerfFrame = { fps: 0, draws: 0, triangles: 0, dpr: 1, bursts: 0 };
+const _state: PerfFrame = { fps: 0, draws: 0, triangles: 0, dpr: 1, bursts: 0, updatedAt: 0 };
 
 /** Called by external systems (e.g. ExplosionsLayer) to publish counts. */
 export function setPerfBursts(n: number): void {
@@ -35,7 +36,8 @@ export function PerfHUDProbe({ dprRef }: { dprRef?: { current: number } }) {
     const now = performance.now();
     const dt = Math.max(1, now - lastTRef.current);
     lastTRef.current = now;
-    _state.fps = 1000 / dt;
+    _state.fps = dt > 500 ? 0 : 1000 / dt;
+    _state.updatedAt = now;
     _state.draws = gl.info.render.calls;
     _state.triangles = gl.info.render.triangles;
     _state.dpr = dprRef?.current ?? gl.getPixelRatio();
@@ -52,10 +54,19 @@ export function PerfHUDOverlay() {
     let raf = 0;
     const fpsHist = new Float32Array(30);
     let idx = 0;
+    let lastPaint = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const el = ref.current;
       if (!el) return;
+      const now = performance.now();
+      if (now - lastPaint < 250) return;
+      lastPaint = now;
+      if (now - _state.updatedAt > 1000) {
+        fpsHist.fill(0);
+        el.textContent = 'viewport idle';
+        return;
+      }
       fpsHist[idx] = _state.fps;
       idx = (idx + 1) % fpsHist.length;
       let sum = 0;

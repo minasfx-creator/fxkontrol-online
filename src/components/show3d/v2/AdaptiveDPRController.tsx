@@ -1,16 +1,6 @@
 /**
- * AdaptiveDPRController — Internal R3F component that monitors FPS and
- * gently adjusts the renderer device-pixel-ratio between [minDpr, maxDpr].
- *
- * Algorithm (zero-alloc, runs each frame):
- *   - Measure dt via performance.now (clamped 1..200 ms).
- *   - Maintain running FPS over a 60-frame window (≈1s @60fps).
- *   - If avg < 35 sustained 2s → step DPR down by 0.25 (floor minDpr).
- *   - If avg > 110 sustained 4s → step DPR up by 0.25 (ceil maxDpr).
- *   - Cooldown 1s between any change to avoid oscillation.
- *
- * We never call setDpr() if the new value equals current — saves a
- * canvas resize per frame.
+ * Adaptive visual resolution. Measure frame time, ignore suspension gaps,
+ * and use hysteresis compatible with ordinary 60 Hz displays.
  */
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -18,71 +8,74 @@ import { useFrame, useThree } from '@react-three/fiber';
 interface Props {
   minDpr?: number;
   maxDpr?: number;
-  /** Called on every step so the optional PerfHUD can display current dpr. */
   onChange?: (dpr: number) => void;
 }
 
 export function AdaptiveDPRController({ minDpr = 1, maxDpr = 1.75, onChange }: Props) {
   const setDpr = useThree((s) => s.setDpr);
   const gl = useThree((s) => s.gl);
-  // Initialise from current renderer pixel ratio (clamped to bounds).
-  const dprRef = useRef<number>(Math.min(maxDpr, Math.max(minDpr, gl.getPixelRatio())));
-  const lastTRef = useRef<number>(performance.now());
-  const fpsBufRef = useRef<Float32Array>(new Float32Array(60));
-  const fpsIdxRef = useRef<number>(0);
-  const lowSinceRef = useRef<number>(0);
-  const highSinceRef = useRef<number>(0);
-  const lastChangeRef = useRef<number>(0);
+  const floor = Number.isFinite(minDpr) ? Math.max(0.25, minDpr) : 1;
+  const ceiling = Number.isFinite(maxDpr) ? Math.max(floor, maxDpr) : Math.max(floor, 1.75);
+  const dpr = useRef(1);
+  const last = useRef(0);
+  const mean = useRef(0);
+  const samples = useRef(0);
+  const low = useRef(0);
+  const high = useRef(0);
+  const cooldown = useRef(0);
+  const callback = useRef(onChange);
+  useEffect(() => { callback.current = onChange; }, [onChange]);
 
-  useEffect(() => { onChange?.(dprRef.current); }, [onChange]);
+  useEffect(() => {
+    const current = gl.getPixelRatio();
+    const next = Math.min(ceiling, Math.max(floor, current));
+    dpr.current = next;
+    if (next !== current) setDpr(next);
+    callback.current?.(next);
+    last.current = 0;
+    mean.current = 0;
+    samples.current = 0;
+    low.current = high.current = cooldown.current = 0;
+  }, [gl, setDpr, floor, ceiling]);
 
   useFrame(() => {
     const now = performance.now();
-    const dt = Math.min(200, Math.max(1, now - lastTRef.current));
-    lastTRef.current = now;
-    const fps = 1000 / dt;
-
-    const buf = fpsBufRef.current;
-    buf[fpsIdxRef.current] = fps;
-    fpsIdxRef.current = (fpsIdxRef.current + 1) % buf.length;
-
-    // Cheap moving average.
-    let sum = 0;
-    for (let i = 0; i < buf.length; i++) sum += buf[i] || fps;
-    const avg = sum / buf.length;
-
-    // Gate cooldown.
-    if (now - lastChangeRef.current < 1000) return;
-
-    if (avg < 35) {
-      if (lowSinceRef.current === 0) lowSinceRef.current = now;
-      highSinceRef.current = 0;
-      if (now - lowSinceRef.current > 2000) {
-        const next = Math.max(minDpr, +(dprRef.current - 0.25).toFixed(2));
-        if (next !== dprRef.current) {
-          dprRef.current = next;
-          setDpr(next);
-          onChange?.(next);
-          lastChangeRef.current = now;
-        }
-        lowSinceRef.current = 0;
+    const dt = now - last.current;
+    const first = last.current === 0;
+    last.current = now;
+    if (first || dt > 500 || dt <= 0 || document.hidden) {
+      mean.current = samples.current = low.current = high.current = 0;
+      return;
+    }
+    mean.current = samples.current === 0 ? dt : mean.current * 0.95 + dt * 0.05;
+    samples.current = Math.min(60, samples.current + 1);
+    if (samples.current < 30) return;
+    if (now < cooldown.current) return;
+    const fps = 1000 / mean.current;
+    let next = dpr.current;
+    if (fps < 35) {
+      high.current = 0;
+      low.current += dt;
+      if (low.current >= 2000) {
+        next = Math.max(floor, dpr.current - 0.25);
+        low.current = 0;
       }
-    } else if (avg > 110) {
-      if (highSinceRef.current === 0) highSinceRef.current = now;
-      lowSinceRef.current = 0;
-      if (now - highSinceRef.current > 4000) {
-        const next = Math.min(maxDpr, +(dprRef.current + 0.25).toFixed(2));
-        if (next !== dprRef.current) {
-          dprRef.current = next;
-          setDpr(next);
-          onChange?.(next);
-          lastChangeRef.current = now;
-        }
-        highSinceRef.current = 0;
+    } else if (fps >= 55) {
+      low.current = 0;
+      high.current += dt;
+      if (high.current >= 4000) {
+        next = Math.min(ceiling, dpr.current + 0.25);
+        high.current = 0;
       }
     } else {
-      lowSinceRef.current = 0;
-      highSinceRef.current = 0;
+      low.current = high.current = 0;
+    }
+    if (next !== dpr.current) {
+      dpr.current = next;
+      setDpr(next);
+      callback.current?.(next);
+      cooldown.current = now + 2000;
+      low.current = high.current = 0;
     }
   });
 

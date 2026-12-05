@@ -2,7 +2,7 @@
  * SkyCanvas 2.0 — Error boundary.
  *
  * Encapsula o `<Canvas>` para que qualquer throw em layers (R3F,
- * shader compile, GPU OOM) NUNCA derrube o editor. Mostra um card
+ * shader compile, GPU OOM) capturado pelo React não derrube o editor. Mostra um card
  * Vantablack/cyan com "Reiniciar viewport" que remonta a árvore via
  * key bump. Loga via console.warn (e via prop `onError` opcional para
  * que o consumidor possa escalar p/ logger.warn ou para alternar a
@@ -34,7 +34,11 @@ export class SkyCanvas2ErrorBoundary extends Component<Props, State> {
   componentDidCatch(err: Error, info: ErrorInfo): void {
     // eslint-disable-next-line no-console
     console.warn('[SkyCanvas2] viewport crashed →', err.message, info.componentStack);
-    this.props.onError?.(err, info);
+    try {
+      this.props.onError?.(err, info);
+    } catch (reportingError) {
+      console.warn('[SkyCanvas2] error reporter failed', reportingError);
+    }
   }
 
   private _reset = () => {
