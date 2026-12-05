@@ -37,7 +37,39 @@ jobs:
         run: npm run test:repo-audit
       - name: Local imports (strict regression gate)
         run: npm run audit:imports:strict
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint (no new errors; baseline in scripts/lint-baseline.json)
+        run: npm run lint:ci
       - name: Unit tests
         run: npm test
+      - name: Desktop app rules (Electron)
+        run: npm run test:electron
       - name: Production build
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Editor browser tests (Playwright)
+        run: npm run test:e2e
+      - name: Keep the report of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

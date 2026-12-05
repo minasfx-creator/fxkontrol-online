@@ -18,7 +18,11 @@
     "audit:imports": "node scripts/audit-local-imports.mjs",
     "audit:imports:strict": "node scripts/audit-local-imports.mjs --strict",
     "audit:lockfile": "node scripts/audit-lockfile.mjs",
-    "test:repo-audit": "node --test scripts/audit-local-imports.test.mjs scripts/audit-lockfile.test.mjs"
+    "test:repo-audit": "node --test scripts/audit-local-imports.test.mjs scripts/audit-lockfile.test.mjs scripts/lint-ratchet.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "lint:ci": "node scripts/lint-ratchet.mjs",
+    "test:electron": "node --test electron/appProtocol.test.cjs",
+    "test:e2e": "playwright test"
   },
   "build": {
     "appId": "com.fxkontrol.app",
@@ -83,7 +87,6 @@
     ]
   },
   "dependencies": {
-    "3d-tiles-renderer": "^0.4.4",
     "@capacitor/android": "^8.3.1",
     "@capacitor/cli": "^8.3.1",
     "@capacitor/core": "^8.3.1",
@@ -126,6 +129,7 @@
     "@types/react-window": "^2.0.0",
     "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "4.3.4",
+    "3d-tiles-renderer": "^0.4.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -164,6 +168,7 @@
     "@eslint/js": "^9.32.0",
     "@lovable.dev/vite-plugin-dev-server-bridge": "^1.0.2",
     "@lovable.dev/vite-plugin-hmr-gate": "^1.8.3",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",

@@ -17,10 +17,7 @@
 const { app, BrowserWindow, shell, Menu, protocol, net } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
-
-const SCHEME = 'app';
-const HOST = 'fxkontrol';
-const ORIGIN = `${SCHEME}://${HOST}`;
+const { SCHEME, ORIGIN, resolveDistFile, isExternal, isApp, windowOpenDecision } = require('./appProtocol');
 
 // Must run before app.ready.
 protocol.registerSchemesAsPrivileged([
@@ -44,18 +41,6 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml',
 };
 
-/** Maps an app:// request to a file inside dist/, or null if it is outside. */
-function resolveDistFile(distRoot, requestUrl) {
-  const url = new URL(requestUrl);
-  if (url.host !== HOST) return null;
-  let rel;
-  try { rel = decodeURIComponent(url.pathname); } catch { return null; }
-  // Routes (no extension) are the single-page app.
-  if (rel === '/' || path.extname(rel) === '') rel = '/index.html';
-  const file = path.normalize(path.join(distRoot, rel));
-  return file.startsWith(distRoot + path.sep) ? file : null;
-}
-
 function serveApp() {
   const distRoot = path.join(app.getAppPath(), 'dist');
   protocol.handle(SCHEME, async (request) => {
@@ -68,18 +53,16 @@ function serveApp() {
   });
 }
 
-const isExternal = (url) => /^(https?:|mailto:)/i.test(url);
-const isApp = (url) => url === ORIGIN || url.startsWith(`${ORIGIN}/`);
-
 /** Same rules for every window the app opens. */
 function guardContents(contents) {
   contents.setWindowOpenHandler(({ url }) => {
-    if (isExternal(url)) {
+    const decision = windowOpenDecision(url);
+    if (decision === 'external') {
       shell.openExternal(url);
       return { action: 'deny' };
     }
     // Print sheets (labels, rack charts) are written into a blank window.
-    if (url === '' || url === 'about:blank') {
+    if (decision === 'blank') {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -146,5 +129,3 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
-
-module.exports = { resolveDistFile };
