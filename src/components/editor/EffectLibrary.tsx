@@ -524,6 +524,18 @@ export default function EffectLibrary() {
     return new Set<string>();
   });
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [recentOnly, setRecentOnly] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('fxk-library-recent') ?? '[]');
+      if (Array.isArray(stored)) return [...new Set(stored.filter((id): id is string => typeof id === 'string'))].slice(0, 30);
+    } catch { /* preferences unavailable */ }
+    return [];
+  });
+  const lastRecordedSelection = useRef<string | null>(null);
+  useEffect(() => {
+    try { localStorage.setItem('fxk-library-recent', JSON.stringify(recentIds)); } catch { /* preferences unavailable */ }
+  }, [recentIds]);
   useEffect(() => {
     try { localStorage.setItem('fxk-library-favorites', JSON.stringify([...favorites])); } catch { /* preferences unavailable */ }
   }, [favorites]);
@@ -640,6 +652,12 @@ export default function EffectLibrary() {
   }, [importedFweEffects]);
 
   const selectedCatalogEffect = useMemo(() => fullLibrary.find(effect => effect.id === selectedEffectId), [fullLibrary, selectedEffectId]);
+  useEffect(() => {
+    if (!selectedCatalogEffect || lastRecordedSelection.current === selectedCatalogEffect.id) return;
+    lastRecordedSelection.current = selectedCatalogEffect.id;
+    setRecentIds(prev => [selectedCatalogEffect.id, ...prev.filter(id => id !== selectedCatalogEffect.id)].slice(0, 30));
+  }, [selectedCatalogEffect]);
+  const recentCount = useMemo(() => fullLibrary.filter(effect => recentIds.includes(effect.id)).length, [fullLibrary, recentIds]);
   const favoriteCount = useMemo(() => fullLibrary.filter(effect => favorites.has(effect.id)).length, [fullLibrary, favorites]);
 
   const filteredEffects = useMemo(() => {
@@ -647,6 +665,7 @@ export default function EffectLibrary() {
     const tokens = normalize(search.trim()).split(/\s+/).filter(Boolean);
     return fullLibrary.filter((e) => {
       if (favoritesOnly && !favorites.has(e.id)) return false;
+      if (recentOnly && !recentIds.includes(e.id)) return false;
       if (typeFilter !== 'all' && e.type !== typeFilter) return false;
       if (sourceFilter !== 'all' && effectSource(e) !== sourceFilter) return false;
       if (familyFilter.size > 0) {
@@ -668,7 +687,7 @@ export default function EffectLibrary() {
       }
       return true;
     });
-  }, [fullLibrary, typeFilter, familyFilter, sourceFilter, search, favoritesOnly, favorites]);
+  }, [fullLibrary, typeFilter, familyFilter, sourceFilter, search, favoritesOnly, favorites, recentOnly, recentIds]);
 
   // Effects per drawer, ordered by caliber then name.
   const effectsByFamily = useMemo(() => {
@@ -828,11 +847,16 @@ export default function EffectLibrary() {
           )}
         </div>
 
-        <div className="mb-2 flex items-center gap-2">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
           <button type="button" aria-pressed={favoritesOnly}
-            onClick={() => { setFavoritesOnly(value => !value); setOpenCategories(prev => new Set([...prev].filter(key => !key.startsWith('search-closed:')))); }}
+            onClick={() => { setFavoritesOnly(value => !value); setRecentOnly(false); setOpenCategories(prev => new Set([...prev].filter(key => !key.startsWith('search-closed:')))); }}
             className={cn('rounded-md px-2 py-1 text-xs border border-border/30', favoritesOnly ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
             ★ Favoritos ({favoriteCount})
+          </button>
+          <button type="button" aria-pressed={recentOnly}
+            onClick={() => { setRecentOnly(value => !value); setFavoritesOnly(false); setOpenCategories(prev => new Set([...prev].filter(key => !key.startsWith('search-closed:')))); }}
+            className={cn('rounded-md px-2 py-1 text-xs border border-border/30', recentOnly ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
+            Recentes ({recentCount})
           </button>
           {selectedCatalogEffect && (
             <button type="button" aria-pressed={favorites.has(selectedCatalogEffect.id)}
@@ -945,24 +969,32 @@ export default function EffectLibrary() {
         )}
       </div>
 
-      {(favoritesOnly || search.trim() || typeFilter !== 'all' || sourceFilter !== 'all' || familyFilter.size > 0) && (
+      {(recentOnly || favoritesOnly || search.trim() || typeFilter !== 'all' || sourceFilter !== 'all' || familyFilter.size > 0) && (
         <div className="flex items-center justify-between px-3 py-1 border-b border-border/10 text-xs">
           <span className="text-muted-foreground" role="status">{filteredEffects.length} resultados</span>
-          <button type="button" className="text-primary hover:underline" onClick={() => { setFavoritesOnly(false); setSearch(''); setTypeFilter('all'); setSourceFilter('all'); setFamilyFilter(new Set()); }}>Limpar filtros</button>
+          <button type="button" className="text-primary hover:underline" onClick={() => { setRecentOnly(false); setFavoritesOnly(false); setSearch(''); setTypeFilter('all'); setSourceFilter('all'); setFamilyFilter(new Set()); }}>Limpar filtros</button>
         </div>
       )}
       {/* Content */}
       <ScrollArea className="flex-1">
         {filteredEffects.length === 0 ? (
           <div className="p-4 text-sm text-muted-foreground text-center" role="status">Nenhum efeito encontrado. Revise a pesquisa ou limpe os filtros.</div>
+        ) : recentOnly && viewMode === 'list' ? (
+          <div className="py-1 px-1">
+            <div className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
+              <span>Últimos selecionados</span>
+              <button type="button" className="hover:text-foreground" onClick={() => setRecentIds([])}>Limpar histórico</button>
+            </div>
+            {[...filteredEffects].sort((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id)).map(effect => <EffectCard key={effect.id} effect={effect} />)}
+          </div>
         ) : viewMode === 'table' ? (
           /* ─── Finale 3D Table View ─── */
-          <EffectTableView effects={filteredEffects} />
+          <EffectTableView effects={recentOnly ? [...filteredEffects].sort((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id)) : filteredEffects} />
         ) : (
           /* ─── Card/List View (default) ─── */
           <div className="py-1 px-1">
             {CATEGORIES.map(({ key, label, icon: Icon, accent }) => {
-              const isOpen = (search.trim() || favoritesOnly) ? !openCategories.has(`search-closed:${key}`) : openCategories.has(key);
+              const isOpen = (search.trim() || favoritesOnly || recentOnly) ? !openCategories.has(`search-closed:${key}`) : openCategories.has(key);
               const count = categoryCounts[key] || 0;
               if (count === 0) return null;
               const effects = effectsByFamily.get(key) ?? [];
@@ -972,7 +1004,7 @@ export default function EffectLibrary() {
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => toggleCategory((search.trim() || favoritesOnly) ? `search-closed:${key}` : key)}
+                    onClick={() => toggleCategory((search.trim() || favoritesOnly || recentOnly) ? `search-closed:${key}` : key)}
                     className={cn(
                       "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all",
                       isOpen ? "text-foreground bg-surface-1/30" : "text-muted-foreground hover:text-foreground hover:bg-surface-1/20"
