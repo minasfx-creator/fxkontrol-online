@@ -1,6 +1,7 @@
 import React, { Suspense, useMemo, useRef, useState, useCallback, useEffect, Component, type ReactNode } from 'react';
 import { useGLTF, TransformControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
+import { toast } from 'sonner';
 import * as THREE from 'three';
 import { useSceneStore, type SiteModel } from '@/store/useSceneStore';
 import { scenicRotationRadians, scenicRotationDegrees } from '@/lib/viewport/scenicRotation';
@@ -8,7 +9,10 @@ import { scenicRotationRadians, scenicRotationDegrees } from '@/lib/viewport/sce
 class ModelErrorBoundary extends Component<{ children: ReactNode; modelName: string }, { hasError: boolean }> {
   state = { hasError: false };
   static getDerivedStateFromError() { return { hasError: true }; }
-  componentDidCatch(err: Error) { console.warn(`[SiteModel] Failed to load "${this.props.modelName}":`, err.message); }
+  componentDidCatch(err: Error) {
+    console.warn(`[SiteModel] Failed to load "${this.props.modelName}":`, err.message);
+    toast.error(`Não foi possível renderizar "${this.props.modelName}". Verifique o arquivo e seus recursos.`);
+  }
   render() { return this.state.hasError ? null : this.props.children; }
 }
 
@@ -98,12 +102,14 @@ export default function SiteModelRenderer() {
   if (!siteModels || siteModels.length === 0) return null;
 
   return (
-    <Suspense fallback={null}>
-      {siteModels.filter((m) => isValidModelUrl(m.url)).map((model) => (
+    <>
+      {siteModels.filter((m) => m.visible && isValidModelUrl(m.url)).map((model) => (
         <ModelErrorBoundary key={JSON.stringify([model.id, model.url])} modelName={model.name}>
-          <LoadedModel model={model} isSelected={model.id === selectedId} />
+          <Suspense fallback={null}>
+            <LoadedModel model={model} isSelected={model.id === selectedId} />
+          </Suspense>
         </ModelErrorBoundary>
       ))}
-    </Suspense>
+    </>
   );
 }

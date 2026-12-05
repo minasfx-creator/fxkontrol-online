@@ -243,7 +243,7 @@ export function useProjectPersistence() {
     }
   }, [user]);
 
-  const listProjects = useCallback(async () => {
+  const listProjects = useCallback(async (reportFailure = false) => {
     if (!user) return [];
     const { data, error } = await supabase
       .from('projects')
@@ -253,6 +253,7 @@ export function useProjectPersistence() {
 
     if (error) {
       console.error('List error:', error);
+      if (reportFailure) throw error;
       return [];
     }
     return data || [];

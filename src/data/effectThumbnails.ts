@@ -86,10 +86,17 @@ export function resolveEffectThumbKey(effect: Effect): EffectThumbKey | null {
 /** Convenience: resolve to URL or null. */
 export function resolveEffectThumb(effect: Effect): string | null {
   // Explicit per-effect override (e.g. Finale 3D preset renders).
-  if (effect.thumbUrl) return effect.thumbUrl;
+  if (typeof effect.thumbUrl === 'string' && effect.thumbUrl.trim()) return effect.thumbUrl.trim();
   const k = resolveEffectThumbKey(effect);
   if (k) return EFFECT_THUMBS[k];
   // Family-icon fallback (Cake / Comet / Mine / Flame Projector SVGs).
   const fam = familyIconsForEffect(effect);
   return fam ? fam.gradient : null;
+}
+
+/** CSS presentation only. Invalid or unsupported swatches use a neutral color.
+ * Does not modify the catalog's colors or any simulation values.
+ */
+export function displayEffectSwatch(value: unknown): string {
+  return typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value.trim()) ? value.trim() : '#64748b';
 }

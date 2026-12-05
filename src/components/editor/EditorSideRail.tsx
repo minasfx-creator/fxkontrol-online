@@ -7,7 +7,7 @@
  * laid out to the right of the rail and the panel.
  */
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { X, PanelTopOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PANEL_SECTIONS, sectionOf, type PanelId } from './PanelTabBar';
 
@@ -23,11 +23,12 @@ function readLast(): Record<string, PanelId> {
 interface EditorSideRailProps {
   activePanel: PanelId | null;
   onSelect: (id: PanelId | null) => void;
+  onDetach?: () => void;
   /** The open panel's content. */
   children?: ReactNode;
 }
 
-export default function EditorSideRail({ activePanel, onSelect, children }: EditorSideRailProps) {
+export default function EditorSideRail({ activePanel, onSelect, onDetach, children }: EditorSideRailProps) {
   const openSection = sectionOf(activePanel);
   const last = useRef<Record<string, PanelId>>(readLast());
 
@@ -82,6 +83,7 @@ export default function EditorSideRail({ activePanel, onSelect, children }: Edit
         >
           <header className="flex items-center justify-between gap-2 pl-4 pr-2 pt-3 pb-2">
             <h2 className="text-[13px] font-semibold text-foreground">{openSection.title}</h2>
+            {onDetach && <button type="button" onClick={onDetach} title="Destacar painel" aria-label="Destacar painel" className="ml-auto w-8 h-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/40"><PanelTopOpen className="w-4 h-4" /></button>}
             <button
               onClick={() => onSelect(null)}
               aria-label="Fechar painel"

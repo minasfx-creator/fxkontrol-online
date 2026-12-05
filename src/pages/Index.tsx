@@ -10,6 +10,8 @@ import { Upload, ChevronDown } from 'lucide-react';
 import { useDisplayStore } from '@/store/useDisplayStore';
 import { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
 import EditorSideRail, { RAIL_WIDTH, SIDE_PANEL_WIDTH } from '@/components/editor/EditorSideRail';
+import WorkspaceWindow from '@/components/editor/WorkspaceWindow';
+import { isWorkspacePanel, readWorkspacePanels, type WorkspacePanel } from '@/lib/viewport/workspaceLayout';
 import { type MobileTab } from '@/components/editor/MobileTabBar';
 
 // ── Critical-path (static): shell chrome loaded immediately ──
@@ -225,6 +227,24 @@ function Index() {
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activePanel, setActivePanel] = useState<PanelId | null>(null);
+  const [floatingPanels, setFloatingPanels] = useState<WorkspacePanel[]>(readWorkspacePanels);
+  useEffect(() => {
+    try { localStorage.setItem('fxk-workspace-panels-v1', JSON.stringify(floatingPanels)); } catch {}
+  }, [floatingPanels]);
+  const detachPanel = (id: PanelId) => {
+    if (!isWorkspacePanel(id)) return;
+    setFloatingPanels(prev => prev.includes(id) ? prev : [...prev, id]);
+    setActivePanel(null);
+  };
+  const closeFloating = (id: WorkspacePanel) => {
+    setFloatingPanels(prev => prev.filter(p => p !== id));
+    setActivePanel(prev => prev === id ? null : prev);
+  };
+  const dockPanel = (id: WorkspacePanel) => {
+    setFloatingPanels(prev => prev.filter(p => p !== id));
+    setActivePanel(id);
+  };
+  const focusFloating = (id: WorkspacePanel) => setFloatingPanels(prev => prev[prev.length - 1] === id ? prev : [...prev.filter(p => p !== id), id]);
   const [appPhase, setAppPhase] = useState<'cinematic' | 'splash' | 'editor'>('editor');
   const [showGeoSetup, setShowGeoSetup] = useState(false);
   const [showPositionEditor, setShowPositionEditor] = useState(false);
@@ -508,7 +528,8 @@ function Index() {
   // Toolbar on top, the menu rail (and its panel) on the left, the timeline at
   // the bottom; the 3D viewport takes exactly the space left, so no menu or
   // panel ever sits on top of the scene.
-  const viewportLeft = viewportMaximized ? 0 : RAIL_WIDTH + (activePanel ? SIDE_PANEL_WIDTH : 0);
+  const dockedPanel = activePanel && isWorkspacePanel(activePanel) && floatingPanels.includes(activePanel) && operationMode !== 'live' ? null : activePanel;
+  const viewportLeft = viewportMaximized ? 0 : RAIL_WIDTH + (dockedPanel ? SIDE_PANEL_WIDTH : 0);
   return (
     <div className="absolute inset-0 overflow-hidden bg-background" style={layoutVars}>
       <h1 className="sr-only">Editor 3D de shows profissionais de pirotecnia e drones — FX KONTROL</h1>
@@ -541,9 +562,22 @@ function Index() {
 
       {/* ─── Menu rail + side panel ──────────────── */}
       {!viewportMaximized && (
-        <EditorSideRail activePanel={activePanel} onSelect={setActivePanel}>
-          <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
+        <EditorSideRail activePanel={dockedPanel} onSelect={id => {
+          if (id && isWorkspacePanel(id) && floatingPanels.includes(id) && operationMode !== 'live') { focusFloating(id); setActivePanel(null); }
+          else setActivePanel(id);
+        }} onDetach={dockedPanel && isWorkspacePanel(dockedPanel) && operationMode !== 'live' ? () => detachPanel(dockedPanel) : undefined}>
+          <Suspense fallback={<PanelLoader />}>{dockedPanel ? renderPanelContent() : null}</Suspense>
         </EditorSideRail>
+      )}
+
+      {!viewportMaximized && operationMode !== 'live' && (
+        <div className="absolute z-40 pointer-events-none" style={{ top: 'var(--fxk-top-h)', bottom: 'var(--fxk-timeline-h)', left: RAIL_WIDTH, right: 0 }}>
+          {[...floatingPanels].sort().map(id => (
+            <WorkspaceWindow key={id} id={id} title={id === 'library' ? 'Biblioteca de efeitos' : 'Editor de cena'} order={floatingPanels.indexOf(id)} onFocus={() => focusFloating(id)} onDock={() => dockPanel(id)} onClose={() => closeFloating(id)}>
+              <Suspense fallback={<PanelLoader />}>{id === 'library' ? <EffectLibrary /> : <SceneEditorPanel onClose={() => closeFloating(id)} />}</Suspense>
+            </WorkspaceWindow>
+          ))}
+        </div>
       )}
 
       {/* ─── Layer 7: Timeline (Bottom, full width) ── */}

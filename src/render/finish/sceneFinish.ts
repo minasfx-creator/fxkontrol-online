@@ -179,3 +179,17 @@ export function studioSmokeOpacity(opacity: number): number {
   const value = Number.isFinite(opacity) ? opacity : 0.85;
   return 0.65 * Math.max(0, Math.min(1, value));
 }
+
+/** Rendering-only preferences. Never change scene or equipment coordinates. */
+export function visualGridStrength(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.25;
+}
+export function visualGridColor(value: string): string {
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : '#424b56';
+}
+export function visualFogRange(density: number, near: number, far: number): { near: number; far: number } | null {
+  if (!Number.isFinite(density) || density <= 0) return null;
+  const n = Number.isFinite(near) ? Math.max(0, Math.min(1e7, near)) : 25000;
+  const f = Number.isFinite(far) ? Math.max(0, Math.min(1e7, far)) : 300000;
+  return { near: n, far: Math.max(n + 1, f / Math.max(0.1, Math.min(1, density))) };
+}

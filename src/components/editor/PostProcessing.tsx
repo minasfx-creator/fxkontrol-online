@@ -48,7 +48,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec4 right  = texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0));
   
   vec4 sharpen = center * (1.0 + 4.0 * strength) - (top + bottom + left + right) * strength;
-  outputColor = clamp(sharpen, 0.0, 1.0);
+  // This pass precedes tone mapping; do not clip HDR highlights or modify alpha.
+  outputColor = vec4(max(sharpen.rgb, vec3(0.0)), center.a);
 }
 `;
 
