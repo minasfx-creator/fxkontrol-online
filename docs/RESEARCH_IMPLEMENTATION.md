@@ -86,3 +86,6 @@ Seção independente em Configurações com oito lâmpadas ilustrativas, botões
 
 ## Studio Clean — acabamento visual e modelos de cenário
 Novo preset visual não destrutivo para o ambiente, piso neutro, grade discreta, sem névoa de chão ou fumaça no preset. Novos projetos e reset usam piso neutro; opacidade de fumaça zero no perfil Performance. Presets anteriores continuam disponíveis. Modelos de cenário reutilizam materiais/geometrias GLTF sem clonagem incorreta de arrays, e alteração da URL permite recuperar a tentativa de importação. Proteção contra valores não finitos em bloom com teste. Sem alteração de trajetórias, cues, parâmetros físicos ou controle de equipamentos. CI e inspeção visual pendentes.
+
+## Workspace de edição visual
+Primeira etapa desktop: biblioteca e cena destacáveis, coexistência de janelas, arraste e redimensionamento por mouse ou teclado, reencaixe e fechamento. Geometria e lista de janelas persistidas localmente; área de janelas limitada entre barra superior e timeline. O workspace flutuante fica oculto no modo live e em viewport maximizado. Nenhuma alteração em lógica dos painéis, comandos, cues ou equipamentos. Quatro testes puros de layout. A reancoragem remonta o conteúdo do painel; preferências transitórias locais podem reiniciar. CI e teste visual pendentes.
