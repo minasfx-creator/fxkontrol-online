@@ -3,10 +3,12 @@
  * 
  * Now uses shared usePerfMetrics + pushGPUStats from the centralized hook.
  */
-import { useRef, useState, useCallback, forwardRef } from 'react';
+import { useRef, useState, useCallback, useEffect, forwardRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Activity } from 'lucide-react';
-import { pushGPUStats, usePerfMetrics, type PerfMetrics } from '@/hooks/usePerfMetrics';
+import { pushGPUStats, pushCanvasFrameTiming, usePerfMetrics, type PerfMetrics } from '@/hooks/usePerfMetrics';
+
+import { CanvasFrameSampler, isFreshCanvasTiming } from '@/lib/viewport/canvasFrameTiming';
 
 // ── Legacy types re-exported for backward compat ──
 export type PerfStats = PerfMetrics;
@@ -23,9 +25,27 @@ export const PerfCollector = forwardRef<any, { statsRef: React.MutableRefObject<
   const frames = useRef(0);
   const lastTime = useRef(performance.now());
 
+  const sampler = useRef(new CanvasFrameSampler());
+
+  useEffect(() => {
+    const reset = () => {
+      sampler.current.reset();
+      frames.current = 0;
+      lastTime.current = performance.now();
+      pushCanvasFrameTiming(undefined);
+    };
+    document.addEventListener('visibilitychange', reset);
+    return () => {
+      document.removeEventListener('visibilitychange', reset);
+      reset();
+    };
+  }, []);
+
   useFrame(() => {
+    if (document.hidden) return;
     frames.current++;
     const now = performance.now();
+    sampler.current.record(now);
     const delta = now - lastTime.current;
 
     if (delta >= 500) {
@@ -50,6 +70,7 @@ export const PerfCollector = forwardRef<any, { statsRef: React.MutableRefObject<
 
       // Feed centralized singleton
       pushGPUStats(gpuStats);
+      pushCanvasFrameTiming(sampler.current.summarize());
 
       frames.current = 0;
       lastTime.current = now;
@@ -77,14 +98,15 @@ export function PerformanceHUD({
     setVisible(v => !v);
   }, []);
 
-  const fpsColor = metrics.fps >= 55 ? 'text-green-400' : metrics.fps >= 30 ? 'text-yellow-400' : 'text-red-400';
+  const timing = isFreshCanvasTiming(metrics.canvasTiming, performance.now()) ? metrics.canvasTiming : undefined;
+  const fpsColor = !timing ? 'text-muted-foreground' : timing.fps >= 55 ? 'text-green-400' : timing.fps >= 30 ? 'text-yellow-400' : 'text-red-400';
 
   return (
     <>
       <button
         onClick={toggle}
         className="absolute top-3 right-16 bg-surface-1/80 text-muted-foreground border border-border/50 hover:text-foreground hover:bg-surface-2/80 px-2 py-1 rounded-sm transition-all"
-        title="Performance Stats"
+        title="Desempenho do viewport" aria-label="Desempenho do viewport" aria-expanded={visible}
       >
         <Activity className="w-3.5 h-3.5" />
       </button>
@@ -95,7 +117,10 @@ export function PerformanceHUD({
             <Activity className="w-3 h-3" /> FX Kontrol
           </div>
           <div className="space-y-0.5">
-            <Row label="FPS" value={metrics.fps} className={fpsColor} />
+            <Row label="FPS canvas" value={timing ? timing.fps.toFixed(1) : '—'} className={fpsColor} />
+            <Row label="Frame médio" value={timing ? timing.meanMs.toFixed(1) + ' ms' : '—'} />
+            <Row label="Frame p95" value={timing && timing.samples >= 10 ? timing.p95Ms.toFixed(1) + ' ms' : '—'} />
+            <Row label="Amostras" value={timing?.samples ?? 0} />
             <Row label="Draw Calls" value={metrics.drawCalls} />
             <Row label="Triangles" value={formatK(metrics.triangles)} />
             <Row label="Geometries" value={metrics.geometries} />

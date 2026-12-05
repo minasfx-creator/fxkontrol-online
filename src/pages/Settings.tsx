@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useProfile } from '@/hooks/useProfile';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,8 @@ import { Separator } from '@/components/ui/separator';
 import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
 import { BridgeSection } from '@/components/settings/BridgeSection';
+import { BluetoothCapabilitySection } from '@/components/settings/BluetoothCapabilitySection';
+import { VirtualDevicesSection } from '@/components/settings/VirtualDevicesSection';
 
 
 
@@ -26,6 +29,7 @@ export default function Settings() {
     bio: '',
   });
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (profile) {
@@ -40,9 +44,17 @@ export default function Settings() {
   }, [profile]);
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    await updateProfile(form);
-    setSaving(false);
+    try {
+      await updateProfile(form);
+    } catch {
+      toast.error('Não foi possível salvar o perfil. Tente novamente.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -56,6 +68,8 @@ export default function Settings() {
   const sections = [
     { id: 'perfil', label: 'Perfil' },
     { id: 'bridge', label: 'FXK Relay Bridge' },
+    { id: 'bluetooth', label: 'Bluetooth' },
+    { id: 'virtual-devices', label: 'Virtual Devices' },
     { id: 'sistema', label: 'Sistema' },
   ];
 
@@ -170,6 +184,14 @@ export default function Settings() {
       <section id="bridge" className="scroll-mt-16 space-y-2">
         <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</h2>
         <BridgeSection />
+      </section>
+
+      <section id="bluetooth" className="scroll-mt-16 space-y-2">
+        <BluetoothCapabilitySection />
+      </section>
+
+      <section id="virtual-devices" className="scroll-mt-16 space-y-2">
+        <VirtualDevicesSection />
       </section>
 
       <section id="sistema" className="scroll-mt-16 space-y-2">

@@ -2,6 +2,7 @@
  * Editor keyboard shortcuts — extracted from Index.tsx to reduce main chunk.
  */
 import { useEffect } from 'react';
+import { resolveViewportShortcut } from '@/lib/viewport/viewportShortcuts';
 import { useProjectStore } from '@/store/useProjectStore';
 import { toast } from 'sonner';
 import { claimKeyEvent, deleteSelection, duplicateSelection, insertCueAtPlayhead } from '@/lib/editorKeyActions';
@@ -34,18 +35,22 @@ export function useEditorKeyboardShortcuts(opts: ShortcutOptions) {
   // Shift+F: maximize the viewport · Escape: leave maximized
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if ((e.key === 'f' || e.key === 'F') && !e.shiftKey) {
-        e.preventDefault();
-        const hasSelection = useProjectStore.getState().selectedPositionIds.length > 0;
-        window.dispatchEvent(new Event(hasSelection ? 'viewport-frame-selection' : 'viewport-frame-all'));
-      } else if (e.key === 'F' && e.shiftKey && !activePanel) {
-        e.preventDefault();
-        setViewportMaximized(v => !v);
+      const action = resolveViewportShortcut(e, Boolean(activePanel), Boolean(document.pointerLockElement));
+      if (!action || !claimKeyEvent(e)) return;
+      if (action === 'cancel-view') {
+        window.dispatchEvent(new Event('viewport-cancel-animation'));
+        if (viewportMaximized) setViewportMaximized(() => false);
+        return;
       }
-      if (e.key === 'Escape' && viewportMaximized) {
-        setViewportMaximized(() => false);
+      e.preventDefault();
+      if (action === 'maximize') {
+        setViewportMaximized(v => !v);
+      } else if (action === 'frame-all') {
+        window.dispatchEvent(new Event('viewport-frame-all'));
+      } else {
+        const { selectedPositionIds, selectedPositionId } = useProjectStore.getState();
+        const hasSelection = selectedPositionIds.length > 0 || Boolean(selectedPositionId);
+        window.dispatchEvent(new Event(hasSelection ? 'viewport-frame-selection' : 'viewport-frame-all'));
       }
     };
     window.addEventListener('keydown', handler);

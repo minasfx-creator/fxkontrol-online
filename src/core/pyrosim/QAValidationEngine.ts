@@ -579,9 +579,10 @@ export class QAValidationEngine {
         const peaks = frames.map(f => f.peakLuminance);
         const means = frames.map(f => f.meanLuminance);
         const maxPeak = Math.max(...peaks);
-        const minMean = Math.min(...means.filter(m => m > 0.001));
-        const stops = minMean > 0 ? Math.log2(maxPeak / minMean) : 0;
-        const score = Math.min(stops / 10, 1.0); // 10 stops = perfect
+        const brightMeans = means.filter(m => m > 0.001);
+        const minMean = brightMeans.length > 0 ? Math.min(...brightMeans) : 0;
+        const stops = minMean > 0 && maxPeak > 0 ? Math.log2(maxPeak / minMean) : 0;
+        const score = Math.max(0, Math.min(stops / 10, 1.0)); // 10 stops = perfect
         return { score, notes: `${stops.toFixed(1)} stops dynamic range` };
       }
 

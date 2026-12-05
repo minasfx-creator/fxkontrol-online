@@ -36,6 +36,8 @@ import PyroEffect from '../pyro/PyroEffect';
 import BeamEffect from '../pyro/BeamEffect';
 import GasJetEffect, { type GasJetKind } from '../pyro/GasJetEffect';
 import WaterFountainEffect from '../pyro/WaterFountainEffect';
+import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
+import { burstGlowActive, studioSmokeOpacity } from '@/render/finish/sceneFinish';
 
 // ── Cue preparation ───────────────────────────────────────────────────
 
@@ -168,7 +170,7 @@ function cachedBatch(key: string, make: () => PyroBatch): PyroBatch {
 function PyroCue({ input, cacheKey, density, ...rest }: {
   input: PyroBuildInput; cacheKey: string; density: number;
   elapsed: number; position: [number, number, number]; wind: Wind2;
-  brightness: number; samples: number; waterY: number | null;
+  brightness: number; samples: number; waterY: number | null; smokeOpacity?: number;
 }) {
   const key = `${cacheKey}|${density}`;
   const batch = useMemo(() => cachedBatch(key, () => buildPyro({ ...input, density })), [key, input, density]);
@@ -208,8 +210,11 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
 
   const bursting = live.filter(e => {
     if (e.route.kind !== 'pyro' || e.route.burstAt < 0) return false;
-    const t = currentTime - e.start - e.route.burstAt;
-    return t >= 0 && t <= 3;
+    const burnSeconds = e.item.burnTimeOverride ?? shellBurnSeconds({
+      caliber: e.route.input.caliber,
+      pattern: e.effect.pattern,
+    });
+    return burstGlowActive(currentTime - e.start - e.route.burstAt, burnSeconds);
   }).length;
   useEffect(() => { onBurstCountChange?.(bursting); }, [onBurstCountChange, bursting]);
   useEffect(() => () => onBurstCountChange?.(0), [onBurstCountChange]);
@@ -227,6 +232,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
                 key={item.id} input={route.input} cacheKey={route.key} density={density}
                 elapsed={elapsed} position={pos} wind={wind} brightness={settings.effectBrightness}
                 samples={samples} waterY={waterY}
+                smokeOpacity={effect.type === 'firework' ? studioSmokeOpacity(settings.smokeOpacity) : 1}
               />
             );
           case 'gas':

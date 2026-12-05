@@ -39,9 +39,10 @@ function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, re
 }) {
   const preset = BURST_LAB_PRESETS[presetId];
   const c = preset.calibration;
+  const quality = getRenderQuality();
   return (
     <section data-side={side} data-progress={progress.toFixed(6)} className="relative h-[360px] min-h-[300px] md:h-[480px] flex-1 rounded-md border border-border overflow-hidden" aria-label={`Lado ${side}: ${preset.label}`}>
-      <Canvas camera={{ position: effect === 'comet' ? [0, 40, 120] : [0, 55, 110], fov: 50 }} gl={{ antialias: true, preserveDrawingBuffer: true }} dpr={[1, 1.5]}>
+      <Canvas camera={{ position: effect === 'comet' ? [0, 40, 120] : [0, 55, 110], fov: 50 }} gl={{ antialias: quality.antialias, preserveDrawingBuffer: true }} dpr={quality.dpr}>
         <color attach="background" args={['#050810']} />
         <ambientLight intensity={0.08} />
         <gridHelper args={[300, 30, '#0e2a33', '#0a1a20']} />
@@ -59,7 +60,7 @@ function Viewport({ presetId, side, pattern, caliber, progress, seed, paused, re
         />}
         <OrbitControls target={effect === 'comet' ? [0, 45, 0] : [0, 55, 0]} />
         {finish && <NightSkyDome />}
-        {finish && getRenderQuality().postFx !== 'none' && <PostProcessing activeBurstCount={progress > 0 && progress < 0.95 ? 1 : 0} quality={getRenderQuality().postFx} />}
+        {finish && quality.postFx !== 'none' && <PostProcessing activeBurstCount={progress > 0 && progress < 0.95 ? 1 : 0} quality={quality.postFx} />}
       </Canvas>
       <div className="absolute top-2 left-2 rounded bg-card/80 px-2 py-1 text-ds-caption ds-mono pointer-events-none">
         <div className="text-foreground font-semibold">{side} · {preset.label}</div>

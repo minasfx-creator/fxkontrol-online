@@ -73,8 +73,9 @@ export function generateRiskVolumes(
 
   // Drone corridor volumes from formations
   for (const f of droneFormations) {
-    const cx = f.points.reduce((s, p) => s + p.x, 0) / Math.max(1, f.points.length);
-    const cz = f.points.reduce((s, p) => s + p.z, 0) / Math.max(1, f.points.length);
+    if (f.points.length === 0) continue; // sem pontos → sem corredor (evita raio -Infinity)
+    const cx = f.points.reduce((s, p) => s + p.x, 0) / f.points.length;
+    const cz = f.points.reduce((s, p) => s + p.z, 0) / f.points.length;
     const maxR = Math.max(...f.points.map(p => Math.sqrt((p.x - cx) ** 2 + (p.z - cz) ** 2))) + DRONE_SAFETY_BUFFER;
 
     volumes.push({

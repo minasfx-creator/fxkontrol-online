@@ -128,6 +128,8 @@ export const KEYBINDING_LIST = [
   { key: 'Space', action: 'Play / Pause', category: 'Playback' },
   { key: 'F', action: 'Enquadrar seleção (ou todas as posições)', category: 'Viewport' },
   { key: 'Shift+F', action: 'Maximizar viewport', category: 'Viewport' },
+  { key: 'Home', action: 'Enquadrar toda a cena', category: 'Viewport' },
+  { key: 'Esc', action: 'Cancelar animação de câmera / sair de maximizado', category: 'Viewport' },
   { key: 'Arraste (esq.)', action: 'Seleção em área', category: 'Viewport' },
   { key: 'Shift+Arraste', action: 'Somar à seleção', category: 'Viewport' },
   { key: 'Clique', action: 'Selecionar posição', category: 'Viewport' },
