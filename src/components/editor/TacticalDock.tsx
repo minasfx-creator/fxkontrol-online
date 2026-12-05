@@ -3,19 +3,22 @@
  * viewport. Area selection needs no tool: drag on empty space.
  */
 import React from 'react';
-import { MousePointer2, Move, RotateCw, Maximize2, Plus, Axis3D, Magnet, Bomb, Focus } from 'lucide-react';
+import { MousePointer2, Move, RotateCw, Plus, Axis3D, Magnet, Bomb, Focus, Globe, Box } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useSceneStore } from '@/store/useSceneStore';
+import { useViewportStore } from '@/store/useViewportStore';
 import { useEffect, useCallback } from 'react';
 
-type DockTool = 'select' | 'translate' | 'rotate' | 'scale' | 'add';
+type DockTool = 'select' | 'translate' | 'rotate' | 'add';
+
+const SNAP_STEPS = [0.1, 0.5, 1, 5, 10];
+const fmtStep = (m: number) => (m >= 1 ? `${m} m` : `${Math.round(m * 100)} cm`);
 
 const TOOLS: { id: DockTool; icon: typeof Move; label: string; shortcut: string }[] = [
   { id: 'select', icon: MousePointer2, label: 'Selecionar — arraste para seleção em área', shortcut: 'V' },
   { id: 'translate', icon: Move, label: 'Mover', shortcut: 'W' },
   { id: 'rotate', icon: RotateCw, label: 'Girar', shortcut: 'E' },
-  { id: 'scale', icon: Maximize2, label: 'Escala', shortcut: 'R' },
   { id: 'add', icon: Plus, label: 'Adicionar posição', shortcut: 'A' },
 ];
 
@@ -26,12 +29,22 @@ export default React.memo(function TacticalDock() {
   const updateEnvironment = useSceneStore(s => s.updateEnvironment);
   const transformMode = env.positionTransformMode;
   const showAxes = env.showAxesHelper;
+  const space = useViewportStore(s => s.transformSpace);
+  const toggleSpace = useViewportStore(s => s.toggleTransformSpace);
+  const snap = useSceneStore(s => s.transformSnap);
+  const setSnap = useSceneStore(s => s.setTransformSnap);
+  // One snap step for the gizmo and the ground grid.
+  const cycleSnapStep = () => {
+    const idx = SNAP_STEPS.indexOf(snap.translateSnap);
+    const next = SNAP_STEPS[(idx + 1) % SNAP_STEPS.length];
+    setSnap({ translateSnap: next, enabled: true });
+    updateEnvironment({ gridSnapResolution: next });
+  };
 
   const activeTool: DockTool = (() => {
     if (editorMode === 'add-pyro' || editorMode === 'add-drone') return 'add';
     if (editorMode === 'select') {
       if (transformMode === 'rotate') return 'rotate';
-      if (transformMode === 'scale') return 'scale';
       if (transformMode === 'translate') return 'translate';
       return 'select';
     }
@@ -50,10 +63,6 @@ export default React.memo(function TacticalDock() {
       case 'rotate':
         setEditorMode('select');
         updateEnvironment({ positionTransformMode: 'rotate' });
-        break;
-      case 'scale':
-        setEditorMode('select');
-        updateEnvironment({ positionTransformMode: 'scale' });
         break;
       case 'add':
         setEditorMode('add-pyro');
@@ -156,21 +165,35 @@ export default React.memo(function TacticalDock() {
           <Axis3D className="w-4 h-4" />
         </button>
 
+        <div className="w-5 h-px bg-border/30 my-0.5" />
+
         <button
-          onClick={() => {
-            const snaps = [0.1, 0.5, 1, 5, 10];
-            const idx = snaps.indexOf(env.gridSnapResolution);
-            const next = snaps[(idx + 1) % snaps.length];
-            updateEnvironment({ gridSnapResolution: next });
-          }}
-          className="relative w-9 h-9 rounded-xl flex items-center justify-center transition-all text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/20 group"
-          title={`Snap: ${env.gridSnapResolution >= 1 ? `${env.gridSnapResolution}m` : `${env.gridSnapResolution * 100}cm`}`}
-          aria-label={`Grid snap: ${env.gridSnapResolution >= 1 ? `${env.gridSnapResolution}m` : `${env.gridSnapResolution * 100}cm`}`}
+          onClick={toggleSpace}
+          aria-pressed={space === 'local'}
+          className={cn(
+            "relative w-9 h-9 rounded-xl flex flex-col items-center justify-center transition-all group",
+            space === 'local' ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+          )}
+          title={`Eixos do gizmo: ${space === 'world' ? 'globais' : 'locais (direção da posição)'}`}
+          aria-label={`Eixos do gizmo: ${space === 'world' ? 'globais' : 'locais'}`}
+        >
+          {space === 'world' ? <Globe className="w-4 h-4" /> : <Box className="w-4 h-4" />}
+          <span className="text-[7px] font-semibold leading-none mt-0.5">{space === 'world' ? 'GLOBAL' : 'LOCAL'}</span>
+        </button>
+
+        <button
+          onClick={(e) => { if (e.shiftKey) cycleSnapStep(); else setSnap({ enabled: !snap.enabled }); }}
+          onContextMenu={(e) => { e.preventDefault(); cycleSnapStep(); }}
+          aria-pressed={snap.enabled}
+          className={cn(
+            "relative w-9 h-9 rounded-xl flex flex-col items-center justify-center transition-all group",
+            snap.enabled ? "bg-primary/15 text-primary" : "text-muted-foreground/60 hover:text-foreground hover:bg-muted/30"
+          )}
+          title={`Snap ${snap.enabled ? 'ligado' : 'desligado'}: ${fmtStep(snap.translateSnap)} / ${snap.rotateSnap}° — clique liga/desliga, botão direito troca o passo, Ctrl durante o arraste ignora`}
+          aria-label={`Snap ${snap.enabled ? 'ligado' : 'desligado'} (${fmtStep(snap.translateSnap)})`}
         >
           <Magnet className="w-4 h-4" />
-          <span className="absolute left-full ml-2 px-2 py-1 rounded-lg text-[9px] font-mono bg-popover border border-border/30 text-foreground opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap shadow-lg z-50">
-            {env.gridSnapResolution >= 1 ? `${env.gridSnapResolution}m` : `${env.gridSnapResolution * 100}cm`}
-          </span>
+          <span className="text-[7px] font-semibold leading-none mt-0.5 tabular-nums">{snap.enabled ? fmtStep(snap.translateSnap).replace(' ', '') : 'OFF'}</span>
         </button>
       </div>
     </div>

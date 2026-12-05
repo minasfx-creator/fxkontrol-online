@@ -7,6 +7,8 @@ import { create } from 'zustand';
 export type ViewportInteractionState = 'idle' | 'navigating' | 'transforming' | 'boxSelecting' | 'cameraAnimating';
 export type ViewPreset = 'perspective' | 'top' | 'front' | 'back' | 'left' | 'right' | 'iso';
 export type ProjectionMode = 'perspective' | 'orthographic';
+/** Gizmo axes: aligned to the world, or to the selected position's heading/pitch. */
+export type TransformSpace = 'world' | 'local';
 
 /** Standard view camera configs (distance from origin) */
 const VIEW_DISTANCE = 3000;
@@ -28,8 +30,10 @@ interface ViewportState {
   showAxes: boolean;
   showHelpers: boolean;
   showGround: boolean;
+  transformSpace: TransformSpace;
 
   // Actions
+  toggleTransformSpace: () => void;
   setInteractionState: (state: ViewportInteractionState) => void;
   setViewPreset: (preset: ViewPreset) => void;
   setProjection: (mode: ProjectionMode) => void;
@@ -51,6 +55,9 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
   showAxes: false,
   showHelpers: true,
   showGround: true,
+  transformSpace: 'world',
+
+  toggleTransformSpace: () => set(s => ({ transformSpace: s.transformSpace === 'world' ? 'local' : 'world' })),
 
   setInteractionState: (state) => set({ interactionState: state }),
 

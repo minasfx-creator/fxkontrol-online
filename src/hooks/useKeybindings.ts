@@ -1,7 +1,7 @@
 /**
  * useKeybindings — Professional keyboard shortcuts (Finale 3D standard)
- * Space: Play/Pause | Shift+R: Toggle Transform Mode | Delete: Remove selected
- * Ctrl+C/V: Copy/Paste cues | W/E/R: Transform modes | ?: Cheat Sheet
+ * Space: Play/Pause | W/E: Move/Rotate gizmo | Shift+R: alternate | Delete: Remove selected
+ * Ctrl+C/V: Copy/Paste cues | ?: Cheat Sheet
  */
 import { useEffect, useCallback } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -36,38 +36,21 @@ export function useKeybindings() {
       return;
     }
 
-    // ═══ W/E/R: Transform gizmo modes ═══
-    if (!ctrl && !shift) {
-      if (e.key === 'w' || e.key === 'W') {
+    // ═══ W / E: gizmo move / rotate (not while flying the camera with WASD) ═══
+    if (!ctrl && !e.altKey && !document.pointerLockElement) {
+      const setMode = (m: 'translate' | 'rotate') => {
         e.preventDefault();
-        useSceneStore.getState().updateEnvironment({ positionTransformMode: 'translate' });
-        toast.info('Gizmo: Move (W)');
+        useSceneStore.getState().updateEnvironment({ positionTransformMode: m });
+        if (useProjectStore.getState().editorMode !== 'select') useProjectStore.getState().setEditorMode('select');
+      };
+      if (!shift && (e.key === 'w' || e.key === 'W')) { setMode('translate'); return; }
+      if (!shift && (e.key === 'e' || e.key === 'E')) { setMode('rotate'); return; }
+      // Shift+R: alternate move / rotate
+      if (shift && (e.key === 'R' || e.key === 'r')) {
+        const cur = useSceneStore.getState().environment.positionTransformMode;
+        setMode(cur === 'rotate' ? 'translate' : 'rotate');
         return;
       }
-      if (e.key === 'e' || e.key === 'E') {
-        e.preventDefault();
-        useSceneStore.getState().updateEnvironment({ positionTransformMode: 'rotate' });
-        toast.info('Gizmo: Rotate (E)');
-        return;
-      }
-      if (e.key === 'r' || e.key === 'R') {
-        e.preventDefault();
-        useSceneStore.getState().updateEnvironment({ positionTransformMode: 'scale' });
-        toast.info('Gizmo: Scale (R)');
-        return;
-      }
-    }
-
-    // ═══ Shift+R: Toggle Transform Mode ═══
-    if (shift && (e.key === 'R' || e.key === 'r') && !ctrl) {
-      e.preventDefault();
-      const env = useSceneStore.getState().environment;
-      const modes = ['translate', 'rotate', 'scale'] as const;
-      const idx = modes.indexOf(env.positionTransformMode);
-      const next = modes[(idx + 1) % modes.length];
-      useSceneStore.getState().updateEnvironment({ positionTransformMode: next });
-      toast.info(`Transform: ${next}`);
-      return;
     }
 
     // ═══ Delete / Backspace: Remove selected (cues first, then positions) ═══
@@ -143,11 +126,21 @@ export function useKeybindings() {
 /** All keybindings for the cheat sheet */
 export const KEYBINDING_LIST = [
   { key: 'Space', action: 'Play / Pause', category: 'Playback' },
-  { key: 'F', action: 'Maximizar viewport', category: 'Viewport' },
-  { key: 'W', action: 'Gizmo: Move', category: 'Transform' },
-  { key: 'E', action: 'Gizmo: Rotate', category: 'Transform' },
-  { key: 'R', action: 'Gizmo: Scale', category: 'Transform' },
-  { key: 'Shift+R', action: 'Ciclar modo Transform', category: 'Transform' },
+  { key: 'F', action: 'Enquadrar seleção (ou todas as posições)', category: 'Viewport' },
+  { key: 'Shift+F', action: 'Maximizar viewport', category: 'Viewport' },
+  { key: 'Arraste (esq.)', action: 'Seleção em área', category: 'Viewport' },
+  { key: 'Shift+Arraste', action: 'Somar à seleção', category: 'Viewport' },
+  { key: 'Clique', action: 'Selecionar posição', category: 'Viewport' },
+  { key: 'Shift+Clique', action: 'Somar / tirar da seleção', category: 'Viewport' },
+  { key: 'Botão direito', action: 'Orbitar câmera', category: 'Viewport' },
+  { key: 'Meio / Shift+Dir.', action: 'Deslocar câmera (pan)', category: 'Viewport' },
+  { key: 'Roda', action: 'Zoom no cursor', category: 'Viewport' },
+  { key: 'Duplo clique', action: 'Foco no ponto', category: 'Viewport' },
+  { key: 'V', action: 'Ferramenta de seleção', category: 'Transform' },
+  { key: 'W', action: 'Gizmo: mover', category: 'Transform' },
+  { key: 'E', action: 'Gizmo: girar', category: 'Transform' },
+  { key: 'Shift+R', action: 'Alternar mover / girar', category: 'Transform' },
+  { key: 'Ctrl (arrastando)', action: 'Precisão: ignora o snap', category: 'Transform' },
   { key: 'I', action: 'Inserir cue no playhead', category: 'Editing' },
   { key: 'Delete', action: 'Remover seleção', category: 'Editing' },
   { key: 'Ctrl+D', action: 'Duplicar cues (ou posições)', category: 'Editing' },
@@ -155,7 +148,7 @@ export const KEYBINDING_LIST = [
   { key: 'Ctrl+C', action: 'Copiar cues', category: 'Editing' },
   { key: 'Ctrl+V', action: 'Colar cues no playhead', category: 'Editing' },
   { key: 'Ctrl+Z', action: 'Desfazer', category: 'Editing' },
-  { key: 'Ctrl+Shift+Z', action: 'Refazer', category: 'Editing' },
+  { key: 'Ctrl+Shift+Z / Ctrl+Y', action: 'Refazer', category: 'Editing' },
   { key: '?', action: 'Mostrar atalhos', category: 'System' },
   { key: 'Shift+0', action: 'Rotação 0° (palco)', category: 'Formação' },
   { key: 'Shift+1', action: 'Rotação 180° (audiência)', category: 'Formação' },
@@ -164,10 +157,4 @@ export const KEYBINDING_LIST = [
   { key: 'Shift+[  /  ]', action: 'Letter-spacing −/+ 1px', category: 'Formação' },
   { key: 'Alt+[  /  ]', action: 'Letter-spacing −/+ 5px', category: 'Formação' },
   { key: 'Ctrl+Alt+0', action: 'Reset transform', category: 'Formação' },
-  { key: 'Dbl-Click', action: 'Foco na posição 3D', category: 'Viewport' },
-  { key: 'Drag', action: 'Box Select', category: 'Viewport' },
-  { key: 'Shift+Click', action: 'Multi-Select', category: 'Viewport' },
-  { key: 'Scroll', action: 'Zoom', category: 'Viewport' },
-  { key: 'MMB Drag', action: 'Pan (Translação)', category: 'Viewport' },
-  { key: 'LMB Drag', action: 'Orbit (Rotação)', category: 'Viewport' },
 ];

@@ -21,6 +21,7 @@ import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewp
 import PositionTransformGizmo from './PositionTransformGizmo';
 import KeybindingCheatSheet, { KeybindingTrigger } from './KeybindingCheatSheet';
 import { useKeybindings } from '@/hooks/useKeybindings';
+import { useUndoKeyboard } from '@/hooks/useUndoKeyboard';
 import ViewportRulers from './ViewportRulers';
 import TrajectoryPaths from './TrajectoryPaths';
 import DroneChoreography from './DroneChoreography';
@@ -1558,6 +1559,7 @@ export default function SkyCanvas() {
   const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
   useKeybindings();
+  useUndoKeyboard();
   const editorMode = useProjectStore((s) => s.editorMode);
   // ── Memoized Zustand selectors (avoid inline getState in JSX) ──
   const lockPositions = useSceneStore((s) => s.environment.lockPositions);

@@ -64,7 +64,7 @@ export function useEditorKeyboardShortcuts(opts: ShortcutOptions) {
           else setShowPositionEditor(prev => !prev);
         }
       }
-      if (e.key === '?' && e.shiftKey) setShowShortcuts(prev => !prev);
+      // '?' opens the shortcut sheet (useKeybindings → KeybindingCheatSheet).
 
       if (!e.ctrlKey && !e.metaKey && !isEditing()) {
         if (e.key === '1') useProjectStore.getState().setSelectionMode('positions');

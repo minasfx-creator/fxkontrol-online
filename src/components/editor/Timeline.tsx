@@ -1302,17 +1302,7 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (claimKeyEvent(e)) deleteSelection();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) useTimelineHistory.getState().redo();
-        else useTimelineHistory.getState().undo();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        useTimelineHistory.getState().redo();
-        return;
-      }
+      // Ctrl+Z / Ctrl+Y: the editor-wide useUndoKeyboard walks the single history.
       if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
         e.preventDefault();
         if (claimKeyEvent(e)) duplicateSelection();

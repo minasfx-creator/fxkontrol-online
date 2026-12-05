@@ -21,12 +21,12 @@ export function useUndoKeyboard() {
       if (isUndo) {
         e.preventDefault();
         const { canUndo, undo } = useUndoStore.getState();
-        if (canUndo) { undo(); toast.info('Undo'); }
+        if (canUndo) { const label = undo(); toast.info(label ? `Desfeito: ${label}` : 'Desfeito'); }
       }
       if (isRedo) {
         e.preventDefault();
         const { canRedo, redo } = useUndoStore.getState();
-        if (canRedo) { redo(); toast.info('Redo'); }
+        if (canRedo) { const label = redo(); toast.info(label ? `Refeito: ${label}` : 'Refeito'); }
       }
     };
     window.addEventListener('keydown', handler);

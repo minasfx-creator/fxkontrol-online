@@ -9,6 +9,7 @@ import { useSceneStore } from '@/store/useSceneStore';
 import { useTerrainHeightCache } from '@/hooks/useTerrainHeightCache';
 import { useGeoPositionsTerrainSnap } from '@/hooks/useGeoPositionsTerrainSnap';
 import { useUndoStore } from '@/store/useUndoStore';
+import { isGizmoHot } from '@/lib/viewport/gizmoState';
 import { makeFountainNozzle } from '@/lib/fountainShow';
 import { useFountainPlacementStore } from '@/store/useFountainPlacementStore';
 import { useAddressingStore } from '@/store/useAddressingStore';
@@ -301,6 +302,8 @@ const Pin = forwardRef<THREE.Group, { position: Position; terrainY: number; onRi
 
   const onPointerDown = useCallback((e: any) => {
     if (editorMode !== 'select') return;
+    // A gizmo handle in front of the pin takes the press.
+    if (isGizmoHot()) return;
     e.stopPropagation();
 
     // Finale 3D: lock positions prevents dragging

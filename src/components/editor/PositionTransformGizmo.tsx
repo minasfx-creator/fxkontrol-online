@@ -1,20 +1,28 @@
 /**
- * PositionTransformGizmo — TransformControls attached to selected position
+ * PositionTransformGizmo — the move/rotate handles on the selected positions.
  *
- * v2 improvements (2026-05-23):
- *  - Snap from useSceneStore.transformSnap (translate: 1m, rotate: 15°)
- *  - Ctrl key temporarily disables snap during drag (precision mode)
- *  - World / Local space toggle via transformSpace in viewport store
- *  - Constant on-screen gizmo size (TransformControls scales with camera distance itself)
- *  - Coordinate overlay (Html) showing live XYZ / heading/pitch while dragging
- *  - Removed broken `object` prop — uses children-based auto-attachment (drei pattern)
- *  - LaunchDirectionHelper: cone now correctly offset by half its height
+ *  - One position: the handles sit on it, in world or local axes (the
+ *    viewport's transformSpace); rotate turns its heading and pitch.
+ *  - Several positions: one set of handles at their centre moves them all,
+ *    or turns them all about the vertical axis (each heading turns too).
+ *  - Each drag is one undo step (checkpoint when the drag starts).
+ *  - Snapping follows useSceneStore.transformSnap; holding Ctrl suspends it.
+ *  - Values that are not finite are refused, so a bad drag cannot corrupt
+ *    the show.
+ *  - While the pointer is on a handle, box selection and tap-to-select stand
+ *    aside (gizmoState), and the camera is frozen during the drag.
  */
-import { useRef, useEffect, useMemo, useState } from 'react';
+import { useRef, useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { TransformControls, Line, Html } from '@react-three/drei';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useSceneStore } from '@/store/useSceneStore';
-import { useViewportStore } from '@/store/useViewportStore';
+import { useViewportStore, type TransformSpace } from '@/store/useViewportStore';
+import { useUndoStore } from '@/store/useUndoStore';
+import { registerGizmo } from '@/lib/viewport/gizmoState';
+import {
+  centroid, isFiniteUpdate, normalizeHeading, rotateGroupY, translateGroup,
+  type GroupPoint, type PointUpdate,
+} from '@/lib/viewport/groupTransform';
 import * as THREE from 'three';
 
 // ── Snap threshold: Ctrl held → precision (no snap) ──────────────────
@@ -23,54 +31,81 @@ function useCtrlHeld() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.key === 'Control') setHeld(true); };
     const up   = (e: KeyboardEvent) => { if (e.key === 'Control') setHeld(false); };
+    const blur = () => setHeld(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
   }, []);
   return held;
 }
 
+/** Writes several position updates in one store change. */
+function applyUpdates(updates: PointUpdate[]) {
+  const safe = updates.filter(isFiniteUpdate);
+  if (safe.length === 0) return;
+  const byId = new Map(safe.map(u => [u.id, u]));
+  useProjectStore.setState(s => ({
+    positions: s.positions.map(p => {
+      const u = byId.get(p.id);
+      if (!u) return p;
+      const { id: _id, ...rest } = u;
+      return { ...p, ...rest };
+    }),
+  }));
+}
+
 export default function PositionTransformGizmo() {
   const selectedPositionId  = useProjectStore(s => s.selectedPositionId);
+  const selectedPositionIds = useProjectStore(s => s.selectedPositionIds);
   const positions           = useProjectStore(s => s.positions);
-  const updatePosition      = useProjectStore(s => s.updatePosition);
   const transformMode       = useSceneStore(s => s.environment.positionTransformMode);
   const lockPositions       = useSceneStore(s => s.environment.lockPositions);
   const transformSnap       = useSceneStore(s => s.transformSnap);
+  const space               = useViewportStore(s => s.transformSpace);
   const editorMode          = useProjectStore(s => s.editorMode);
 
-  const selectedPos = useMemo(
-    () => positions.find(p => p.id === selectedPositionId),
-    [positions, selectedPositionId],
-  );
+  const selected = useMemo(() => {
+    const ids = selectedPositionIds.length > 0 ? selectedPositionIds : selectedPositionId ? [selectedPositionId] : [];
+    const set = new Set(ids);
+    return positions.filter(p => set.has(p.id)) as GroupPoint[];
+  }, [positions, selectedPositionId, selectedPositionIds]);
 
   // While placing, every tap must create a position — hide the gizmo so its
   // handles neither cover the scene nor swallow placement taps.
   const isPlacing = editorMode === 'add-pyro' || editorMode === 'add-drone' || editorMode === 'add-fountain' || editorMode === 'add-waypoint';
-  if (!selectedPos || lockPositions || isPlacing) return null;
+  if (selected.length === 0 || lockPositions || isPlacing) return null;
 
   // 'scale' not meaningful for a launch position — fall back to translate
   const mode = transformMode === 'scale' ? 'translate' : transformMode;
+  const group = selected.length > 1;
 
   return (
     <>
       <PositionGizmoInner
-        key={selectedPos.id}
-        position={selectedPos}
+        key={group ? 'group' : selected[0].id}
+        points={selected}
         mode={mode}
+        space={group ? 'world' : space}
         snap={transformSnap}
-        onUpdate={(pos) => updatePosition(selectedPos.id, pos)}
       />
-      <LaunchDirectionHelper position={selectedPos} />
+      {!group && <LaunchDirectionHelper position={selected[0]} />}
     </>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────
-interface GizmoPosition {
-  id: string;
-  x: number; y: number; z: number;
-  heading: number; pitch: number;
+/** The part of three's TransformControls this component uses. */
+interface GizmoControls {
+  axis: string | null;
+  dragging: boolean;
+  object?: THREE.Object3D;
+  addEventListener(type: string, fn: (e: { value?: unknown }) => void): void;
+  removeEventListener(type: string, fn: (e: { value?: unknown }) => void): void;
 }
 
 interface SnapSettings {
@@ -80,59 +115,79 @@ interface SnapSettings {
 }
 
 function PositionGizmoInner({
-  position,
+  points,
   mode,
+  space,
   snap,
-  onUpdate,
 }: {
-  position: GizmoPosition;
+  points: GroupPoint[];
   mode: 'translate' | 'rotate';
+  space: TransformSpace;
   snap: SnapSettings;
-  onUpdate: (updates: Partial<GizmoPosition>) => void;
 }) {
   const groupRef            = useRef<THREE.Group>(null);
-  const controlsRef         = useRef<any>(null);
+  const controlsRef         = useRef<GizmoControls | null>(null);
   const setInteractionState = useViewportStore(s => s.setInteractionState);
   const ctrlHeld            = useCtrlHeld();
+  const group               = points.length > 1;
+  const single              = points[0];
 
-  // Live drag display
-  const [dragging, setDragging]   = useState(false);
-  const [liveCoords, setLiveCoords] = useState({ x: position.x, y: position.y, z: position.z });
-  const [liveRot, setLiveRot]     = useState({ heading: position.heading, pitch: position.pitch });
+  // Selection as it was when the current drag started.
+  const start = useRef<{ points: GroupPoint[]; pivot: { x: number; y: number; z: number } } | null>(null);
+  const latest = useRef(points);
+  latest.current = points;
 
-  // ── Sync group transform whenever position prop changes ─────────────
-  // IMPORTANT: skip while dragging so live onUpdate → store → prop round-trip
-  // doesn't teleport the gizmo mid-gesture ("jump" bug).
+  const pivot = group ? centroid(points) : { x: single.x, y: single.y ?? 0, z: single.z };
+  const [dragging, setDragging] = useState(false);
+  const [live, setLive] = useState<string[]>([]);
+  const [liveAt, setLiveAt] = useState(pivot);
+
+  // ── Place the handles on the selection (not during a drag: the store
+  // round-trip would teleport the gizmo mid-gesture) ──
+  const sig = points.map(p => `${p.id}:${p.x},${p.y},${p.z},${p.heading},${p.pitch}`).join('|');
   useEffect(() => {
-    if (!groupRef.current) return;
-    if (dragging) return;
-    groupRef.current.rotation.order = 'YXZ';
-    groupRef.current.position.set(position.x, position.y ?? 0, position.z);
-    groupRef.current.rotation.set(
-      THREE.MathUtils.degToRad(position.pitch ?? 0),
-      THREE.MathUtils.degToRad(position.heading ?? 0),
-      0,
-      'YXZ',
-    );
-  }, [position.x, position.y, position.z, position.heading, position.pitch, dragging]);
+    const g = groupRef.current;
+    if (!g || dragging) return;
+    const ps = latest.current;
+    const c = ps.length > 1 ? centroid(ps) : { x: ps[0].x, y: ps[0].y ?? 0, z: ps[0].z };
+    g.rotation.order = 'YXZ';
+    g.position.set(c.x, c.y, c.z);
+    if (ps.length > 1) g.rotation.set(0, 0, 0, 'YXZ');
+    else g.rotation.set(THREE.MathUtils.degToRad(ps[0].pitch ?? 0), THREE.MathUtils.degToRad(ps[0].heading ?? 0), 0, 'YXZ');
+    g.updateMatrixWorld();
+  }, [sig, dragging]);
 
-  // TransformControls already keeps a constant on-screen size (it scales its
-  // gizmo by camera distance internally). Scaling `size` by distance again made
-  // far-away positions show a gizmo up to 2.5x too large, covering the scene.
-  // Touch screens get slightly larger handles for fat-finger friendliness.
-  const gizmoSize = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 1.0 : 0.8;
+  // TransformControls keeps a constant on-screen size by itself; touch
+  // screens get slightly larger handles.
+  const gizmoSize = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 1.3 : 1.0;
 
-  // ── Dragging-changed: gate OrbitControls ────────────────────────────
+  // Let box selection / tap-to-select know when the pointer is on a handle.
+  useEffect(() => {
+    const c = controlsRef.current;
+    if (!c) return;
+    return registerGizmo(c);
+  }, []);
+
+  // ── Drag start/end: one undo step, freeze the camera ──
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
-    const onDraggingChanged = (event: any) => {
-      const isDragging: boolean = event.value;
+    const onDraggingChanged = (event: { value?: unknown }) => {
+      const isDragging = event.value === true;
       setDragging(isDragging);
       if (isDragging) {
+        const ps = latest.current.map(p => ({ ...p }));
+        const many = ps.length > 1;
+        useUndoStore.getState().checkpoint(
+          mode === 'translate' ? (many ? `Mover ${ps.length} posições` : 'Mover posição')
+                               : (many ? `Girar ${ps.length} posições` : 'Girar posição'),
+        );
+        start.current = { points: ps, pivot: many ? centroid(ps) : { x: ps[0].x, y: ps[0].y ?? 0, z: ps[0].z } };
+        setLive([]);
         setInteractionState('transforming');
         window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: true }));
       } else {
+        start.current = null;
         requestAnimationFrame(() => {
           setInteractionState('idle');
           window.dispatchEvent(new CustomEvent('gizmo-dragging', { detail: false }));
@@ -141,102 +196,91 @@ function PositionGizmoInner({
     };
     controls.addEventListener('dragging-changed', onDraggingChanged);
     return () => controls.removeEventListener('dragging-changed', onDraggingChanged);
-  }, [setInteractionState]);
+  }, [mode, setInteractionState]);
 
-  // ── objectChange: persist new position into store + live overlay ─────
+  // ── objectChange: write the new placement ──
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
     const onObjectChange = () => {
-      const obj = controls.object;
-      if (!obj) return;
+      const obj = controls.object as THREE.Object3D | undefined;
+      const s0 = start.current;
+      if (!obj || !s0) return;
+      setLiveAt({ x: obj.position.x, y: obj.position.y, z: obj.position.z });
+      if (s0.points.length > 1) {
+        if (mode === 'translate') {
+          const dx = obj.position.x - s0.pivot.x, dy = obj.position.y - s0.pivot.y, dz = obj.position.z - s0.pivot.z;
+          applyUpdates(translateGroup(s0.points, dx, dy, dz));
+          setLive([`ΔX ${dx.toFixed(2)} m`, `ΔY ${dy.toFixed(2)} m`, `ΔZ ${dz.toFixed(2)} m`]);
+        } else {
+          if (obj.rotation.order !== 'YXZ') obj.rotation.reorder('YXZ');
+          const angle = THREE.MathUtils.radToDeg(obj.rotation.y);
+          applyUpdates(rotateGroupY(s0.points, s0.pivot, angle));
+          setLive([`↻ ${normalizeHeading(angle).toFixed(1)}°`]);
+        }
+        return;
+      }
+      const id = s0.points[0].id;
       if (mode === 'translate') {
-        const nx = Math.round(obj.position.x * 100) / 100;
-        const ny = Math.round(obj.position.y * 100) / 100;
-        const nz = Math.round(obj.position.z * 100) / 100;
-        setLiveCoords({ x: nx, y: ny, z: nz });
-        onUpdate({ x: nx, y: ny, z: nz });
+        const x = Math.round(obj.position.x * 100) / 100;
+        const y = Math.round(obj.position.y * 100) / 100;
+        const z = Math.round(obj.position.z * 100) / 100;
+        applyUpdates([{ id, x, y, z }]);
+        setLive([`X ${x.toFixed(2)} m`, `Y ${y.toFixed(2)} m`, `Z ${z.toFixed(2)} m`]);
       } else {
-        // Ensure we read Euler in the same order we wrote (YXZ) — otherwise
-        // heading/pitch bleed into each other when both are non-zero.
+        // Read Euler in the order it was written (YXZ) so heading and pitch
+        // do not bleed into each other.
         if (obj.rotation.order !== 'YXZ') obj.rotation.reorder('YXZ');
-        let nh = THREE.MathUtils.radToDeg(obj.rotation.y);
-        let np = THREE.MathUtils.radToDeg(obj.rotation.x);
-        // Normalize heading to [-180, 180] and clamp pitch to [-90, 90]
-        nh = ((nh + 180) % 360 + 360) % 360 - 180;
-        np = Math.max(-90, Math.min(90, np));
-        nh = Math.round(nh * 10) / 10;
-        np = Math.round(np * 10) / 10;
-        setLiveRot({ heading: nh, pitch: np });
-        onUpdate({ heading: nh, pitch: np });
+        const heading = Math.round(normalizeHeading(THREE.MathUtils.radToDeg(obj.rotation.y)) * 10) / 10;
+        const pitch = Math.round(Math.max(-90, Math.min(90, THREE.MathUtils.radToDeg(obj.rotation.x))) * 10) / 10;
+        applyUpdates([{ id, heading, pitch }]);
+        setLive([`↻ ${heading.toFixed(1)}°`, `↑ ${pitch.toFixed(1)}°`]);
       }
     };
     controls.addEventListener('objectChange', onObjectChange);
     return () => controls.removeEventListener('objectChange', onObjectChange);
-  }, [mode, onUpdate]);
-
+  }, [mode]);
 
   // ── Effective snap values (Ctrl = precision override) ───────────────
-  const effectiveTranslateSnap = (!ctrlHeld && snap.enabled) ? snap.translateSnap : null;
-  const effectiveRotateSnap    = (!ctrlHeld && snap.enabled) ? snap.rotateSnap    : null;
+  const snapOn = !ctrlHeld && snap.enabled;
 
   return (
     <>
+      {/* The handles are attached to this group itself (not to a wrapper at
+          the world origin), so they sit on the selection and report its
+          real coordinates. */}
+      <group ref={groupRef} />
       <TransformControls
-        ref={controlsRef}
+        ref={controlsRef as never}
+        object={groupRef as unknown as MutableRefObject<THREE.Object3D>}
         mode={mode}
         size={gizmoSize}
-        space="world"
-        translationSnap={effectiveTranslateSnap ?? undefined}
-        rotationSnap={effectiveRotateSnap !== null ? THREE.MathUtils.degToRad(effectiveRotateSnap) : undefined}
-      >
-        <group ref={groupRef}>
-          {/* Invisible mesh — gizmo attachment target */}
-          <mesh visible={false}>
-            <boxGeometry args={[1, 1, 1]} />
-          </mesh>
-        </group>
-      </TransformControls>
+        space={space}
+        // Roll is not a property of a launch position; a group turns only
+        // about the vertical axis.
+        showX={!(mode === 'rotate' && group)}
+        showZ={mode !== 'rotate'}
+        translationSnap={snapOn ? snap.translateSnap : undefined}
+        rotationSnap={snapOn ? THREE.MathUtils.degToRad(snap.rotateSnap) : undefined}
+      />
 
-      {/* ── Live coordinate overlay while dragging ── */}
-      {dragging && (
-        <Html
-          position={[liveCoords.x, (liveCoords.y ?? 0) + 8, liveCoords.z]}
-          center
-          style={{ pointerEvents: 'none' }}
-        >
-
+      {/* ── Live values while dragging ── */}
+      {dragging && live.length > 0 && (
+        <Html position={[liveAt.x, liveAt.y + 8, liveAt.z]} center style={{ pointerEvents: 'none' }}>
           <div style={{
-            background: 'rgba(0,0,0,0.75)',
-            color: '#fff',
-            fontFamily: 'monospace',
-            fontSize: '11px',
-            padding: '4px 8px',
-            borderRadius: '4px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            whiteSpace: 'nowrap',
-            lineHeight: '1.6',
+            background: 'rgba(0,0,0,0.75)', color: '#fff', fontFamily: 'monospace', fontSize: '11px',
+            padding: '4px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.2)',
+            whiteSpace: 'nowrap', lineHeight: '1.6',
           }}>
-            {mode === 'translate' ? (
-              <>
-                <div style={{ color: '#ff5555' }}>X {liveCoords.x.toFixed(2)} m</div>
-                <div style={{ color: '#55ff55' }}>Y {liveCoords.y.toFixed(2)} m</div>
-                <div style={{ color: '#5588ff' }}>Z {liveCoords.z.toFixed(2)} m</div>
-                {ctrlHeld && <div style={{ color: '#ffaa00', fontSize: '10px' }}>⚡ Precisão</div>}
-                {snap.enabled && !ctrlHeld && (
-                  <div style={{ color: '#aaa', fontSize: '10px' }}>⊞ Snap {snap.translateSnap}m</div>
-                )}
-              </>
-            ) : (
-              <>
-                <div style={{ color: '#ffaa00' }}>↻ {liveRot.heading.toFixed(1)}°</div>
-                <div style={{ color: '#ff88cc' }}>↑ {liveRot.pitch.toFixed(1)}°</div>
-                {ctrlHeld && <div style={{ color: '#ffaa00', fontSize: '10px' }}>⚡ Precisão</div>}
-                {snap.enabled && !ctrlHeld && (
-                  <div style={{ color: '#aaa', fontSize: '10px' }}>⊞ Snap {snap.rotateSnap}°</div>
-                )}
-              </>
+            {group && <div style={{ color: '#aaa', fontSize: '10px' }}>{points.length} posições</div>}
+            {live.map(line => <div key={line}>{line}</div>)}
+            {ctrlHeld && <div style={{ color: '#ffaa00', fontSize: '10px' }}>Precisão (sem snap)</div>}
+            {snapOn && (
+              <div style={{ color: '#aaa', fontSize: '10px' }}>
+                Snap {mode === 'translate' ? `${snap.translateSnap} m` : `${snap.rotateSnap}°`}
+              </div>
             )}
+            {!group && <div style={{ color: '#aaa', fontSize: '10px' }}>{space === 'world' ? 'Global' : 'Local'}</div>}
           </div>
         </Html>
       )}

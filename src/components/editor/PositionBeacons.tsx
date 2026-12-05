@@ -19,6 +19,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '@/store/useProjectStore';
 import type { Position } from '@/types/projectTypes';
+import { isGizmoHot } from '@/lib/viewport/gizmoState';
 
 const COLORS: Record<string, string> = {
   pyro: '#FF6B35',
@@ -86,7 +87,7 @@ export function PositionBeaconsDriver() {
     const onUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6 || performance.now() - downAt > 600) return;
       const store = useProjectStore.getState();
-      if (store.editorMode !== 'select' || e.button !== 0) return;
+      if (store.editorMode !== 'select' || e.button !== 0 || isGizmoHot()) return;
       const rect = el.getBoundingClientRect();
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       let best: Beacon | null = null;

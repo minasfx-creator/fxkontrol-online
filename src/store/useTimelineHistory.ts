@@ -1,21 +1,22 @@
 import { create } from 'zustand';
 import { useProjectStore } from '@/store/useProjectStore';
-import type { TimelineItem, Position } from '@/types/projectTypes';
+import type { ProjectState } from '@/store/useProjectStore';
 
 /**
- * Undo/Redo do editor de timeline (criar, mover e reposicionar cues).
+ * The editor's single undo/redo history.
  *
- * Estratégia: snapshot imutável de `timelineItems` + `positions` (positions entram
- * porque criar/remover cue pode criar/orfanar posições). O snapshot é capturado
- * ANTES da mutação via `recordTimelineHistory(label)`.
+ * Every edit (cues on the timeline, positions moved with the gizmo or the
+ * inspector, fountains, trajectories, drone formations, camera keys) records
+ * a snapshot BEFORE it mutates, through `recordTimelineHistory(label)` or
+ * `useUndoStore.checkpoint()`. The toolbar, the timeline buttons and Ctrl+Z
+ * all walk this one list, so an undo always reverts the last thing done.
  *
- * Não persiste em disco — histórico é por sessão de edição.
+ * Not persisted: the history lives for the editing session.
  */
 
-export interface TimelineSnapshot {
-  timelineItems: TimelineItem[];
-  positions: Position[];
-}
+export type TimelineSnapshot = Pick<ProjectState,
+  'timelineItems' | 'positions' | 'trajectories' | 'droneFormations' | 'cameraKeyframes'
+>;
 
 export interface HistoryEntry {
   label: string;
@@ -40,17 +41,17 @@ interface TimelineHistoryState {
 
 function captureSnapshot(): TimelineSnapshot {
   const s = useProjectStore.getState();
-  return {
-    timelineItems: s.timelineItems.map((i) => ({ ...i })),
-    positions: s.positions.map((p) => ({ ...p })),
-  };
+  return structuredClone({
+    timelineItems: s.timelineItems,
+    positions: s.positions,
+    trajectories: s.trajectories,
+    droneFormations: s.droneFormations,
+    cameraKeyframes: s.cameraKeyframes,
+  });
 }
 
 function applySnapshot(snapshot: TimelineSnapshot) {
-  useProjectStore.setState({
-    timelineItems: snapshot.timelineItems.map((i) => ({ ...i })),
-    positions: snapshot.positions.map((p) => ({ ...p })),
-  });
+  useProjectStore.setState(structuredClone(snapshot));
 }
 
 export const useTimelineHistory = create<TimelineHistoryState>((set, get) => ({

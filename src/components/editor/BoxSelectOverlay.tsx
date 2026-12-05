@@ -15,6 +15,7 @@ import { create } from 'zustand';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useDisplayStore } from '@/store/useDisplayStore';
 import { beaconAt, visibleBeacons } from './PositionBeacons';
+import { isGizmoDragging, isGizmoHot } from '@/lib/viewport/gizmoState';
 
 export const useBoxSelectStore = create<{ touchBox: boolean; setTouchBox: (on: boolean) => void }>(set => ({
   touchBox: false,
@@ -42,7 +43,8 @@ export default function BoxSelectOverlay() {
       if (touchLike ? !useBoxSelectStore.getState().touchBox : (e.button !== 0 || e.altKey)) return;
       if (touchLike && !e.isPrimary) return;
       const r = canvas.getBoundingClientRect();
-      // Grabbing a position (to move it) is not a box.
+      // Grabbing a gizmo handle or a position (to move it) is not a box.
+      if (isGizmoHot()) return;
       if (beaconAt(e.clientX - r.left, e.clientY - r.top)) return;
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, additive: e.shiftKey || e.ctrlKey || e.metaKey, active: false };
       if (touchLike) setControls(true);
@@ -51,6 +53,14 @@ export default function BoxSelectOverlay() {
     const onMove = (e: PointerEvent) => {
       const d = drag.current;
       if (!d || e.pointerId !== d.id) return;
+      // A touch can land on a handle before the gizmo knows it (no hover):
+      // once the gizmo drags, this was never a box.
+      if (isGizmoDragging()) {
+        drag.current = null;
+        setControls(false);
+        setRect(null);
+        return;
+      }
       if (!d.active) {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DEAD_ZONE) return;
         d.active = true;
