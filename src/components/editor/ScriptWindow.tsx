@@ -151,7 +151,15 @@ export default function ScriptWindow() {
   const [columnWidths, setColumnWidths] = useState<Record<ColumnKey, number>>(() => {
     try {
       const saved = localStorage.getItem('fxk-script-col-widths');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const widths = { ...DEFAULT_WIDTHS };
+        for (const key of COLUMN_KEYS) {
+          const value = parsed?.[key];
+          if (typeof value === 'number' && Number.isFinite(value)) widths[key] = Math.min(1200, Math.max(20, value));
+        }
+        return widths;
+      }
     } catch {}
     return { ...DEFAULT_WIDTHS };
   });
@@ -159,32 +167,40 @@ export default function ScriptWindow() {
   const [hiddenColumns, setHiddenColumns] = useState<Set<ColumnKey>>(() => {
     try {
       const saved = localStorage.getItem('fxk-script-hidden-cols');
-      if (saved) return new Set(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return new Set<ColumnKey>(COLUMN_KEYS.filter(key => key !== 'cue' && key !== 'actions' && parsed.includes(key)));
+      }
     } catch {}
     return new Set<ColumnKey>();
   });
 
   // Persist column widths
   useEffect(() => {
-    localStorage.setItem('fxk-script-col-widths', JSON.stringify(columnWidths));
+    try { localStorage.setItem('fxk-script-col-widths', JSON.stringify(columnWidths)); } catch { /* preferences unavailable */ }
   }, [columnWidths]);
 
   useEffect(() => {
-    localStorage.setItem('fxk-script-hidden-cols', JSON.stringify([...hiddenColumns]));
+    try { localStorage.setItem('fxk-script-hidden-cols', JSON.stringify([...hiddenColumns])); } catch { /* preferences unavailable */ }
   }, [hiddenColumns]);
 
   // Column resize drag handler
   const resizingCol = useRef<{ key: ColumnKey; startX: number; startW: number } | null>(null);
 
+  const resizeCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => resizeCleanup.current?.(), []);
+
   const handleResizeStart = useCallback((key: ColumnKey, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    resizeCleanup.current?.();
+    const previousCursor = document.body.style.cursor;
     resizingCol.current = { key, startX: e.clientX, startW: columnWidths[key] };
 
     const handleMove = (me: MouseEvent) => {
       if (!resizingCol.current) return;
       const delta = me.clientX - resizingCol.current.startX;
-      const newW = Math.max(20, resizingCol.current.startW + delta);
+      const newW = Math.min(1200, Math.max(20, resizingCol.current.startW + delta));
       setColumnWidths(prev => ({ ...prev, [resizingCol.current!.key]: newW }));
     };
 
@@ -192,9 +208,13 @@ export default function ScriptWindow() {
       resizingCol.current = null;
       document.removeEventListener('mousemove', handleMove);
       document.removeEventListener('mouseup', handleUp);
-      document.body.style.cursor = '';
+      window.removeEventListener('blur', handleUp);
+      document.body.style.cursor = previousCursor;
+      resizeCleanup.current = null;
     };
 
+    resizeCleanup.current = handleUp;
+    window.addEventListener('blur', handleUp);
     document.body.style.cursor = 'col-resize';
     document.addEventListener('mousemove', handleMove);
     document.addEventListener('mouseup', handleUp);
@@ -907,9 +927,11 @@ export default function ScriptWindow() {
           <button
             onClick={() => setShowColumnMenu(!showColumnMenu)}
             className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-muted-foreground hover:text-foreground transition-colors"
-            title="Show/hide columns"
+            type="button"
+            aria-expanded={showColumnMenu}
+            title="Mostrar ou ocultar colunas"
           >
-            Cols ▾
+            Colunas ▾
           </button>
           {showColumnMenu && (
             <div className="absolute right-0 top-full mt-1 z-50 min-w-[140px] max-h-[240px] overflow-y-auto rounded-md border border-border/60 bg-popover/95 p-1 shadow-lg backdrop-blur-sm">
@@ -932,7 +954,7 @@ export default function ScriptWindow() {
                   onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); }}
                   className="text-[8px] text-primary px-2 py-0.5 w-full text-left hover:bg-accent/30 rounded"
                 >
-                  Reset All
+                  Restaurar layout
                 </button>
               </div>
             </div>
