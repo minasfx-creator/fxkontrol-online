@@ -169,3 +169,12 @@ export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualit
     starCountMultiplier: 1, particleMultiplier: 1, smokeMultiplier: 1, performanceMin: 0.5,
   };
 }
+
+/** Display-only opacity for atmospheric smoke in the Studio preview.
+ *  Normalizes the existing scene slider; never changes emission, timing,
+ *  geometry, physical parameters or any equipment state.
+ */
+export function studioSmokeOpacity(opacity: number): number {
+  const value = Number.isFinite(opacity) ? opacity : 0.85;
+  return 0.65 * Math.max(0, Math.min(1, value));
+}

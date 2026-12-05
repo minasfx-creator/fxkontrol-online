@@ -63,3 +63,6 @@ Preferência: interface sóbria, grafite e aço, contraste legível, sem emojis 
 
 ## UX — correção de orientação de modelos cenográficos importados
 SiteModelRenderer gravava X/Y/Z mas renderizava apenas Y. Corrigida a conversão para os três eixos. O vínculo do TransformControls usa referência de grupo em estado para também montar quando o modelo já nasce selecionado; a atualização ignora valores não finitos e escala não positiva. Três testes de conversão visual adicionados. Escopo restrito a meshes de cenário importadas, não altera ângulos de lançamento, dispositivos, trajetórias ou comandos reais. CI e teste interativo pendentes.
+
+## Acabamento visual — fumaça no Studio
+A opacidade da fumaça desenhada pelo shader matte não respondia ao ajuste Smoke Opacity. Nesta revisão o controle existente alimenta apenas a composição visual de fumaça da prévia de fogos na timeline: 0 a 0,65 de multiplicador de alpha, com 0,5525 no ajuste padrão 0,85. Não é uma medição de quantidade real de fumaça. As demais partículas, máquinas de efeitos dedicadas, dados, duração, geometria, dispositivos e lógica operacional não foram alterados. Três testes unitários verificam limites e entradas inválidas. A aparência final depende da composição de múltiplas camadas e precisa ser validada visualmente; CI desta revisão pendente.

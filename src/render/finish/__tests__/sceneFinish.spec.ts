@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bloomFinish, burstGlowActive, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
+import { bloomFinish, burstGlowActive, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality, studioSmokeOpacity } from '../sceneFinish';
 import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
 
 describe('sceneFinish — phone quality', () => {
@@ -92,5 +92,22 @@ describe('sceneFinish — invalid sky settings', () => {
   it('keeps valid boundary settings clamped', () => {
     expect(nightSkyColorAt(10, 10, 10)).toEqual(nightSkyColorAt(1, 2, 1));
     expect(nightSkyColorAt(-10, -1, -1)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('sceneFinish — Studio smoke compositing', () => {
+  it('reduces default display opacity while preserving slider response', () => {
+    expect(studioSmokeOpacity(0.85)).toBeCloseTo(0.5525);
+    expect(studioSmokeOpacity(0.5)).toBeLessThan(studioSmokeOpacity(0.85));
+  });
+  it('respects zero and clamps out-of-range values', () => {
+    expect(studioSmokeOpacity(0)).toBe(0);
+    expect(studioSmokeOpacity(-1)).toBe(0);
+    expect(studioSmokeOpacity(2)).toBeCloseTo(0.65);
+  });
+  it('recovers from invalid settings', () => {
+    for (const invalid of [NaN, Infinity, -Infinity]) {
+      expect(studioSmokeOpacity(invalid)).toBe(studioSmokeOpacity(0.85));
+    }
   });
 });
