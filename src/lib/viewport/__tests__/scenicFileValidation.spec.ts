@@ -15,6 +15,11 @@ describe('scenic file admission', () => {
     expect(await inspectScenicFile(new Blob([JSON.stringify(model)]),'gltf')).toBeNull();
     expect(await inspectScenicFile(new Blob([JSON.stringify({...model,images:[{uri:'texture.png'}]})]),'gltf')).not.toBeNull();
   });
+  it('reads glTF through FileReader when modern Blob APIs are absent', async () => {
+    const blob = new Blob([JSON.stringify({asset:{version:'2.0'}})]);
+    Object.defineProperty(blob, 'text', {value:undefined});
+    expect(await inspectScenicFile(blob, 'gltf')).toBeNull();
+  });
   it('checks GLB magic, declared length and JSON chunk type', async () => {
     const bytes=new ArrayBuffer(24), view=new DataView(bytes);
     [0x46546c67,2,24,4,0x4e4f534a].forEach((v,i)=>view.setUint32(i*4,v,true));

@@ -52,3 +52,11 @@ export function makeScenicGltf(asset: ScenicAsset) {
     accessors:[{bufferView:0,componentType:5126,count:24,type:'VEC3',min:[-.5,-.5,-.5],max:[.5,.5,.5]},{bufferView:1,componentType:5126,count:24,type:'VEC3'},{bufferView:2,componentType:5123,count:36,type:'SCALAR'}],
   };
 }
+
+/** Catalog search is restricted to the descriptive, decorative asset metadata. */
+export function filterScenicAssets(query: string, category: string): ScenicAsset[] {
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const q = normalize(query);
+  return SCENIC_STARTER_ASSETS.filter(asset => (category === 'all' || asset.category === category) &&
+    normalize(asset.name + ' ' + asset.category).includes(q));
+}
