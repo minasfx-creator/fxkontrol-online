@@ -3,7 +3,7 @@
  * Glassmorphism FUI style, grip handle, minimize, bounds checking, auto-dodge
  */
 import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
-import { GripVertical, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
 
@@ -26,7 +26,7 @@ function getStoredPos(id: string, fallback: { x: number; y: number }) {
     const raw = localStorage.getItem(`dfp-${id}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return parsed;
+      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) return { x: parsed.x, y: parsed.y };
     }
   } catch {}
   return fallback;
@@ -58,6 +58,7 @@ export default function DraggableFloatingPanel({
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const dragOffset = useRef({ x: 0, y: 0 });
+  const activePointer = useRef<number | null>(null);
 
   // Register/unregister panel in static map
   useEffect(() => {
@@ -71,50 +72,61 @@ export default function DraggableFloatingPanel({
     };
     update();
     return () => { panelRegistry.delete(panelId); };
-  }, [panelId, pos]);
+  }, [panelId, pos, minimized]);
 
   const clamp = useCallback((x: number, y: number) => {
     const el = panelRef.current;
     const w = el?.offsetWidth ?? 48;
     const h = el?.offsetHeight ?? 48;
     const snap = 8;
-    const maxY = window.innerHeight - h - bottomOffset;
-    let cx = Math.max(0, Math.min(window.innerWidth - w, x));
+    const maxY = Math.max(0, window.innerHeight - h - bottomOffset);
+    const maxX = Math.max(0, window.innerWidth - w);
+    let cx = Math.max(0, Math.min(maxX, x));
     let cy = Math.max(0, Math.min(maxY, y));
     if (cx < snap) cx = 0;
     if (cy < snap) cy = 0;
-    if (cx > window.innerWidth - w - snap) cx = window.innerWidth - w;
+    if (cx > maxX - snap) cx = maxX;
     if (cy > maxY - snap) cy = maxY;
     return { x: cx, y: cy };
   }, [bottomOffset]);
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if (activePointer.current !== null || e.button !== 0 || (e.target as Element).closest('button')) return;
     e.preventDefault();
     e.stopPropagation();
+    activePointer.current = e.pointerId;
     setDragging(true);
     haptics.dragStart();
     dragOffset.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
   }, [pos]);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragging) return;
+    if (activePointer.current !== e.pointerId) return;
     const newPos = clamp(e.clientX - dragOffset.current.x, e.clientY - dragOffset.current.y);
     setPos(newPos);
-  }, [dragging, clamp]);
+  }, [clamp]);
 
   const onPointerUp = useCallback((e: React.PointerEvent) => {
-    if (!dragging) return;
+    if (activePointer.current !== e.pointerId) return;
+    activePointer.current = null;
     setDragging(false);
     haptics.dragEnd();
-    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const raw = clamp(e.clientX - dragOffset.current.x, e.clientY - dragOffset.current.y);
     const el = panelRef.current;
     const final = dodgeCollisions(panelId, raw.x, raw.y, el?.offsetWidth ?? 48, el?.offsetHeight ?? 48);
     const clamped = clamp(final.x, final.y);
     setPos(clamped);
     try { localStorage.setItem(`dfp-${panelId}`, JSON.stringify(clamped)); } catch {}
-  }, [dragging, clamp, panelId]);
+  }, [clamp, panelId]);
+
+  const onPointerCancel = useCallback((e: React.PointerEvent) => {
+    if (activePointer.current !== e.pointerId) return;
+    activePointer.current = null;
+    setDragging(false);
+    haptics.dragEnd();
+  }, []);
 
   const handleMinimize = useCallback(() => {
     haptics.panelToggle();
@@ -123,23 +135,28 @@ export default function DraggableFloatingPanel({
 
   // Recalculate bounds on resize
   useEffect(() => {
-    const handler = () => setPos(prev => clamp(prev.x, prev.y));
+    const handler = () => setPos(prev => {
+      const next = clamp(prev.x, prev.y);
+      return next.x === prev.x && next.y === prev.y ? prev : next;
+    });
+    handler();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handler) : null;
+    if (panelRef.current) observer?.observe(panelRef.current);
     window.addEventListener('resize', handler);
-    return () => window.removeEventListener('resize', handler);
+    return () => { window.removeEventListener('resize', handler); observer?.disconnect(); };
   }, [clamp]);
 
   return (
     <div
       ref={panelRef}
       className={cn(
-        "fixed z-40 flex flex-col items-center transition-all duration-150",
+        "fixed z-40 flex flex-col items-center transition-opacity duration-150",
         dragging && "select-none scale-[1.02]",
         className
       )}
       style={{
         left: pos.x,
         top: pos.y,
-        touchAction: 'none',
         opacity: dragging ? 1 : 0.88,
       }}
     >
@@ -152,9 +169,12 @@ export default function DraggableFloatingPanel({
           dragging && "ring-1 ring-[hsl(var(--fxk-cyan)/0.4)] shadow-[0_0_12px_hsl(var(--fxk-cyan)/0.15)] scale-105",
           "transition-all duration-200"
         )}
+        style={{ touchAction: 'none' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onPointerCancel}
       >
         {/* 3-dot drag indicator */}
         <div className="flex gap-[3px]">
@@ -164,6 +184,9 @@ export default function DraggableFloatingPanel({
         </div>
         {minimizable && (
           <button
+            type="button"
+            aria-label={minimized ? 'Expandir painel' : 'Minimizar painel'}
+            aria-expanded={!minimized}
             onClick={handleMinimize}
             className="ml-1 text-muted-foreground/40 hover:text-muted-foreground transition-colors p-0.5"
           >
