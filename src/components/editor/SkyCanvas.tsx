@@ -473,6 +473,20 @@ function SkyGradientFallback() {
 
 const SHADOW_MAP_SIZES: Record<string, number> = { low: 1024, medium: 2048, high: 4096, ultra: 8192 };
 
+/** Optional neutral work lights: viewport only, never persisted with the show. */
+function EditorWorkLights() {
+  const playing = useProjectStore(s => s.isPlaying);
+  const presentation = useSceneStore(s => s.settings.presentationMode);
+  if (playing || presentation) return null;
+  return (
+    <>
+      <hemisphereLight args={['#e2ecff', '#b0a59b', 1.25]} />
+      <directionalLight position={[30, 65, 45]} intensity={2} color="#fff5e8" />
+      <directionalLight position={[-35, 25, -40]} intensity={0.8} color="#e5edff" />
+    </>
+  );
+}
+
 function SceneLighting() {
   const { scene } = useThree();
   const s = useSceneStore(st => st.settings);
@@ -1438,6 +1452,8 @@ function SiteModelTransformToolbar() {
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], [contenteditable="true"]')))) return;
       if (e.key === 'Escape' && selectedId) {
         selectModel(null);
       }
@@ -1641,6 +1657,7 @@ export default function SkyCanvas() {
   const environment = useSceneStore(st => st.environment);
   const google3DTilesEnabled = useSceneStore(st => st.settings.google3DTilesEnabled);
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
+  const [editorWorkLight, setEditorWorkLight] = useState(false);
   const presentationMode = useSceneStore(st => st.settings.presentationMode);
   // MissionSetupOverlay removed — scene loads immediately
 
@@ -1857,6 +1874,7 @@ export default function SkyCanvas() {
         <HardeningWatchdog />
         <FXKQualityController />
         <SceneLighting />
+        {editorWorkLight && !google3DTilesEnabled && <EditorWorkLights />}
         <GeoTimeOfDaySync />
         <Suspense fallback={null}>
           <AdaptiveExposureController />
@@ -2098,6 +2116,20 @@ export default function SkyCanvas() {
 
       {/* Site Model Transform Toolbar */}
       <SiteModelTransformToolbar />
+      {!google3DTilesEnabled && !presentationMode && (
+        <button
+          type="button"
+          aria-pressed={editorWorkLight}
+          title="Luz auxiliar de edição. Desligada automaticamente durante a reprodução."
+          onClick={() => setEditorWorkLight(value => !value)}
+          className={cn(
+            'absolute right-14 top-3 z-30 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm',
+            editorWorkLight ? 'bg-primary text-primary-foreground border-primary' : 'bg-card/90 text-muted-foreground border-border/40 hover:text-foreground'
+          )}
+        >
+          {editorWorkLight ? 'Luz edição: ON' : 'Luz edição: OFF'}
+        </button>
+      )}
 
       {/* Debug overlay toggle + panel */}
       {!isMobile && showDebugOverlay && <RenderDebugPanel />}
