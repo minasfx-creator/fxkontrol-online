@@ -8,6 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
 import { BridgeSection } from '@/components/settings/BridgeSection';
+import { BluetoothCapabilitySection } from '@/components/settings/BluetoothCapabilitySection';
 
 
 
@@ -56,6 +57,7 @@ export default function Settings() {
   const sections = [
     { id: 'perfil', label: 'Perfil' },
     { id: 'bridge', label: 'FXK Relay Bridge' },
+    { id: 'bluetooth', label: 'Bluetooth' },
     { id: 'sistema', label: 'Sistema' },
   ];
 
@@ -170,6 +172,10 @@ export default function Settings() {
       <section id="bridge" className="scroll-mt-16 space-y-2">
         <h2 className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/60 px-1">§ FXK Relay Bridge</h2>
         <BridgeSection />
+      </section>
+
+      <section id="bluetooth" className="scroll-mt-16 space-y-2">
+        <BluetoothCapabilitySection />
       </section>
 
       <section id="sistema" className="scroll-mt-16 space-y-2">
