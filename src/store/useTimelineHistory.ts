@@ -107,3 +107,14 @@ export const useTimelineHistory = create<TimelineHistoryState>((set, get) => ({
 export function recordTimelineHistory(label: string) {
   useTimelineHistory.getState().record(label);
 }
+
+// Undo never crosses from one show into another: switching to a different
+// project drops the history (a first save, which only gives the open show
+// its id, keeps it).
+let historyProject = useProjectStore.getState().projectId;
+useProjectStore.subscribe((s) => {
+  if (s.projectId === historyProject) return;
+  const previous = historyProject;
+  historyProject = s.projectId;
+  if (previous !== null) useTimelineHistory.getState().clear();
+});

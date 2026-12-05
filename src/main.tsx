@@ -84,7 +84,7 @@ if (isPreviewHost || isInIframe || isElectron) {
   // Unregister any stale service workers in preview/iframe contexts
   navigator.serviceWorker?.getRegistrations().then((registrations) => {
     registrations.forEach((r) => r.unregister());
-  });
+  }).catch(() => { /* no service workers on this origin (e.g. the desktop app) */ });
 } else {
   // Production: register PWA service worker
   import("virtual:pwa-register").then(({ registerSW }) => {

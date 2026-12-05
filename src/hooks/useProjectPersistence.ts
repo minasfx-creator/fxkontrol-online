@@ -3,19 +3,42 @@ import { supabase } from '@/integrations/supabase/client';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
-import type { TimelineItem } from '@/types/projectTypes';
+import { useTimelineHistory } from '@/store/useTimelineHistory';
+import { rowsToShow, showToRows } from '@/lib/persistence/showRows';
+import { AUDIO_SIGNED_URL_SECONDS, audioStoragePath, audioToStore } from '@/lib/persistence/audioRef';
 import { cueProgrammingToJson, cueProgrammingFromJson } from '@/lib/pyroEquipment';
 
-/** Cue fields stored in their own columns; everything else goes in `extra`. */
-const TIMELINE_COLUMNS = new Set(['id', 'effectId', 'startTime', 'trackIndex', 'position', 'positionId', 'positionName', 'notes']);
+/* eslint-disable @typescript-eslint/no-explicit-any -- the generated table types predate the extra columns */
+type Table = 'positions' | 'timeline_items' | 'trajectories';
+const CHUNK = 200;
+/** Warnings about data the database cannot hold yet: once per session. */
+const warnedOnce = new Set<string>();
 
-function timelineExtra(item: TimelineItem): Record<string, unknown> | null {
-  const extra: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(item)) {
-    if (!TIMELINE_COLUMNS.has(k) && v !== undefined) extra[k] = v;
+/** Upserts rows; without an `extra` column, saves the core columns and says so. */
+async function upsertRows(table: Table, rows: Array<Record<string, unknown>>): Promise<{ error: { message: string } | null; droppedExtra: boolean }> {
+  if (rows.length === 0) return { error: null, droppedExtra: false };
+  let { error } = await supabase.from(table).upsert(rows as any);
+  let droppedExtra = false;
+  if (isMissingExtraColumn(error) && rows.some(r => 'extra' in r)) {
+    ({ error } = await supabase.from(table).upsert(rows.map(({ extra: _x, ...core }) => core) as any));
+    droppedExtra = !error && rows.some(r => r.extra);
   }
-  return Object.keys(extra).length ? extra : null;
+  return { error, droppedExtra };
 }
+
+/** Deletes the project's rows whose id is not in `keep`. */
+async function deleteStale(table: Table, projectId: string, keep: string[]): Promise<{ message: string } | null> {
+  const { data, error } = await supabase.from(table).select('id').eq('project_id', projectId);
+  if (error) return error;
+  const keepSet = new Set(keep);
+  const stale = (data ?? []).map((r: { id: string }) => r.id).filter(id => !keepSet.has(id));
+  for (let i = 0; i < stale.length; i += CHUNK) {
+    const { error: e } = await supabase.from(table).delete().in('id', stale.slice(i, i + CHUNK));
+    if (e) return e;
+  }
+  return null;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** True when the database has no `extra` column yet (migration not applied). */
 function isMissingExtraColumn(error: { message?: string; code?: string } | null): boolean {
@@ -30,7 +53,7 @@ function isMissingExtraColumn(error: { message?: string; code?: string } | null)
 export function useProjectPersistence() {
   const { user } = useAuth();
   const lastSavedRef = useRef<string>('');
-  const lastSavedStateRef = useRef<{ items: unknown; positions: unknown; name: string; duration: number }>({ items: null, positions: null, name: '', duration: 0 });
+  const lastSavedStateRef = useRef<{ items: unknown; positions: unknown; trajectories?: unknown; name: string; duration: number }>({ items: null, positions: null, name: '', duration: 0 });
   const autoSaveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const saveProject = useCallback(async () => {
@@ -43,10 +66,13 @@ export function useProjectPersistence() {
       audioUrl, bpm, playbackSpeed, projectId,
     } = state;
 
+    // A signed URL expires within hours: store the file reference instead.
+    // A local blob cannot be stored; the project keeps its current audio.
+    const storedAudio = audioToStore(audioUrl);
     const projectData = {
       name: projectName,
       duration,
-      audio_url: audioUrl,
+      ...(storedAudio !== undefined ? { audio_url: storedAudio } : {}),
       bpm,
       playback_speed: playbackSpeed,
       user_id: user.id,
@@ -74,69 +100,63 @@ export function useProjectPersistence() {
         useProjectStore.getState().setProjectId(id);
       }
 
-      // Save positions
+      // Positions, cues and trajectories are upserted under stable UUIDs and
+      // only rows that left the show are deleted, so a failed request never
+      // wipes what was already in the cloud, and trajectories are not lost
+      // to the positions' delete cascade.
       if (id) {
-        // Delete existing and re-insert
-        await supabase.from('positions').delete().eq('project_id', id);
-        if (positions.length > 0) {
-          const posRows = positions.map((p, i) => ({
-            project_id: id!,
-            name: p.name,
-            type: p.type,
-            x: p.x,
-            y: p.y,
-            z: p.z,
-            heading: p.heading,
-            pitch: p.pitch,
-            roll: p.roll,
-            color: p.color,
-            sort_order: i,
-          }));
-          const { error } = await supabase.from('positions').insert(posRows);
-          if (error) console.warn('Position save error:', error.message);
+        const rows = await showToRows({ positions, timelineItems, trajectories }, id, cueProgrammingToJson);
+        const lost: string[] = [];
+        const fail = (what: string, error: { message: string }) => {
+          console.warn(`${what} save error:`, error.message);
+          toast.error(`${what} não foram salvos: ${error.message}`);
+          return false;
+        };
+
+        const pos = await upsertRows('positions', rows.positions);
+        if (pos.error) return fail('Posições', pos.error);
+        if (pos.droppedExtra) lost.push('dados extras das posições (bicos de fonte, seção, geo)');
+
+        const tl = await upsertRows('timeline_items', rows.timelineItems);
+        if (tl.error) return fail('Cues', tl.error);
+        if (tl.droppedExtra) lost.push('endereços de disparo e ajustes dos cues');
+
+        const tr = await upsertRows('trajectories', rows.trajectories);
+        if (tr.error) return fail('Trajetórias', tr.error);
+        const trajIds = rows.trajectories.map(t => t.id);
+        for (let i = 0; i < trajIds.length; i += CHUNK) {
+          const { error } = await supabase.from('waypoints').delete().in('trajectory_id', trajIds.slice(i, i + CHUNK));
+          if (error) return fail('Trajetórias', error);
+        }
+        for (let i = 0; i < rows.waypoints.length; i += CHUNK) {
+          const { error } = await supabase.from('waypoints').insert(rows.waypoints.slice(i, i + CHUNK));
+          if (error) return fail('Trajetórias', error);
         }
 
-        // Save timeline items
-        await supabase.from('timeline_items').delete().eq('project_id', id);
-        if (timelineItems.length > 0) {
-          const tlRows = timelineItems.map(item => ({
-            project_id: id!,
-            effect_id: item.effectId,
-            start_time: item.startTime,
-            track_index: item.trackIndex,
-            pos_x: item.position.x,
-            pos_y: item.position.y,
-            pos_z: item.position.z,
-            position_id: item.positionId || null,
-            position_name: item.positionName || null,
-            notes: item.notes || null,
-            // Firing address, caliber, aim, chain, fountain… (see migration
-            // 20261204120000_timeline_items_extra).
-            extra: timelineExtra(item),
-            programming: cueProgrammingToJson(item),
-          }));
-          // The generated table types predate the `extra` column.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          let { error } = await supabase.from('timeline_items').insert(tlRows as any);
-          if (isMissingExtraColumn(error)) {
-            // Database not migrated yet: save the core columns, and say what is lost.
-            ({ error } = await supabase.from('timeline_items').insert(tlRows.map(({ extra: _x, ...core }) => core)));
-            if (!error && tlRows.some(r => r.extra)) {
-              toast.warning('Endereços de disparo e ajustes dos cues não foram salvos na nuvem: falta aplicar a migração timeline_items.extra no banco.', { duration: 8000 });
-            }
-          }
-          if (error) {
-            console.warn('Timeline save error:', error.message);
-            toast.error(`Cues não foram salvos: ${error.message}`);
-            return false;
-          }
+        // Rows that left the show. Cues first, then trajectories, then positions.
+        for (const [table, keep] of [
+          ['timeline_items', rows.timelineItems.map(r => r.id)],
+          ['trajectories', trajIds],
+          ['positions', rows.positions.map(r => r.id)],
+        ] as const) {
+          const error = await deleteStale(table, id, [...keep]);
+          if (error) return fail('Projeto', error);
+        }
+
+        const fresh = lost.filter(l => !warnedOnce.has(l));
+        if (fresh.length) {
+          fresh.forEach(l => warnedOnce.add(l));
+          toast.warning(`Salvo, mas sem ${fresh.join(' e ')}: falta aplicar no banco a coluna extra correspondente.`, { duration: 8000 });
+        }
+        if (rows.skippedTrajectories) {
+          toast.warning(`${rows.skippedTrajectories} trajetória(s) sem posição não foram salvas.`);
         }
       }
 
       lastSavedRef.current = JSON.stringify({ projectName, duration, timelineItems: timelineItems.length, positions: positions.length });
-      lastSavedStateRef.current = { items: timelineItems, positions, name: projectName, duration };
+      lastSavedStateRef.current = { items: timelineItems, positions, trajectories, name: projectName, duration };
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Save error:', err);
       return false;
     }
@@ -154,89 +174,48 @@ export function useProjectPersistence() {
 
       if (error) throw error;
 
-      const store = useProjectStore.getState();
-      store.setProjectId(project.id);
-      store.setProjectName(project.name);
-      store.setDuration(project.duration);
-      if (project.audio_url) store.setAudioUrl(project.audio_url);
-      if (project.bpm) store.setBpm(project.bpm);
-      store.setPlaybackSpeed(project.playback_speed);
+      // Read the whole show before touching the editor, so a failed load
+      // leaves the open show as it was.
+      const [posRes, tlRes, trajRes] = await Promise.all([
+        supabase.from('positions').select('*').eq('project_id', projectId).order('sort_order'),
+        supabase.from('timeline_items').select('*').eq('project_id', projectId),
+        supabase.from('trajectories').select('*, waypoints(*)').eq('project_id', projectId),
+      ]);
+      const failed = posRes.error ?? tlRes.error ?? trajRes.error;
+      if (failed) throw failed;
 
-      // Load positions
-      const { data: posData } = await supabase
-        .from('positions')
-        .select('*')
-        .eq('project_id', projectId)
-        .order('sort_order');
-
-      if (posData) {
-        for (const p of posData) {
-          store.addPosition({
-            id: p.id,
-            name: p.name,
-            type: p.type as any,
-            x: p.x,
-            y: p.y,
-            z: p.z,
-            heading: p.heading,
-            pitch: p.pitch,
-            roll: p.roll,
-            color: p.color,
-          });
+      // Audio: a fresh signed URL for the stored file.
+      let audioUrl: string | null = project.audio_url ?? null;
+      const audioPath = audioStoragePath(audioUrl);
+      if (audioPath) {
+        const { data: signed, error: signError } = await supabase.storage.from('audio').createSignedUrl(audioPath, AUDIO_SIGNED_URL_SECONDS);
+        if (signError) {
+          console.warn('Audio sign error:', signError.message);
+          toast.warning('O áudio do projeto não pôde ser carregado.');
+          audioUrl = null;
+        } else {
+          audioUrl = signed.signedUrl;
         }
       }
 
-      // Load timeline items
-      const { data: tlData } = await supabase
-        .from('timeline_items')
-        .select('*')
-        .eq('project_id', projectId);
-
-      if (tlData) {
-        for (const item of tlData) {
-          const extra = ((item as { extra?: unknown }).extra ?? {}) as Partial<TimelineItem>;
-          store.addTimelineItem({
-            ...extra,
-            id: item.id,
-            effectId: item.effect_id,
-            startTime: item.start_time,
-            trackIndex: item.track_index,
-            position: { x: item.pos_x, y: item.pos_y, z: item.pos_z },
-            positionId: item.position_id || undefined,
-            positionName: item.position_name || undefined,
-            notes: item.notes || undefined,
-            ...cueProgrammingFromJson((item as { programming?: unknown }).programming),
-          });
-        }
-      }
-
-      // Load trajectories + waypoints
-      const { data: trajData } = await supabase
-        .from('trajectories')
-        .select('*, waypoints(*)')
-        .eq('project_id', projectId);
-
-      if (trajData) {
-        for (const t of trajData) {
-          const waypoints = ((t as any).waypoints || [])
-            .sort((a: any, b: any) => a.sort_order - b.sort_order)
-            .map((w: any) => ({
-              id: w.id,
-              position: { x: w.x, y: w.y, z: w.z },
-              time: w.time_seconds,
-            }));
-
-          store.addTrajectory({
-            id: t.id,
-            positionId: t.position_id,
-            name: t.name,
-            waypoints,
-          });
-        }
-      }
+      const show = rowsToShow(posRes.data, tlRes.data, trajRes.data, cueProgrammingFromJson);
+      // Replace (never merge into) the open show, and start a fresh history.
+      useProjectStore.getState().replaceShow({
+        projectId: project.id,
+        projectName: project.name,
+        duration: project.duration,
+        audioUrl,
+        bpm: project.bpm ?? null,
+        playbackSpeed: project.playback_speed ?? 1,
+        ...show,
+      });
+      useTimelineHistory.getState().clear();
+      // What was just read is what the cloud holds: no immediate re-save.
+      const loaded = useProjectStore.getState();
+      lastSavedStateRef.current = { items: loaded.timelineItems, positions: loaded.positions, trajectories: loaded.trajectories, name: loaded.projectName, duration: loaded.duration };
 
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Load error:', err);
       toast.error('Erro ao carregar projeto');
       return false;
@@ -279,7 +258,8 @@ export function useProjectPersistence() {
       const changed = state.timelineItems !== lastSavedStateRef.current.items
         || state.positions !== lastSavedStateRef.current.positions
         || state.projectName !== lastSavedStateRef.current.name
-        || state.duration !== lastSavedStateRef.current.duration;
+        || state.duration !== lastSavedStateRef.current.duration
+        || state.trajectories !== lastSavedStateRef.current.trajectories;
 
       if (changed && (state.timelineItems.length > 0 || state.positions.length > 0)) {
         const ok = await saveProject();

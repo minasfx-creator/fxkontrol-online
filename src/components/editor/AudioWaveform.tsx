@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { AUDIO_SIGNED_URL_SECONDS } from '@/lib/persistence/audioRef';
 
 function detectBPM(audioBuffer: AudioBuffer): number {
   const data = audioBuffer.getChannelData(0);
@@ -348,7 +349,7 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
 
       const { data: signedData, error: signError } = await supabase.storage
         .from('audio')
-        .createSignedUrl(path, 3600);
+        .createSignedUrl(path, AUDIO_SIGNED_URL_SECONDS);
 
       if (signError) throw signError;
 

@@ -18,6 +18,18 @@ import type {
   EditorMode, SelectionMode, DroneFormation, CueMarker, CameraKeyframe, WindSettings,
 } from '@/types/projectTypes';
 
+export interface ShowReplacement {
+  projectId: string | null;
+  projectName: string;
+  duration: number;
+  audioUrl: string | null;
+  bpm: number | null;
+  playbackSpeed: number;
+  positions: Position[];
+  timelineItems: TimelineItem[];
+  trajectories: Trajectory[];
+}
+
 export interface ProjectState {
   projectName: string;
   activeLockouts: string[];
@@ -116,6 +128,12 @@ export interface ProjectState {
   setSnapToBeat: (snap: boolean) => void;
   setPlaybackSpeed: (speed: number) => void;
   setProjectId: (id: string | null) => void;
+  /**
+   * Opens another show: replaces everything that belongs to a project in one
+   * step (nothing from the previous show survives) and clears selections and
+   * playback. The caller clears the undo history.
+   */
+  replaceShow: (show: ShowReplacement) => void;
   combineAsChain: (itemIds: string[], gap?: number) => void;
   breakChain: (chainRef: string) => void;
   addCameraKeyframe: (kf: CameraKeyframe) => void;
@@ -395,6 +413,32 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   setSnapToBeat: (snap) => set({ snapToBeat: snap }),
   setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
   setProjectId: (id) => set({ projectId: id }),
+  replaceShow: (show) => set({
+    projectId: show.projectId,
+    projectName: show.projectName,
+    duration: show.duration,
+    audioUrl: show.audioUrl,
+    bpm: show.bpm,
+    playbackSpeed: show.playbackSpeed,
+    positions: show.positions,
+    timelineItems: show.timelineItems,
+    trajectories: show.trajectories,
+    droneFormations: [],
+    cameraKeyframes: [],
+    cueMarkers: [],
+    waypointUndoStack: [],
+    isPlaying: false,
+    currentTime: 0,
+    selectedPositionId: null,
+    selectedPositionIds: [],
+    selectedTimelineItemId: null,
+    selectedTimelineItemIds: [],
+    linkedTimelineItemIds: [],
+    selectedTrajectoryId: null,
+    selectedTrajectoryIds: [],
+    selectedWaypointId: null,
+    selectedFormationId: null,
+  }),
 
   combineAsChain: (itemIds, gap = 0) => set((s) => {
     if (itemIds.length < 2) return s;
