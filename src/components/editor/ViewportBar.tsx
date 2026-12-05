@@ -33,6 +33,9 @@ function BarButton({
       <Tooltip>
         <TooltipTrigger asChild>
           <button
+            type="button"
+            aria-label={title}
+            aria-pressed={active}
             onClick={onClick}
             className={cn(
               'h-7 px-1.5 sm:px-2 rounded-md text-[10px] font-medium flex items-center gap-1 transition-all border',
@@ -128,13 +131,13 @@ export default function ViewportBar() {
       <Separator />
 
       {/* Quick actions */}
-      <BarButton onClick={frameSelection} title="Frame Selection (F)">
+      <BarButton onClick={frameSelection} title="Enquadrar seleção (F)">
         <Focus className="w-3.5 h-3.5" />
       </BarButton>
-      <BarButton onClick={frameAll} title="Frame All (Home)">
+      <BarButton onClick={frameAll} title="Enquadrar cena (Home)">
         <ScanSearch className="w-3.5 h-3.5" />
       </BarButton>
-      <BarButton onClick={resetCamera} title="Reset Camera">
+      <BarButton onClick={resetCamera} title="Restaurar câmera">
         <RotateCcw className="w-3.5 h-3.5" />
       </BarButton>
 

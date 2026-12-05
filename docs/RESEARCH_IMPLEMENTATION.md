@@ -38,3 +38,6 @@ Referências da pesquisa: https://r3f.docs.pmnd.rs/advanced/scaling-performance 
 - Finish camera movement only when both position and aim converge; snap the small residual to the requested view.
 - Clear obsolete animation flags when leaving preset navigation or receiving a cancel request.
 - Three unit tests cover convergence. Browser checks remain required: return from Fly, drag orbit, double click focus, select box, cancel view animation, switch presets. No edits to scene data, hardware, effects timing or export. No merge or deployment.
+
+## UX — atalhos de navegação e acessibilidade
+F enquadra seleção/cena, Shift+F maximiza, Home enquadra tudo, Esc cancela animação de câmera ou sai de maximizado. Guardas evitam capturar atalhos durante digitação, composição IME, painel ativo, diálogo, pointer lock e repetição automática. Botões do viewport têm nomes acessíveis e estados pressionados. Guia de atalhos corrigido. Quatro testes unitários adicionados; CI e verificação interativa pendentes. Não altera histórico de projetos, coordenadas ou programação operacional.
