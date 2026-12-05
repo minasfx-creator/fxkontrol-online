@@ -28,11 +28,13 @@ export function nightSkyColorAt(
   skyBrightness = 1,
   horizonGlow = 0.6,
 ): [number, number, number] {
-  const e = Math.max(-1, Math.min(1, elevationSin));
+  // Invalid transient UI inputs must not propagate NaN into shader uniforms.
+  const finite = (value: number, fallback: number) => Number.isFinite(value) ? value : fallback;
+  const e = Math.max(-1, Math.min(1, finite(elevationSin, 0)));
   const t = Math.min(1, Math.max(0, e) / NIGHT_SKY.gradientTop);
   const smooth = t * t * (3 - 2 * t);
-  const band = Math.exp(-Math.max(0, e) * 18) * Math.max(0, Math.min(1, horizonGlow));
-  const b = Math.max(0, Math.min(2, skyBrightness));
+  const band = Math.exp(-Math.max(0, e) * 18) * Math.max(0, Math.min(1, finite(horizonGlow, 0.6)));
+  const b = Math.max(0, Math.min(2, finite(skyBrightness, 1)));
   const out: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const base = NIGHT_SKY.horizon[i] + (NIGHT_SKY.zenith[i] - NIGHT_SKY.horizon[i]) * smooth;

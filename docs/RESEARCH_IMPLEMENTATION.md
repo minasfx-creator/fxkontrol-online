@@ -1,0 +1,49 @@
+# FXKONTROL Unified — execução da pesquisa estratégica
+Data: 2026-12-04 (BRT). Base: lovABLE. Fluxo: PR privado, CI, preview, validação, aprovação. Nenhuma migração de engine ou publicação automática.
+
+## Decisões
+- React/Three/R3F + WebGL2: preservar base atual; WebGPU somente experimento isolado com benchmark e fallback.
+- Electron: preservar até existir evidência de benefício da troca.
+- Reutilizar o acabamento central de sceneFinish/getRenderQuality; não criar outro renderer concorrente.
+- Priorizar edição e apresentação visual de uma cena de demonstração genérica. Nenhuma integração operacional ou controle físico neste escopo.
+
+## Backlog verificável
+| Prioridade | Entrega | Critério | Estado |
+|---|---|---|---|
+| P0 | CI estrito de imports e lock | npm ci, zero imports não resolvidos, testes/build verdes | Verificado no commit ae2cc414 |
+| P0 | Enquadramento visual | alturas e zoom contemplados, testes de projeção | CI verde, navegador pendente |
+| P0 | Benchmark local | FPS canvas, média e p95, amostras, sem métricas inventadas | Instrumentação adicionada, CI e hardware pendentes |
+| P0 | Navegação visual | sem salto de câmera, foco previsível, cancelar gestos | Teste manual pendente |
+| P0 | Cena demo genérica | assets licenciados, abertura e captura repetíveis | Pendente |
+| P1 | Edição/apresentação | mesmo estado visual, orçamento gráfico central, comparação | Pendente |
+| P1 | Testes Playwright | ambiente isolado, screenshots/trace, sem credenciais de produção | Pendente |
+| P2 | WebGPU | comparação com WebGL2, compatibilidade, fallback | Pendente |
+
+## Protocolo de benchmark (metas, não resultados)
+1. Usar uma cena local genérica, sem dados de cliente, com câmera e tamanho de viewport constantes. Registrar commit, navegador, SO, GPU, resolução e perfil.
+2. Aquecer 10 s. Abrir painel de desempenho (Ctrl+Shift+D, ícone de atividade no desktop).
+3. Registrar 10 leituras espaçadas, em repouso e durante navegação da cena. Registrar FPS canvas, média, p95, amostras, draw calls, geometries e textures; capturar screenshots locais. Não trocar de aba durante a medição.
+4. Repetir com três execuções por dispositivo. Meta inicial: laptop intermediário >=45 FPS em edição; desktop >=60 FPS em edição e >=30 FPS em apresentação. Não tratar essas metas como medições.
+5. O p95 mostrado é nearest-rank dos últimos até 120 intervalos de frame, não tempo de GPU, não p95 de latência de input nem p95 da sessão completa. Leituras com menos de 10 amostras não exibem p95. Aba oculta reseta a janela; valores com mais de 2 s ficam indisponíveis. O monitor global legado tem outros indicadores; não usá-los como benchmark de renderização.
+6. Registrar falhas de contexto e verificar sessão de 30 min em hardware real. Nenhum dado enviado a servidor por esta instrumentação.
+
+## Evidência e limites
+CI 47452404449: 1424 testes/133 arquivos, 973 arquivos auditados, zero imports locais não resolvidos, build em 63 s. Novo commit requer CI; sem medição real de GPU/navegador nesta etapa.
+Referências da pesquisa: https://r3f.docs.pmnd.rs/advanced/scaling-performance ; https://threejs.org/manual/pages/webgpurenderer ; https://playwright.dev/docs/test-snapshots ; https://dev.epicgames.com/documentation/unreal-engine/viewport-controls-in-unreal-engine .
+
+## Viewport UX — interaction hardening
+- Rebind OrbitControls start/end and box-selection subscriptions when returning from Fly/ground modes. Release stale user-active flag at cleanup.
+- Do not reapply box-selection control state on unrelated display store writes.
+- Treat double-click focus as an explicit visual camera request, bypassing the automatic preset grace delay when no drag is active. Ignore invalid focus coordinates and free-look mode.
+- Finish camera movement only when both position and aim converge; snap the small residual to the requested view.
+- Clear obsolete animation flags when leaving preset navigation or receiving a cancel request.
+- Three unit tests cover convergence. Browser checks remain required: return from Fly, drag orbit, double click focus, select box, cancel view animation, switch presets. No edits to scene data, hardware, effects timing or export. No merge or deployment.
+
+## UX — atalhos de navegação e acessibilidade
+F enquadra seleção/cena, Shift+F maximiza, Home enquadra tudo, Esc cancela animação de câmera ou sai de maximizado. Guardas evitam capturar atalhos durante digitação, composição IME, painel ativo, diálogo, pointer lock e repetição automática. Botões do viewport têm nomes acessíveis e estados pressionados. Guia de atalhos corrigido. Quatro testes unitários adicionados; CI e verificação interativa pendentes. Não altera histórico de projetos, coordenadas ou programação operacional.
+
+## UX — paleta flutuante do viewport
+Cinco grupos (Câmera, Seleção, Vistas, Mapa, Utilidades) reunidos em uma única paleta desktop arrastável e recolhível. Apenas um grupo ocupa o viewport por vez; os filhos permanecem montados para preservar estado local. Arraste via handle com captura de pointer, cancelamento, setas no handle, reset e posição persistida localmente. Limites são relativos ao canvas, recalculados ao redimensionar. Quatro testes da geometria adicionados. Não substitui ainda os painéis restantes (TacticalDock, bookmarks, inspetores e overlays) nem garante ausência de sobreposição de popovers abertos; validação real no navegador e CI pendentes. Mobile não alterado; nenhum dado do projeto ou controle físico modificado.
+
+## UX — correção desktop: submenus e encaixe
+A revisão posterior elimina o dropdown de câmera dentro de outro menu: a aba Câmera exibe controles inline, com rolagem limitada pela altura da paleta. A paleta usa largura/altura máximas relativas ao viewport, recolhe ao clicar novamente na aba, memoriza recolhimento e encaixa nas bordas próximas ao soltar o arraste. Três testes de encaixe adicionados. Outros popovers ainda precisam de validação no navegador. Mudança somente de UI, sem modificar dados de projeto. A branch lovABLE não foi alterada.

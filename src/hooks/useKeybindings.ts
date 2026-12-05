@@ -143,7 +143,10 @@ export function useKeybindings() {
 /** All keybindings for the cheat sheet */
 export const KEYBINDING_LIST = [
   { key: 'Space', action: 'Play / Pause', category: 'Playback' },
-  { key: 'F', action: 'Maximizar viewport', category: 'Viewport' },
+  { key: 'F', action: 'Enquadrar seleção ou cena', category: 'Viewport' },
+  { key: 'Shift+F', action: 'Maximizar viewport', category: 'Viewport' },
+  { key: 'Home', action: 'Enquadrar toda a cena', category: 'Viewport' },
+  { key: 'Esc', action: 'Cancelar animação de câmera / sair de maximizado', category: 'Viewport' },
   { key: 'W', action: 'Gizmo: Move', category: 'Transform' },
   { key: 'E', action: 'Gizmo: Rotate', category: 'Transform' },
   { key: 'R', action: 'Gizmo: Scale', category: 'Transform' },
@@ -169,5 +172,5 @@ export const KEYBINDING_LIST = [
   { key: 'Shift+Click', action: 'Multi-Select', category: 'Viewport' },
   { key: 'Scroll', action: 'Zoom', category: 'Viewport' },
   { key: 'MMB Drag', action: 'Pan (Translação)', category: 'Viewport' },
-  { key: 'LMB Drag', action: 'Orbit (Rotação)', category: 'Viewport' },
+  { key: 'RMB Drag', action: 'Orbitar câmera', category: 'Viewport' },
 ];
