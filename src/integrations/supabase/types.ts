@@ -2284,6 +2284,7 @@ export type Database = {
         Row: {
           created_at: string
           effect_id: string
+          extra: Json | null
           id: string
           notes: string | null
           pos_x: number
@@ -2300,6 +2301,7 @@ export type Database = {
         Insert: {
           created_at?: string
           effect_id: string
+          extra?: Json | null
           id?: string
           notes?: string | null
           pos_x?: number
@@ -2315,6 +2317,7 @@ export type Database = {
         Update: {
           created_at?: string
           effect_id?: string
+          extra?: Json | null
           id?: string
           notes?: string | null
           pos_x?: number
