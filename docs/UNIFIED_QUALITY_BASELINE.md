@@ -16,3 +16,9 @@ The current Claude review branch has 2 exclusive commits and 8 changed files; th
 
 ## Next
 Establish the private base's own clean installation and test baseline. Confirm active Lovable connection before selecting a definitive source of truth. Review rendering and UX components independently; do not replace them based on file count.
+
+## Post-merge verification
+
+Base lovABLE at d4a9fb882d250e85fe6f6b417c862b8ede3e4fb9: direct metadata comparison found zero differences across name, version, dependency, devDependency, optionalDependency and peerDependency declarations; lockfile contains 1538 entries. The earlier CI failed at npm ci because its dependency graph was out of sync. Do not treat metadata equality as proof of a clean install. New workflow runs on lovABLE pushes and chore branches, and makes metadata divergence a failing independent check. The earlier report-only import audit stays report-only until a private baseline is measured.
+
+A narrowly scoped visual change guards night-sky inputs against non-finite numbers before passing color values to the rendering pipeline. Valid inputs and the existing artistic preset remain unchanged; two regression tests added. No changes to project geometry, effects programming, physical control, export, or hardware. Browser/GPU verification and full CI still required.

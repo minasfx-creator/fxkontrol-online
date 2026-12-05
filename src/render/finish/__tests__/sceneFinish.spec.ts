@@ -67,3 +67,19 @@ describe('sceneFinish — brightness', () => {
     expect(finishExposure(1)).toBeCloseTo(2 / 0.6, 5);
   });
 });
+
+describe('sceneFinish — invalid sky settings', () => {
+  it('uses default sky inputs rather than passing NaN or Infinity to the renderer', () => {
+    const expected = nightSkyColorAt(0, 1, 0.6);
+    for (const invalid of [NaN, Infinity, -Infinity]) {
+      expect(nightSkyColorAt(invalid, invalid, invalid)).toEqual(expected);
+      expect(nightSkyColorAt(invalid, 1, 0.6)).toEqual(expected);
+      expect(nightSkyColorAt(0, invalid, 0.6)).toEqual(expected);
+      expect(nightSkyColorAt(0, 1, invalid)).toEqual(expected);
+    }
+  });
+  it('keeps valid boundary settings clamped', () => {
+    expect(nightSkyColorAt(10, 10, 10)).toEqual(nightSkyColorAt(1, 2, 1));
+    expect(nightSkyColorAt(-10, -1, -1)).toEqual([0, 0, 0]);
+  });
+});
