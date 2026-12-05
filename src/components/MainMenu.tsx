@@ -60,6 +60,8 @@ export default function MainMenu() {
           // In the editor: at the foot of the menu rail (desktop) or above the
           // bottom bar (phone), never over the timeline or the tabs.
           inEditor ? "left-3 bottom-[calc(var(--fxk-timeline-h,76px)+12px)] max-md:bottom-[88px] max-md:left-2" : "left-3 bottom-3",
+          // On a phone the open Joi panel covers this corner: step aside instead of sitting on its input.
+          "max-md:[html[data-joi-panel]_&]:hidden",
         )}
       >
         <Menu className="h-5 w-5" />

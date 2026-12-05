@@ -20,7 +20,7 @@ export default function KeybindingCheatSheet() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md max-h-[80dvh] overflow-y-auto p-0 gap-0" aria-describedby={undefined}>
+      <DialogContent className="max-w-md max-h-[80dvh] overflow-y-auto p-0 gap-0" aria-describedby={undefined}>
         <DialogHeader className="border-b border-border/20 px-4 py-3">
           <DialogTitle className="flex items-center gap-2 text-sm">
             <Keyboard className="w-4 h-4 text-primary" />

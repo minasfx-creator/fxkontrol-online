@@ -552,6 +552,13 @@ export function FXKAssistant() {
     }
   }, [open, minimized]);
 
+  // Lets other floating controls (the main-menu button on phones) step aside.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-joi-panel', open && !minimized);
+    return () => root.removeAttribute('data-joi-panel');
+  }, [open, minimized]);
+
   const modeConfig = getModeConfig(joiMode);
   const presets = useMemo(() => {
     return getPresetsForMode(joiMode).map(p => ({ label: p.label, icon: p.icon, prompt: p.prompt }));
@@ -873,10 +880,20 @@ export function FXKAssistant() {
       className={cn(
         "fixed z-[70] rounded-xl flex flex-col overflow-hidden fxk-panel transition-all duration-300",
         closing ? "animate-holo-dissolve" : "animate-holo-materialize",
-        isMobile ? "inset-3 bottom-[76px]" : "bottom-5 right-5 h-[560px]"
+        isMobile ? "inset-3 bottom-[76px]" : "bottom-5 right-5"
       )}
+      role="dialog"
+      aria-label="Assistente Joi"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        e.stopPropagation();
+        handleClose();
+      }}
       style={{
-        width: isMobile ? undefined : panelWidth,
+        // Never taller or wider than the screen: the header (and its close
+        // button) must stay reachable on short laptop screens and at 125–150 % zoom.
+        width: isMobile ? undefined : `min(${panelWidth}px, calc(100vw - 2.5rem))`,
+        height: isMobile ? undefined : 'min(560px, calc(100dvh - 2.5rem))',
         background: 'hsl(220 22% 4% / 0.96)',
         border: '1px solid hsl(190 100% 50% / 0.15)',
         boxShadow: '0 0 50px hsl(190 100% 50% / 0.08), 0 0 100px hsl(38 100% 45% / 0.05), 0 20px 80px hsl(0 0% 0% / 0.7)',
@@ -892,10 +909,10 @@ export function FXKAssistant() {
       {messages.length === 0 && <div className="absolute inset-0 pointer-events-none br2049-rain rounded-xl" style={{ zIndex: 1 }} />}
 
       {/* Header */}
-      <div className="relative z-10 flex items-center gap-2.5 px-3 py-3 shrink-0" style={{ borderBottom: '1px solid hsl(190 100% 50% / 0.1)' }}>
+      <div className={cn("relative z-10 flex items-center px-3 py-3 shrink-0", isMobile ? "gap-1" : "gap-2.5")} style={{ borderBottom: '1px solid hsl(190 100% 50% / 0.1)' }}>
         {/* Joi face in header — speaking avatar */}
         <div className="relative cursor-pointer hover:brightness-125 transition-all shrink-0">
-          <img src={joiFaceIcon} alt="Joi" className="w-10 h-10 rounded-full object-cover transition-all duration-500" style={{
+          <img src={joiFaceIcon} alt="Joi" className={cn("rounded-full object-cover transition-all duration-500", isMobile ? "w-9 h-9 mr-1.5" : "w-10 h-10")} style={{
             border: joiSpeech.speaking ? '2px solid hsl(38 100% 50% / 0.6)' : '1.5px solid hsl(190 100% 50% / 0.3)',
             boxShadow: joiSpeech.speaking
               ? '0 0 20px hsl(38 100% 50% / 0.25), 0 0 8px hsl(38 100% 50% / 0.15)'
@@ -911,16 +928,16 @@ export function FXKAssistant() {
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono font-bold tracking-[0.25em] uppercase" style={{ color: `hsl(${modeConfig.accentHsl})` }}>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate whitespace-nowrap text-[10px] font-mono font-bold tracking-[0.2em] uppercase" style={{ color: `hsl(${modeConfig.accentHsl})` }}>
               JOI · {modeConfig.shortLabel}
             </span>
             <div className={cn("w-1.5 h-1.5 rounded-full",
               connectionOk === true ? "bg-green-500" : connectionOk === false ? "bg-red-500" : "bg-muted-foreground/20"
-            )} style={{ boxShadow: connectionOk === true ? '0 0 4px hsl(120 70% 50%)' : 'none' }} />
+            )} style={{ flexShrink: 0, boxShadow: connectionOk === true ? '0 0 4px hsl(120 70% 50%)' : 'none' }} />
             {joiSpeech.speaking && <SpeakingWave />}
           </div>
-          <span className="text-[7px] font-mono tracking-[0.15em] uppercase transition-all duration-500" style={{
+          <span className="block truncate whitespace-nowrap text-[7px] font-mono tracking-[0.15em] uppercase transition-all duration-500" style={{
             color: voiceRecognition.state === 'listening' ? 'hsl(190 100% 65%)' : joiSpeech.speaking ? 'hsl(38 100% 65%)' : joiEmotion === 'celebrating' ? 'hsl(42 90% 60%)' : joiEmotion === 'serious' ? 'hsl(32 80% 55%)' : 'hsl(190 100% 50% / 0.4)',
           }}>
             {statusText}
@@ -931,7 +948,7 @@ export function FXKAssistant() {
         {joiSpeech.supported && (
           <button
             onClick={joiSpeech.toggle}
-            className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors"
+            className={cn("flex items-center justify-center rounded-md hover:bg-white/5 transition-colors", isMobile ? "h-10 w-10" : "h-8 w-8")}
             title={joiSpeech.enabled ? 'Desativar voz' : 'Ativar voz'}
           >
             {joiSpeech.enabled ? (
@@ -942,25 +959,33 @@ export function FXKAssistant() {
           </button>
         )}
 
-        <button onClick={clearMessages} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" title="Clear">
+        {messages.length > 0 && (
+          <button onClick={clearMessages} className={cn("flex items-center justify-center rounded-md hover:bg-white/5 transition-colors", isMobile ? "h-10 w-10" : "h-8 w-8")} title="Limpar conversa" aria-label="Limpar conversa">
           <Trash2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.4)' }} />
         </button>
+        )}
         {!isMobile && (
-          <button onClick={() => setExpanded(!expanded)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" title="Expand">
+          <button onClick={() => setExpanded(!expanded)} className="h-8 w-8 flex items-center justify-center rounded-md hover:bg-white/5 transition-colors" title={expanded ? 'Reduzir' : 'Ampliar'} aria-label={expanded ? 'Reduzir janela' : 'Ampliar janela'}>
             <Maximize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
           </button>
         )}
-        {/* Header minimize/close — desktop only. On mobile they live as bottom-left FABs (see below) to avoid iPhone Dynamic Island / status bar conflict. */}
-        {!isMobile && (
-          <>
-            <button onClick={() => setMinimized(true)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Minimizar JOI">
-              <Minimize2 className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-            </button>
-            <button onClick={handleClose} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/5 transition-colors" aria-label="Fechar JOI">
-              <X className="h-3 w-3" style={{ color: 'hsl(190 100% 50% / 0.6)' }} />
-            </button>
-          </>
-        )}
+        {/* Minimize / close: always in the header, in the top-right corner.
+            The panel pads itself below the iPhone status area (safe-area-inset-top). */}
+        <button
+          onClick={() => setMinimized(true)}
+          className={cn("flex items-center justify-center rounded-md hover:bg-white/10 transition-colors", isMobile ? "h-11 w-11" : "h-8 w-8")}
+          aria-label="Minimizar JOI" title="Minimizar"
+        >
+          <Minimize2 className="h-4 w-4" style={{ color: 'hsl(190 100% 60% / 0.8)' }} />
+        </button>
+        <button
+          onClick={handleClose}
+          className={cn("flex items-center justify-center rounded-md hover:bg-white/10 transition-colors", isMobile ? "h-11 w-11" : "h-8 w-8")}
+          style={{ background: 'hsl(0 0% 100% / 0.06)' }}
+          aria-label="Fechar JOI" title="Fechar (Esc)"
+        >
+          <X className="h-4 w-4" style={{ color: 'hsl(0 0% 100% / 0.85)' }} />
+        </button>
       </div>
 
       {/* Mode selector bar */}
@@ -1283,48 +1308,6 @@ export function FXKAssistant() {
           </button>
         </div>
       </div>
-
-      {/* Mobile-only control FABs — large touch targets in the bottom-left, away from iPhone Dynamic Island & home indicator. */}
-      {isMobile && (
-        <div
-          className="absolute z-20 flex gap-2 pointer-events-auto"
-          style={{
-            left: 12,
-            bottom: `calc(env(safe-area-inset-bottom, 0px) + 12px)`,
-          }}
-        >
-          <button
-            onClick={handleClose}
-            aria-label="Fechar JOI"
-            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
-            style={{
-              width: 56,
-              height: 56,
-              background: 'hsl(0 70% 50% / 0.18)',
-              border: '1px solid hsl(0 70% 55% / 0.5)',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45), 0 0 24px hsl(0 70% 50% / 0.18)',
-            }}
-          >
-            <X className="h-6 w-6" style={{ color: 'hsl(0 90% 80%)' }} />
-          </button>
-          <button
-            onClick={() => setMinimized(true)}
-            aria-label="Minimizar JOI"
-            className="flex items-center justify-center rounded-full active:scale-90 transition-transform"
-            style={{
-              width: 56,
-              height: 56,
-              background: 'hsl(190 100% 50% / 0.12)',
-              border: '1px solid hsl(190 100% 50% / 0.4)',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 6px 18px hsl(0 0% 0% / 0.45)',
-            }}
-          >
-            <Minimize2 className="h-5 w-5" style={{ color: 'hsl(190 100% 70%)' }} />
-          </button>
-        </div>
-      )}
 
       {/* AI credits exhausted modal */}
       <Dialog open={showCreditsModal} onOpenChange={setShowCreditsModal}>

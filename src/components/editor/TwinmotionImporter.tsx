@@ -302,7 +302,7 @@ export default function TwinmotionImporter({ open, onOpenChange, initialFile }: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[660px] max-h-[85vh] p-0 overflow-hidden border-border/30" style={{ background: 'hsl(var(--card))' }}>
+      <DialogContent className="max-w-[660px] max-h-[85vh] p-0 overflow-y-auto border-border/30" style={{ background: 'hsl(var(--card))' }}>
         <DialogHeader className="px-5 pt-5 pb-2">
           <DialogTitle className="text-sm font-bold font-display flex items-center gap-2">
             <Building2 className="w-4 h-4 text-primary" />
