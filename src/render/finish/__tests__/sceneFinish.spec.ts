@@ -111,3 +111,11 @@ describe('sceneFinish — Studio smoke compositing', () => {
     }
   });
 });
+
+ describe('sceneFinish — robust glow inputs', () => {
+  it('keeps all post-processing values finite for invalid input', () => {
+    for (const value of [NaN, Infinity, -Infinity, Number.MAX_VALUE, -1]) {
+      expect(Object.values(bloomFinish(value, value, value)).every(Number.isFinite)).toBe(true);
+    }
+  });
+});

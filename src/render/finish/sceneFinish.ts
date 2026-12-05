@@ -67,8 +67,9 @@ export interface BloomFinish {
  * With no bursts the core bloom is nearly off: the night scene must not haze.
  */
 export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCount: number): BloomFinish {
-  const n = Math.max(0, activeBurstCount);
-  const s = Math.max(0, baseStrength) * Math.max(0, viewMul);
+  const bounded = (value: number, max: number) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
+  const n = bounded(activeBurstCount, 100000);
+  const s = bounded(baseStrength, 100) * bounded(viewMul, 100);
   const energy = Math.log2(1 + n * 0.6);
   return {
     coreIntensity: s * (0.02 + 0.22 * energy),

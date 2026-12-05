@@ -28,18 +28,9 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
   const transformMode = useSceneStore((s) => s.siteModelTransformMode);
   const transformSnap = useSceneStore((s) => s.transformSnap);
 
-  const cloned = useMemo(() => {
-    const c = scene.clone(true);
-    c.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        if (mesh.material) {
-          mesh.material = (mesh.material as THREE.Material).clone();
-        }
-      }
-    });
-    return c;
-  }, [scene]);
+  // Clone the object hierarchy only. This renderer does not mutate materials;
+  // sharing cached geometries/materials also supports multi-material meshes.
+  const cloned = useMemo(() => scene.clone(true), [scene]);
 
   const handleObjectChange = useCallback(() => {
     if (!group) return;
@@ -82,7 +73,7 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
         onClick={handleClick}
         onPointerDown={handleClick}
       >
-        <primitive object={cloned} />
+        <primitive object={cloned} dispose={null} />
       </group>
       {isSelected && group && (
         <TransformControls
@@ -109,7 +100,7 @@ export default function SiteModelRenderer() {
   return (
     <Suspense fallback={null}>
       {siteModels.filter((m) => isValidModelUrl(m.url)).map((model) => (
-        <ModelErrorBoundary key={model.id} modelName={model.name}>
+        <ModelErrorBoundary key={JSON.stringify([model.id, model.url])} modelName={model.name}>
           <LoadedModel model={model} isSelected={model.id === selectedId} />
         </ModelErrorBoundary>
       ))}

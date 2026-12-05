@@ -83,3 +83,6 @@ Adicionada seção independente em Configurações, sem integração com Command
 
 ## FXK Virtual Devices — laboratório exclusivamente visual
 Seção independente em Configurações com oito lâmpadas ilustrativas, botões que modificam apenas estado React local, histórico limitado a 50 eventos e reinicialização. Modelo puro com cinco testes unitários. Nenhum adaptador de hardware, API de Bluetooth, rede, persistência, barramento, cue ou lógica de acionamento é utilizado. Não é uma console de operação nem um teste de comunicação com equipamento. CI e validação visual pendentes.
+
+## Studio Clean — acabamento visual e modelos de cenário
+Novo preset visual não destrutivo para o ambiente, piso neutro, grade discreta, sem névoa de chão ou fumaça no preset. Novos projetos e reset usam piso neutro; opacidade de fumaça zero no perfil Performance. Presets anteriores continuam disponíveis. Modelos de cenário reutilizam materiais/geometrias GLTF sem clonagem incorreta de arrays, e alteração da URL permite recuperar a tentativa de importação. Proteção contra valores não finitos em bloom com teste. Sem alteração de trajetórias, cues, parâmetros físicos ou controle de equipamentos. CI e inspeção visual pendentes.

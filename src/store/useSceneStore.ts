@@ -86,7 +86,7 @@ export const QUALITY_PRESETS: Record<QualityPreset, { name: string; description:
     description: 'Máximo FPS — partículas reduzidas, sem fumaça, bloom leve, sem pós-processamento',
     settings: {
       particleDensity: 0.5,
-      smokeOpacity: 0.1,
+      smokeOpacity: 0,
       bloomStrength: 0.5,
       trailLength: 0.5,
       effectBrightness: 1.2,
@@ -95,7 +95,7 @@ export const QUALITY_PRESETS: Record<QualityPreset, { name: string; description:
       vignetteEnabled: false,
       vignetteIntensity: 0,
       filmGrain: 0,
-      groundFogIntensity: 0.1,
+      groundFogIntensity: 0,
       ssaoEnabled: false,
       ssaoIntensity: 0,
       dofEnabled: false,
@@ -263,15 +263,15 @@ const DEFAULT_SETTINGS: SceneSettings = {
   fogFar: 300000,
   horizonGlow: 0.6,
 
-  groundStyle: 'google-earth',
-  groundBrightness: 1.6,
-  gridOpacity: 0.5,
-  gridColor: '#1a1a2e',
+  groundStyle: 'concrete',
+  groundBrightness: 0.7,
+  gridOpacity: 0.25,
+  gridColor: '#424b56',
   showGrid: true,
   showOriginMarker: false,
   showScalePoles: false,
   showTreeline: false,
-  groundFogIntensity: 0.35,
+  groundFogIntensity: 0,
 
   weather: 'clear',
   rainIntensity: 0,
@@ -285,7 +285,7 @@ const DEFAULT_SETTINGS: SceneSettings = {
   effectBrightness: 1.1,
   trailLength: 1.8,
   particleDensity: 2.0,
-  smokeOpacity: 0.85,
+  smokeOpacity: 0,
   bloomStrength: 1.6,
 
   hdrMultiplier: 0.9,
@@ -329,7 +329,7 @@ const DEFAULT_SETTINGS: SceneSettings = {
   contactShadowsBlur: 2.5,
 
   heatDistortionEnabled: false,
-  smokeRenderQuality: 'high',
+  smokeRenderQuality: 'off',
   ribbonTrails: true,
 
   // UE5.7 defaults — cinematic motion
@@ -371,6 +371,17 @@ const DEFAULT_SETTINGS: SceneSettings = {
 };
 
 export const SCENE_PRESETS: Record<string, { name: string; description: string; settings: Partial<SceneSettings> }> = {
+  'studio-clean': {
+    name: 'Studio Clean',
+    description: 'Ambiente neutro, piso simples e grade discreta para visualizar o cenário.',
+    settings: {
+      groundStyle: 'concrete', groundBrightness: 0.7,
+      skyBrightness: 0.65, starDensity: 0.15, horizonGlow: 0.1,
+      gridOpacity: 0.25, gridColor: '#424b56', showGrid: true,
+      groundFogIntensity: 0, smokeOpacity: 0, smokeRenderQuality: 'off',
+      showTreeline: false, filmGrain: 0, vignetteEnabled: false,
+    },
+  },
   'finale-night': {
     name: 'Finale 3D Night',
     description: 'Professional Finale 3D environment — dark blue-black sky, minimal ambient, high-contrast effects',
@@ -834,7 +845,7 @@ export const useSceneStore = create<SceneSettingsState>((set) => ({
   })),
   applyPreset: (presetId) => {
     const preset = SCENE_PRESETS[presetId];
-    if (preset) set(s => ({ settings: { ...DEFAULT_SETTINGS, ...preset.settings } }));
+    if (preset) set(s => ({ settings: { ...(presetId === 'studio-clean' ? s.settings : DEFAULT_SETTINGS), ...preset.settings } }));
   },
   applyQualityPreset: (preset) => {
     const qp = QUALITY_PRESETS[preset];
