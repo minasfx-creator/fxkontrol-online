@@ -113,7 +113,14 @@ export default function DraggableFloatingPanel({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     if (panelRef.current) observer?.observe(panelRef.current);
     window.addEventListener('resize', fit);
-    return (
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+      panelRegistry.delete(panelId);
+    };
+  }, [move, panelId, minimized]);
+
+  return (
     <div ref={panelRef} className={cn("fixed z-40 flex flex-col items-center", dragging && "select-none", className)}
       style={{ left: pos.x, top: pos.y, maxWidth: '100vw', maxHeight: `max(44px, calc(100dvh - ${Math.max(0, Number.isFinite(bottomOffset) ? bottomOffset : 0)}px))` }}>
       <div className="flex shrink-0 items-center rounded-t-md border border-b-0 border-border/50 bg-card">

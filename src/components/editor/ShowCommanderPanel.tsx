@@ -271,85 +271,6 @@ function MasterTransport() {
   );
 }
 
-function SubsystemStrip({ subsystems }: { subsystems: SubsystemStatus[] }) {
-  return (
-    <div className="grid grid-cols-3 gap-1.5">
-      {subsystems.map(sys => {
-        const Icon = sys.icon;
-        return (
-          <div
-            key={sys.id}
-            className={cn(
-              "rounded-lg border p-2 transition-all cursor-pointer group",
-              "hover:border-primary/20 active:scale-[0.97]",
-              sys.online
-                ? "border-border/20 bg-card/40"
-                : "border-border/10 bg-card/20 opacity-60"
-            )}
-          >
-            <div className="flex items-center gap-1.5 mb-1">
-              <div className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                sys.online ? "status-dot-online" : "status-dot-offline"
-              )} />
-              <Icon className={cn("w-3 h-3", sys.color)} />
-              <span className="text-[9px] font-bold uppercase tracking-wider text-foreground truncate">
-                {sys.name}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[8px] text-muted-foreground/50 font-mono-code">
-                {sys.channels > 0 ? `${sys.activeChannels}/${sys.channels}` : '—'}
-              </span>
-              {sys.armed && (
-                <Badge className="text-[7px] h-3 px-1 bg-red-500/20 text-red-400 border-0">ARM</Badge>
-              )}
-              {sys.faults > 0 && (
-                <Badge className="text-[7px] h-3 px-1 bg-destructive/20 text-destructive border-0">
-                  {sys.faults} FAULT
-                </Badge>
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function SystemHealthBar({ subsystems }: { subsystems: SubsystemStatus[] }) {
-  const onlineCount = subsystems.filter(s => s.online).length;
-  const faultCount = subsystems.reduce((acc, s) => acc + s.faults, 0);
-  const totalChannels = subsystems.reduce((acc, s) => acc + s.channels, 0);
-
-  return (
-    <div className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border/10 bg-card/20">
-      <div className="flex items-center gap-1.5">
-        <CircuitBoard className="w-3.5 h-3.5 text-muted-foreground/50" />
-        <span className="text-[9px] font-bold text-muted-foreground/60 uppercase">Sistemas</span>
-      </div>
-      <div className="flex items-center gap-1">
-        <Badge variant="outline" className={cn(
-          "text-[8px] h-4 px-1.5",
-          onlineCount === subsystems.length ? "border-green-500/30 text-green-400" : "border-amber-500/30 text-amber-400"
-        )}>
-          {onlineCount}/{subsystems.length} ON
-        </Badge>
-      </div>
-      <div className="flex items-center gap-1">
-        <Badge variant="outline" className="text-[8px] h-4 px-1.5 border-border/20 text-muted-foreground/50">
-          {totalChannels} CH
-        </Badge>
-      </div>
-      {faultCount > 0 && (
-        <Badge variant="outline" className="text-[8px] h-4 px-1.5 border-red-500/30 text-red-400">
-          {faultCount} FAULTS
-        </Badge>
-      )}
-    </div>
-  );
-}
-
 function CueStack() {
   const [cues] = useState<CueQueueItem[]>([
     { id: '1', cueNumber: '001', subsystem: 'PYRO', description: 'Opening Salvo — 32 shells', timecodeMs: 0, state: 'queued', channels: 32 },
@@ -756,7 +677,7 @@ export default function ShowCommanderPanel({ onClose, onOpenPanel, fs: _fs }: Sh
           <FieldModeToggle />
         </div>
 
-        <SystemHealthBar subsystems={subsystems} />
+
       </div>
 
       {/* Tabs */}
@@ -803,7 +724,6 @@ export default function ShowCommanderPanel({ onClose, onOpenPanel, fs: _fs }: Sh
                 </div>
               )}
 
-              <SubsystemStrip subsystems={subsystems} />
               <TelemetryMini fireone={fireone} pbus={pbus} />
               <ConnectionsOverview />
             </TabsContent>
@@ -814,7 +734,6 @@ export default function ShowCommanderPanel({ onClose, onOpenPanel, fs: _fs }: Sh
             </TabsContent>
 
             <TabsContent value="systems" className="mt-0 space-y-3">
-              <SubsystemStrip subsystems={subsystems} />
               <QuickFire subsystems={subsystems} />
               <TelemetryMini fireone={fireone} pbus={pbus} />
               <ConnectionsOverview />
