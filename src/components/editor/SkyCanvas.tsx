@@ -50,6 +50,7 @@ import PlacingModeOverlay from './PlacingModeOverlay';
 import ARCompassHUD from './ARCompassHUD';
 import ARScanEffect from './ARScanEffect';
 import ViewportBar from './ViewportBar';
+import ViewportFloatingMenu from './ViewportFloatingMenu';
 import { useViewportStore } from '@/store/useViewportStore';
 import { useDisplayStore } from '@/store/useDisplayStore';
 
@@ -1907,13 +1908,9 @@ export default function SkyCanvas() {
       <GoogleTilesLoadingOverlay />
       <KeybindingCheatSheet />
 
-      {/* ═══ VIEWPORT CONFIG — Unified menu (desktop only) ═══ */}
-      {!isMobile && (
-        // One row along the top of the viewport: view menu, selection mode,
-        // view presets, then the geo tools at the far end. It wraps instead of
-        // overlapping when the viewport is narrow.
-        <div className="absolute top-3 left-3 right-14 z-40 flex flex-wrap items-start gap-2 pointer-events-none [&>*]:pointer-events-auto">
-        <ViewportConfigMenu
+      {/* Desktop viewport tools: one movable palette, one visible group at a time. */}
+      {!isMobile && <ViewportFloatingMenu sections={[
+        { id: 'camera', label: 'Câmera', content: <ViewportConfigMenu
           activePreset={activePreset}
           freeLook={freeLook}
           flyMode={flyMode}
@@ -1922,10 +1919,10 @@ export default function SkyCanvas() {
           onFreeLookToggle={() => { setFreeLook(!freeLook); if (flyMode) setFlyMode(false); if (groundMode) setGroundMode(false); }}
           onFlyModeToggle={() => { setFlyMode(!flyMode); if (!flyMode) { setFreeLook(false); setGroundMode(false); } }}
           onGroundModeToggle={() => { setGroundMode(!groundMode); if (!groundMode) { setFlyMode(false); setFreeLook(false); } }}
-        />
-        <SelectionModeBar />
-        <ViewportBar />
-        <ViewportGeoTools
+        /> },
+        { id: 'selection', label: 'Seleção', content: <SelectionModeBar /> },
+        { id: 'views', label: 'Vistas', content: <ViewportBar /> },
+        { id: 'geo', label: 'Mapa', content: <ViewportGeoTools
           activeTool={geoTool}
           onToolChange={(tool) => {
             setGeoTool(tool);
@@ -1952,17 +1949,8 @@ export default function SkyCanvas() {
           onUpdateMarker={(id, updates) => setGeoMarkers(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))}
           onUpdateRuler={(id, updates) => setGeoRulers(prev => prev.map(r => r.id === id ? { ...r, ...updates } : r))}
           onUpdatePath={(id, updates) => setGeoPaths(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p))}
-        />
-        </div>
-      )}
-
-      {/* ═══ TACTICAL DOCK — Editing tools ═══ */}
-      {!isMobile && <TacticalDock />}
-
-
-      {/* ═══ Mini-Dock — utility tools (top-right glassmorphism cluster) ═══ */}
-      {!isMobile && (
-        <div className="absolute right-3 top-3 flex flex-col gap-1 bg-card/40 backdrop-blur-sm border border-border/10 rounded-xl p-1 z-20">
+        /> },
+        { id: 'utilities', label: 'Utilidades', content: <div className="flex flex-wrap items-center gap-1">
           {/* Render Debug */}
           <RenderDebugToggle show={showDebugOverlay} onToggle={() => setShowDebugOverlay(v => !v)} />
 
@@ -2046,8 +2034,11 @@ export default function SkyCanvas() {
           >
             {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
           </button>
-        </div>
-      )}
+
+        </div> },
+      ]} />}
+
+      {!isMobile && <TacticalDock />}
 
       {/* Camera Bookmarks bar */}
       {!isMobile && <CameraBookmarksBar setActivePreset={setActivePreset} setFreeLook={setFreeLook} />}

@@ -41,3 +41,6 @@ Referências da pesquisa: https://r3f.docs.pmnd.rs/advanced/scaling-performance 
 
 ## UX — atalhos de navegação e acessibilidade
 F enquadra seleção/cena, Shift+F maximiza, Home enquadra tudo, Esc cancela animação de câmera ou sai de maximizado. Guardas evitam capturar atalhos durante digitação, composição IME, painel ativo, diálogo, pointer lock e repetição automática. Botões do viewport têm nomes acessíveis e estados pressionados. Guia de atalhos corrigido. Quatro testes unitários adicionados; CI e verificação interativa pendentes. Não altera histórico de projetos, coordenadas ou programação operacional.
+
+## UX — paleta flutuante do viewport
+Cinco grupos (Câmera, Seleção, Vistas, Mapa, Utilidades) reunidos em uma única paleta desktop arrastável e recolhível. Apenas um grupo ocupa o viewport por vez; os filhos permanecem montados para preservar estado local. Arraste via handle com captura de pointer, cancelamento, setas no handle, reset e posição persistida localmente. Limites são relativos ao canvas, recalculados ao redimensionar. Quatro testes da geometria adicionados. Não substitui ainda os painéis restantes (TacticalDock, bookmarks, inspetores e overlays) nem garante ausência de sobreposição de popovers abertos; validação real no navegador e CI pendentes. Mobile não alterado; nenhum dado do projeto ou controle físico modificado.
