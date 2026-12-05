@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { recordEdit } from '@/store/editHistory';
 import type { ViewTransform } from '@/lib/niagaraBlenderRules';
 import type { TerrainData, TerrainConfig } from '@/lib/heightmapToTerrain';
 
@@ -814,7 +815,7 @@ const DEFAULT_ENVIRONMENT: EnvironmentState = {
   destructionPhase: 'idle',
 };
 
-export const useSceneStore = create<SceneSettingsState>((set) => ({
+export const useSceneStore = create<SceneSettingsState>((set, get) => ({
   settings: { ...DEFAULT_SETTINGS, ...QUALITY_PRESETS.performance.settings },
   qualityPreset: 'performance',
   environment: { ...DEFAULT_ENVIRONMENT },
@@ -855,15 +856,27 @@ export const useSceneStore = create<SceneSettingsState>((set) => ({
   updateEnvironment: (updates) => set(s => ({ environment: { ...s.environment, ...updates } })),
   addCameraBookmark: (bookmark) => set(s => ({ environment: { ...s.environment, cameraBookmarks: [...s.environment.cameraBookmarks, bookmark] } })),
   removeCameraBookmark: (id) => set(s => ({ environment: { ...s.environment, cameraBookmarks: s.environment.cameraBookmarks.filter(b => b.id !== id) } })),
-  addSiteModel: (model) => set(s => ({ siteModels: [...s.siteModels, model] })),
-  updateSiteModel: (id, updates) => set(s => ({
-    siteModels: s.siteModels.map(m => m.id === id ? { ...m, ...updates } : m),
-  })),
-  removeSiteModel: (id) => set(s => {
-    const model = s.siteModels.find(m => m.id === id);
-    if (model?.url.startsWith('blob:')) URL.revokeObjectURL(model.url);
-    return { siteModels: s.siteModels.filter(m => m.id !== id), selectedSiteModelId: s.selectedSiteModelId === id ? null : s.selectedSiteModelId };
-  }),
+  // Scenic models are part of the editor's undo history. A gizmo drag or a
+  // slider sends many updates; they coalesce into one step per model+fields.
+  addSiteModel: (model) => {
+    recordEdit('Adicionar modelo 3D');
+    set(s => ({ siteModels: [...s.siteModels, model] }));
+  },
+  updateSiteModel: (id, updates) => {
+    if (!get().siteModels.some(m => m.id === id)) return;
+    const fields = Object.keys(updates).sort().join(',');
+    recordEdit(updates.visible !== undefined && fields === 'visible' ? 'Mostrar/ocultar modelo 3D' : 'Ajustar modelo 3D', `site:${id}:${fields}`);
+    set(s => ({
+      siteModels: s.siteModels.map(m => m.id === id ? { ...m, ...updates } : m),
+    }));
+  },
+  // The model's blob: URL is not revoked here, so Ctrl+Z can bring the model
+  // back; it is freed with the page.
+  removeSiteModel: (id) => {
+    if (!get().siteModels.some(m => m.id === id)) return;
+    recordEdit('Remover modelo 3D');
+    set(s => ({ siteModels: s.siteModels.filter(m => m.id !== id), selectedSiteModelId: s.selectedSiteModelId === id ? null : s.selectedSiteModelId }));
+  },
   selectSiteModel: (id) => set({ selectedSiteModelId: id }),
   setSiteModelTransformMode: (mode) => set({ siteModelTransformMode: mode }),
   setTransformSnap: (updates) => set((s) => ({ transformSnap: { ...s.transformSnap, ...updates } })),
