@@ -57,3 +57,6 @@ Removido o preview 3D inline (132 px) e sua importação do catálogo principal.
 - Ajuda de atalhos: usa Dialog compartilhado para foco e Escape, reduz cabeçalho e remove versão antiga do rodapé. Mantém a lista de comandos original.
 - Commander: não remove indicadores de modo real/teste, estado ou segurança; não modifica operação.
 - PR 29 primeira revisão (8dffe13): duas execuções CI aprovadas. Esta revisão requer nova CI e validação visual; não houve merge/deploy automático.
+
+## Direção visual — industrial / técnica
+Preferência: interface sóbria, grafite e aço, contraste legível, sem emojis decorativos, sem excesso de cores, brilhos ou animações. Usar a cor existente de seleção de modo discreto, preservar cores de miniaturas e indicadores semânticos (avisos, erros, estados reais). Nesta revisão: navegação lateral com ícones estáveis, sem magnificação por mouse, sombras luminosas removidas, busca revela grupos recolhidos e limpa ao fechar, persistência de favoritos tolera dados inválidos; paleta opaca com cantos discretos; biblioteca com seleção neutra, menos ornamentos e sem brilho nas miniaturas. Sem alterar controles operacionais, dados ou renderização da cena. Escopo inicial: editor desktop. CI e revisão visual pendentes; sem merge automático.

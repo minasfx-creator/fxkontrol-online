@@ -180,12 +180,12 @@ function EffectTableRow({ effect, index, usageCount }: { effect: Effect; index: 
           return thumb ? (
             <div
               className="w-4 h-4 rounded-sm overflow-hidden ring-1 ring-border/30 bg-black/60"
-              style={{ boxShadow: `0 0 6px ${effect.color}55` }}
+              
             >
               <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
             </div>
           ) : (
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: effect.color, boxShadow: `0 0 6px ${effect.color}44` }} />
+            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: effect.color }} />
           );
         })()}
       </td>
@@ -332,14 +332,6 @@ function EffectCard({ effect }: { effect: Effect }) {
 
   const handleDragEnd = useCallback(() => setIsDragging(false), []);
 
-  const typeAccent: Record<string, string> = {
-    laser: 'hsl(120, 80%, 50%)',
-    sfx: 'hsl(190, 90%, 55%)',
-    light: 'hsl(50, 95%, 55%)',
-    firework: 'hsl(18, 100%, 55%)',
-    drone: 'hsl(195, 100%, 50%)',
-  };
-  const accentColor = typeAccent[effect.type] || 'hsl(var(--muted))';
   const isPyro = effect.type === 'firework';
 
   return (
@@ -357,12 +349,12 @@ function EffectCard({ effect }: { effect: Effect }) {
         className={cn(
           "min-w-0 flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded-md text-left transition-colors relative overflow-hidden",
           isSelected
-            ? "bg-primary/8 ring-1 ring-primary/15"
+            ? "bg-muted ring-1 ring-border/50"
             : "hover:bg-surface-2/60",
-          isDragging && "opacity-40 scale-95"
+          isDragging && "opacity-50"
         )}
       >
-        <div className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full transition-opacity" style={{ backgroundColor: accentColor, opacity: isSelected ? 1 : 0.3 }} />
+        {isSelected && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary" />}
         <GripVertical className="w-3 h-3 text-muted-foreground/15 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ml-1" />
         {(() => {
           const thumb = resolveEffectThumb(effect);
@@ -374,7 +366,7 @@ function EffectCard({ effect }: { effect: Effect }) {
               <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
             </div>
           ) : (
-            <div className="w-6 h-6 rounded-sm flex-shrink-0" style={{ backgroundColor: effect.color, boxShadow: `0 0 8px ${effect.color}33` }} />
+            <div className="w-6 h-6 rounded-sm flex-shrink-0" style={{ backgroundColor: effect.color }} />
           );
         })()}
           <div className="flex-1 min-w-0">
@@ -736,8 +728,8 @@ export default function EffectLibrary() {
       <div className="px-2 pt-2 pb-1.5 border-b border-border/10">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-md bg-gradient-to-br from-primary/15 to-accent/10 flex items-center justify-center">
-              <Sparkles className="w-3 h-3 text-primary" />
+            <div className="w-5 h-5 rounded-md bg-muted flex items-center justify-center">
+              <Sparkles className="w-3 h-3 text-muted-foreground" />
             </div>
             <div>
               <h2 className="text-[11px] font-bold text-foreground uppercase tracking-[0.12em] font-display leading-none">Biblioteca</h2>
@@ -943,7 +935,7 @@ export default function EffectLibrary() {
                       isOpen ? "text-foreground bg-surface-1/30" : "text-muted-foreground hover:text-foreground hover:bg-surface-1/20"
                     )}
                   >
-                    <div className="w-1.5 h-1.5 rounded-full transition-transform" style={{ backgroundColor: accent, transform: isOpen ? 'scale(1.3)' : 'scale(1)' }} />
+                    <div className="w-1.5 h-1.5 rounded-full transition-transform" style={{ backgroundColor: 'hsl(var(--muted-foreground))', opacity: isOpen ? 0.8 : 0.4 }} />
                     {isOpen ? <ChevronDown className="w-3 h-3 text-muted-foreground/30" /> : <ChevronRight className="w-3 h-3 text-muted-foreground/20" />}
                     <span className="uppercase tracking-wider text-[10px] flex-1 text-left font-display">{label}</span>
                     <span className="text-[9px] font-mono-code text-muted-foreground/30 tabular-nums">{count}</span>
