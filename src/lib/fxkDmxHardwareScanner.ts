@@ -245,11 +245,13 @@ async function probeArtNet(timeoutMs: number): Promise<ScanResult> {
 
 
   // Source C — Supabase edge function relay (Wi-Fi to same VLAN).
-  // Only piggy-backs onto sources A/B — never marks Art-Net as available on its
-  // own (a remote relay with no local bridge = no honest discovery path).
-  if (anySourceAvailable && typeof window !== 'undefined' && typeof fetch === 'function') {
+  // Só conta como fonte quando há rede de verdade; sem `onLine === true`
+  // o relay é inalcançável e reportamos 'unavailable' honestamente.
+  const isOnline = typeof navigator !== 'undefined' && navigator.onLine === true;
+  if (isOnline) {
     try {
       const { supabase } = await import('@/integrations/supabase/client');
+      anySourceAvailable = true;
       sources.push(
         supabase.functions.invoke('artnet-bridge', {
           body: { action: 'poll', timeoutMs: Math.min(1200, timeoutMs) },

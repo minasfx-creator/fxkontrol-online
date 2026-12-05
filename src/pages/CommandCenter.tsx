@@ -164,7 +164,10 @@ export default function CommandCenter() {
     const onChange = () => setIsLandscape(mql.matches);
     onChange();
     mql.addEventListener('change', onChange);
-    const orientation = screen.orientation as (ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> }) | undefined;
+        // `lock` não está nas definições DOM do TS mas existe em navegadores móveis
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    };
     if (isMobile && orientation?.lock) {
       orientation.lock('landscape').catch(() => {});
     }

@@ -201,7 +201,10 @@ export function useFireOneHardware() {
           const { verified } = event.data as { verified: boolean };
           if (verified) {
             setState(prev => ({
-              ...prev, ultraFireVerifiedModules: [...prev.ultraFireVerifiedModules, event.moduleAddress],
+              ...prev,
+              ultraFireVerifiedModules: prev.ultraFireVerifiedModules.includes(event.moduleAddress)
+                ? prev.ultraFireVerifiedModules
+                : [...prev.ultraFireVerifiedModules, event.moduleAddress],
               rxBytes: rxRef.current,
             }));
           }
