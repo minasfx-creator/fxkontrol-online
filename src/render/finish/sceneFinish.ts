@@ -78,6 +78,12 @@ export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCo
   };
 }
 
+/** A burst feeds glow from its break until its visible burn has finished. */
+export function burstGlowActive(ageAfterBreak: number, burnSeconds: number): boolean {
+  if (!Number.isFinite(ageAfterBreak) || !Number.isFinite(burnSeconds)) return false;
+  return ageAfterBreak >= 0 && ageAfterBreak < Math.max(0, burnSeconds) * 0.95;
+}
+
 /** Highlights: keep firework colour; only the hottest pixels go towards white. */
 export const HIGHLIGHT_FINISH = {
   /**
@@ -135,7 +141,9 @@ export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualit
   if (isPhone && deviceTier === 'low') {
     return {
       tier: 'low', isPhone, dpr: [1, 1], antialias: false, shadows: false,
-      postFx: 'none', bloomHalo: false, clouds: false,
+      // Keep the single-layer glow: disabling it makes the same shell look
+      // fundamentally different from the lab. All expensive passes stay off.
+      postFx: 'lite', bloomHalo: false, clouds: false,
       starCountMultiplier: 0.2, particleMultiplier: 0.45, smokeMultiplier: 0.4, performanceMin: 0.35,
     };
   }

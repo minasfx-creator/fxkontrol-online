@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { bloomFinish, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
+import { bloomFinish, burstGlowActive, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality } from '../sceneFinish';
+import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
 
 describe('sceneFinish — phone quality', () => {
   it('a phone gets the light post-processing, no shadows and no clouds', () => {
@@ -12,10 +13,12 @@ describe('sceneFinish — phone quality', () => {
     expect(q.particleMultiplier).toBeLessThan(1);
   });
 
-  it('a weak phone turns post-processing off entirely', () => {
+  it('a weak phone keeps the same single-layer glow with a reduced render budget', () => {
     const q = resolveRenderQuality({ viewportWidth: 360, deviceTier: 'low' });
     expect(q.tier).toBe('low');
-    expect(q.postFx).toBe('none');
+    expect(q.postFx).toBe('lite');
+    expect(q.bloomHalo).toBe(false);
+    expect(q.shadows).toBe(false);
     expect(q.dpr).toEqual([1, 1]);
   });
 
@@ -56,6 +59,14 @@ describe('sceneFinish — glow', () => {
     const one = bloomFinish(1.6, 1, 1).coreIntensity;
     const ten = bloomFinish(1.6, 1, 10).coreIntensity;
     expect(ten / one).toBeLessThan(4);
+  });
+
+  it('a willow keeps its glow through the long burn instead of stopping at three seconds', () => {
+    const burn = shellBurnSeconds({ caliber: 4, pattern: 'willow' });
+    expect(burn).toBeGreaterThan(5);
+    expect(burstGlowActive(5, burn)).toBe(true);
+    expect(burstGlowActive(burn, burn)).toBe(false);
+    expect(burstGlowActive(-0.01, burn)).toBe(false);
   });
 });
 

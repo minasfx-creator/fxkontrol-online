@@ -36,6 +36,8 @@ import PyroEffect from '../pyro/PyroEffect';
 import BeamEffect from '../pyro/BeamEffect';
 import GasJetEffect, { type GasJetKind } from '../pyro/GasJetEffect';
 import WaterFountainEffect from '../pyro/WaterFountainEffect';
+import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
+import { burstGlowActive } from '@/render/finish/sceneFinish';
 
 // ── Cue preparation ───────────────────────────────────────────────────
 
@@ -208,8 +210,11 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
 
   const bursting = live.filter(e => {
     if (e.route.kind !== 'pyro' || e.route.burstAt < 0) return false;
-    const t = currentTime - e.start - e.route.burstAt;
-    return t >= 0 && t <= 3;
+    const burnSeconds = e.item.burnTimeOverride ?? shellBurnSeconds({
+      caliber: e.route.input.caliber,
+      pattern: e.effect.pattern,
+    });
+    return burstGlowActive(currentTime - e.start - e.route.burstAt, burnSeconds);
   }).length;
   useEffect(() => { onBurstCountChange?.(bursting); }, [onBurstCountChange, bursting]);
   useEffect(() => () => onBurstCountChange?.(0), [onBurstCountChange]);
