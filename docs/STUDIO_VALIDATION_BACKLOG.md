@@ -1,0 +1,21 @@
+# FXK Studio — revisão de continuidade (05/12/2026)
+
+Base auditada: PR 30, commit 325bbe4b08fd688bc05119251f84cb82690cb83b. Dois workflows concluídos com sucesso. Inventário: 2405 arquivos no repositório e 140 arquivos de teste em src. Os resultados não comprovam comportamento de browser, GPU, equipamento ou todas as rotas.
+
+| Área | Evidência / estado | Validação restante |
+| --- | --- | --- |
+| Workspace | Biblioteca e cena destacáveis; testes puros de geometria | Teste visual de foco, drag, resize, reencaixe, persistência, múltiplas resoluções; perfis personalizados ainda não implementados |
+| Ambiente | Studio Clean e preferências de grade; correção de névoa | Comparar qualidade visual em desktop e mobile |
+| Água | Removida duplicidade de superfícies externas | Verificar superfície, reflexos e comportamento em GPU real |
+| Renderização | Correções de HDR, bloom e opacidade padrão | Inspeção visual de cor, contraste, artefatos e FPS; shapes específicos não alterados |
+| Modelos importados | Correção de materiais múltiplos | Teste de GLTF com múltiplos materiais e falha de carregamento |
+| Google Earth | Reconhecimento de superfície cenográfica solicitado; não implementado | Validar carregamento e legibilidade de modelos; geometria fotogramétrica não constitui levantamento certificado |
+| Câmera | Framing e cancelamento de animações previamente revisados | Testar navegação genérica do cenário e atalhos |
+| Projetos | Corrigida interface de listagem e recuperação de erros | Testes de interface com dados de demonstração, erro de rede e abertura/fechamento |
+| Configurações | Recuperação de falha de envio de perfil | Teste de formulário e estado de carregamento |
+| Commander | Cartões demonstrativos removidos; estados não verificados identificados | Verificação de apresentação e distinção entre dados reais e não verificados; manter avisos existentes |
+| Virtual Devices | Laboratório local visual implementado | Confirmar interface; não representa conexão nem acionamento físico |
+| Desktop e mobile | CI passou na revisão auditada | Testar navegador e Electron em dispositivos reais; sem validação física |
+| Segurança | Roadmap mestre de agosto descreve quarentena ativa e pendências de hardware | Estado atual de operação não validado; preservar bloqueios, nenhuma liberação ou integração física nesta auditoria |
+
+Escopo desta revisão: interface, recuperação de erros, apresentação e inventário de pendências. Não é certificação de segurança, teste end-to-end de todos os módulos nem aprovação operacional. Não altera a lógica de acionamento, posicionamentos operacionais ou as proteções existentes.

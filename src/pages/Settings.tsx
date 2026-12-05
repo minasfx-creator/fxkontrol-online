@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useProfile } from '@/hooks/useProfile';
 import { Input } from '@/components/ui/input';
@@ -28,6 +29,7 @@ export default function Settings() {
     bio: '',
   });
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (profile) {
@@ -42,9 +44,17 @@ export default function Settings() {
   }, [profile]);
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    await updateProfile(form);
-    setSaving(false);
+    try {
+      await updateProfile(form);
+    } catch {
+      toast.error('Não foi possível salvar o perfil. Tente novamente.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   if (loading) {
