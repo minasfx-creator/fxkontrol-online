@@ -9,7 +9,11 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 
+import type { CanvasFrameTiming } from '@/lib/viewport/canvasFrameTiming';
+
 export interface PerfMetrics {
+  /** Measured R3F render-loop intervals, distinct from browser RAF. */
+  canvasTiming?: CanvasFrameTiming;
   fps: number;
   memory: number;       // MB (0 if unavailable)
   frameTime: number;    // ms
@@ -47,6 +51,11 @@ export function pushGPUStats(stats: {
   _metrics.triangles = stats.triangles;
   _metrics.geometries = stats.geometries;
   _metrics.textures = stats.textures;
+}
+
+/** Local diagnostics only; never changes the automatic quality policy. */
+export function pushCanvasFrameTiming(timing: CanvasFrameTiming | undefined) {
+  _metrics.canvasTiming = timing;
 }
 
 function startRAF() {
