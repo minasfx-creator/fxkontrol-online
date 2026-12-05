@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { frameView, anchorPivot } from '../cameraFraming';
+import { frameView, anchorPivot, hasCameraReachedView } from '../cameraFraming';
 
 function cameraAt(pos: [number, number, number], look: [number, number, number]) {
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 10000);
@@ -99,5 +99,19 @@ describe('frameView — visual bounds and zoom', () => {
     const valid = { x: 3, y: 5, z: 7 };
     expect(frameView([valid, { x: NaN, z: 3 }, { x: 1, y: Infinity, z: 2 }], cam)).toEqual(frameView([valid], cam));
     expect(frameView([{ x: Infinity, z: 0 }], cam)).toBeNull();
+  });
+});
+
+describe('camera transition convergence', () => {
+  const origin = new THREE.Vector3();
+  const desired = new THREE.Vector3(0, 0, 10);
+  it('does not stop while the view target is still moving', () => {
+    expect(hasCameraReachedView(origin, origin, origin, desired)).toBe(false);
+  });
+  it('does not stop while the camera position is still moving', () => {
+    expect(hasCameraReachedView(origin, desired, desired, desired)).toBe(false);
+  });
+  it('finishes when both position and aim are within tolerance', () => {
+    expect(hasCameraReachedView(new THREE.Vector3(0.01, 0, 0), new THREE.Vector3(0, 0, 9.98), origin, desired)).toBe(true);
   });
 });

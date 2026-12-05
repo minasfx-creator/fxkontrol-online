@@ -90,3 +90,15 @@ export function anchorPivot(
   }
   controls.target.copy(camera.position).addScaledVector(_forward, depth);
 }
+
+/** Camera transitions finish only when both position and aim have arrived. */
+export function hasCameraReachedView(
+  position: THREE.Vector3,
+  target: THREE.Vector3,
+  desiredPosition: THREE.Vector3,
+  desiredTarget: THREE.Vector3,
+  tolerance = 0.1,
+): boolean {
+  return position.distanceTo(desiredPosition) < tolerance &&
+    target.distanceTo(desiredTarget) < tolerance;
+}

@@ -30,3 +30,11 @@ Data: 2026-12-04 (BRT). Base: lovABLE. Fluxo: PR privado, CI, preview, validaç�
 ## Evidência e limites
 CI 47452404449: 1424 testes/133 arquivos, 973 arquivos auditados, zero imports locais não resolvidos, build em 63 s. Novo commit requer CI; sem medição real de GPU/navegador nesta etapa.
 Referências da pesquisa: https://r3f.docs.pmnd.rs/advanced/scaling-performance ; https://threejs.org/manual/pages/webgpurenderer ; https://playwright.dev/docs/test-snapshots ; https://dev.epicgames.com/documentation/unreal-engine/viewport-controls-in-unreal-engine .
+
+## Viewport UX — interaction hardening
+- Rebind OrbitControls start/end and box-selection subscriptions when returning from Fly/ground modes. Release stale user-active flag at cleanup.
+- Do not reapply box-selection control state on unrelated display store writes.
+- Treat double-click focus as an explicit visual camera request, bypassing the automatic preset grace delay when no drag is active. Ignore invalid focus coordinates and free-look mode.
+- Finish camera movement only when both position and aim converge; snap the small residual to the requested view.
+- Clear obsolete animation flags when leaving preset navigation or receiving a cancel request.
+- Three unit tests cover convergence. Browser checks remain required: return from Fly, drag orbit, double click focus, select box, cancel view animation, switch presets. No edits to scene data, hardware, effects timing or export. No merge or deployment.
