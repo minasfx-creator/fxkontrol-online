@@ -22,3 +22,6 @@ Escopo desta revisão: interface, recuperação de erros, apresentação e inven
 
 ### Biblioteca — verificação de apresentação por entrada
 Nova suíte `src/data/__tests__/catalogPresentation.spec.ts` percorre as sete fontes estáticas sem deduplicação, com teste individual por entrada para nome, identificador, resolução de miniatura e swatch de fallback. Entradas do usuário em runtime não fazem parte da suíte. Resultados de CI, carregamento real das imagens, comparação de frames e revisão artística ainda pendentes. Miniatura de família não certifica o shape. Altura, dimensão, duração física e desempenho real de efeitos não são validados por este teste; nenhuma tabela técnica foi modificada.
+
+### Scene Assets — coleção inicial
+Aba Cenografia no marketplace existente, aberta por padrão. Seis modelos originais ilustrativos glTF autocontidos, gerados localmente, sem arquivos externos ou dependência de internet. Quatro referências externas de cenografia e materiais com licença declarada e links; os binários externos não foram baixados nem validados. O catálogo não fornece dimensões de engenharia, configurações de rigging, equipamentos ou pontos operacionais. Oito testes de estrutura e referências. Inserção usa o fluxo cenográfico existente, na sessão atual; persistência dos blobs e renderização GPU ainda não validadas. CI pendente.

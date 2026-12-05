@@ -12,6 +12,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useMyLibrary, type LibraryAsset } from '@/hooks/useMyLibrary';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import ScenicStarterLibrary from './ScenicStarterLibrary';
 
 interface AssetMarketplaceBrowserProps {
   open: boolean;
@@ -48,7 +49,7 @@ const SOURCE_CONFIG = {
 type SourceType = keyof typeof SOURCE_CONFIG;
 
 export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMarketplaceBrowserProps) {
-  const [activeSource, setActiveSource] = useState<SourceType | 'mylibrary'>('fab');
+  const [activeSource, setActiveSource] = useState<SourceType | 'mylibrary' | 'scene-assets'>('scene-assets');
   const [query, setQuery] = useState('fireworks vfx');
   const [results, setResults] = useState<MarketplaceSearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,7 +61,7 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
 
   const handleSearch = useCallback(async (source?: SourceType) => {
     const src = source || activeSource;
-    if (src === 'ue-project') return; // UE project uses file upload
+    if (src === 'ue-project' || src === 'scene-assets' || src === 'mylibrary') return; // UE project uses file upload
     setLoading(true);
     try {
       const result = src === 'fab'
@@ -75,12 +76,13 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
   }, [activeSource, query]);
 
   const handleTabChange = (tab: string) => {
-    const src = tab as SourceType | 'mylibrary';
+    const src = tab as SourceType | 'mylibrary' | 'scene-assets';
     setActiveSource(src);
     if (src === 'mylibrary') {
       fetchAssets();
       return;
     }
+    if (src === 'scene-assets') return;
     const cfg = SOURCE_CONFIG[src as SourceType];
     if (cfg.defaultQuery) {
       setQuery(cfg.defaultQuery);
@@ -219,7 +221,7 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
               Asset Marketplace
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
-              Busque e importe assets de FAB, 3D Warehouse e projetos Unreal Engine
+              Modelos cenográficos, coleção inicial e fontes externas de assets
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2 mt-2">
@@ -236,7 +238,8 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
         {/* Tabs */}
         <Tabs value={activeSource} onValueChange={handleTabChange} className="flex-1 flex flex-col min-h-0">
           <div className="px-6 pt-3 pb-2 border-b border-border/10">
-            <TabsList className="h-9 bg-surface-0/50 rounded-xl p-0.5 gap-0.5">
+            <TabsList className="h-auto flex flex-wrap justify-start bg-surface-0/50 rounded-md p-0.5 gap-0.5">
+              <TabsTrigger value="scene-assets" className="h-8 text-[11px] gap-1.5"><Box className="h-3.5 w-3.5" /> Cenografia</TabsTrigger>
               {(Object.entries(SOURCE_CONFIG) as [SourceType, typeof SOURCE_CONFIG[SourceType]][]).map(([key, cfg]) => {
                 const Icon = cfg.icon;
                 return (
@@ -264,7 +267,7 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
           </div>
 
           {/* Search Bar */}
-          {activeSource !== 'mylibrary' && <div className="px-6 py-3 border-b border-border/10">
+          {activeSource !== 'mylibrary' && activeSource !== 'scene-assets' && <div className="px-6 py-3 border-b border-border/10">
             {activeSource !== 'ue-project' ? (
               <div className="flex gap-2">
                 <div className="flex-1 relative">
@@ -364,6 +367,7 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
           {/* Results */}
           <ScrollArea className="flex-1 min-h-0">
             <div className="p-6">
+              <TabsContent value="scene-assets" className="mt-0"><ScenicStarterLibrary /></TabsContent>
               <TabsContent value="fab" className="mt-0">
                 <ResultsView results={results} viewMode={viewMode} loading={loading} onImport={handleImportAsset} source="fab" />
               </TabsContent>
