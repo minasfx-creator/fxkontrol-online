@@ -515,6 +515,25 @@ function EffectTableView({ effects }: { effects: Effect[] }) {
 
 export default function EffectLibrary() {
   const [search, setSearch] = useState('');
+  const selectedEffectId = useProjectStore(state => state.selectedEffectId);
+  const [favorites, setFavorites] = useState<Set<string>>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('fxk-library-favorites') ?? '[]');
+      if (Array.isArray(stored)) return new Set(stored.filter((id): id is string => typeof id === 'string'));
+    } catch { /* preferences unavailable */ }
+    return new Set<string>();
+  });
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem('fxk-library-favorites', JSON.stringify([...favorites])); } catch { /* preferences unavailable */ }
+  }, [favorites]);
+  const toggleFavorite = useCallback((id: string) => {
+    setFavorites(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
   const [vdlInput, setVdlInput] = useState('');
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(['bombas']));
   const [typeFilter, setTypeFilter] = useState<FilterType>('all');
@@ -620,10 +639,14 @@ export default function EffectLibrary() {
     return merged;
   }, [importedFweEffects]);
 
+  const selectedCatalogEffect = useMemo(() => fullLibrary.find(effect => effect.id === selectedEffectId), [fullLibrary, selectedEffectId]);
+  const favoriteCount = useMemo(() => fullLibrary.filter(effect => favorites.has(effect.id)).length, [fullLibrary, favorites]);
+
   const filteredEffects = useMemo(() => {
     const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const tokens = normalize(search.trim()).split(/\s+/).filter(Boolean);
     return fullLibrary.filter((e) => {
+      if (favoritesOnly && !favorites.has(e.id)) return false;
       if (typeFilter !== 'all' && e.type !== typeFilter) return false;
       if (sourceFilter !== 'all' && effectSource(e) !== sourceFilter) return false;
       if (familyFilter.size > 0) {
@@ -645,7 +668,7 @@ export default function EffectLibrary() {
       }
       return true;
     });
-  }, [fullLibrary, typeFilter, familyFilter, sourceFilter, search]);
+  }, [fullLibrary, typeFilter, familyFilter, sourceFilter, search, favoritesOnly, favorites]);
 
   // Effects per drawer, ordered by caliber then name.
   const effectsByFamily = useMemo(() => {
@@ -805,6 +828,22 @@ export default function EffectLibrary() {
           )}
         </div>
 
+        <div className="mb-2 flex items-center gap-2">
+          <button type="button" aria-pressed={favoritesOnly}
+            onClick={() => { setFavoritesOnly(value => !value); setOpenCategories(prev => new Set([...prev].filter(key => !key.startsWith('search-closed:')))); }}
+            className={cn('rounded-md px-2 py-1 text-xs border border-border/30', favoritesOnly ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
+            ★ Favoritos ({favoriteCount})
+          </button>
+          {selectedCatalogEffect && (
+            <button type="button" aria-pressed={favorites.has(selectedCatalogEffect.id)}
+              title={selectedCatalogEffect.name}
+              aria-label={favorites.has(selectedCatalogEffect.id) ? 'Remover efeito selecionado dos favoritos' : 'Favoritar efeito selecionado'}
+              onClick={() => toggleFavorite(selectedCatalogEffect.id)}
+              className="min-w-0 truncate rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
+              {favorites.has(selectedCatalogEffect.id) ? '★ Remover selecionado' : '☆ Favoritar selecionado'}
+            </button>
+          )}
+        </div>
         {/* Type filter chips */}
         <div className="flex gap-0.5 p-0.5 rounded-lg bg-surface-0/50">
           {FILTER_CHIPS.map(f => {
@@ -906,10 +945,10 @@ export default function EffectLibrary() {
         )}
       </div>
 
-      {(search.trim() || typeFilter !== 'all' || sourceFilter !== 'all' || familyFilter.size > 0) && (
+      {(favoritesOnly || search.trim() || typeFilter !== 'all' || sourceFilter !== 'all' || familyFilter.size > 0) && (
         <div className="flex items-center justify-between px-3 py-1 border-b border-border/10 text-xs">
           <span className="text-muted-foreground" role="status">{filteredEffects.length} resultados</span>
-          <button type="button" className="text-primary hover:underline" onClick={() => { setSearch(''); setTypeFilter('all'); setSourceFilter('all'); setFamilyFilter(new Set()); }}>Limpar filtros</button>
+          <button type="button" className="text-primary hover:underline" onClick={() => { setFavoritesOnly(false); setSearch(''); setTypeFilter('all'); setSourceFilter('all'); setFamilyFilter(new Set()); }}>Limpar filtros</button>
         </div>
       )}
       {/* Content */}
@@ -923,7 +962,7 @@ export default function EffectLibrary() {
           /* ─── Card/List View (default) ─── */
           <div className="py-1 px-1">
             {CATEGORIES.map(({ key, label, icon: Icon, accent }) => {
-              const isOpen = search.trim() ? !openCategories.has(`search-closed:${key}`) : openCategories.has(key);
+              const isOpen = (search.trim() || favoritesOnly) ? !openCategories.has(`search-closed:${key}`) : openCategories.has(key);
               const count = categoryCounts[key] || 0;
               if (count === 0) return null;
               const effects = effectsByFamily.get(key) ?? [];
@@ -933,7 +972,7 @@ export default function EffectLibrary() {
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => toggleCategory(search.trim() ? `search-closed:${key}` : key)}
+                    onClick={() => toggleCategory((search.trim() || favoritesOnly) ? `search-closed:${key}` : key)}
                     className={cn(
                       "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all",
                       isOpen ? "text-foreground bg-surface-1/30" : "text-muted-foreground hover:text-foreground hover:bg-surface-1/20"
