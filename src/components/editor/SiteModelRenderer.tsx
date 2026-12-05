@@ -1,8 +1,9 @@
-import React, { Suspense, useMemo, useRef, useCallback, useEffect, Component, type ReactNode } from 'react';
+import React, { Suspense, useMemo, useRef, useState, useCallback, useEffect, Component, type ReactNode } from 'react';
 import { useGLTF, TransformControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useSceneStore, type SiteModel } from '@/store/useSceneStore';
+import { scenicRotationRadians, scenicRotationDegrees } from '@/lib/viewport/scenicRotation';
 
 class ModelErrorBoundary extends Component<{ children: ReactNode; modelName: string }, { hasError: boolean }> {
   state = { hasError: false };
@@ -18,7 +19,7 @@ function isValidModelUrl(url: string | undefined | null): url is string {
 
 function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: boolean }) {
   const { scene } = useGLTF(model.url);
-  const groupRef = useRef<THREE.Group>(null!);
+  const [group, setGroup] = useState<THREE.Group | null>(null);
   const transformRef = useRef<any>(null);
   const { gl } = useThree();
 
@@ -41,20 +42,17 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
   }, [scene]);
 
   const handleObjectChange = useCallback(() => {
-    if (!groupRef.current) return;
-    const pos = groupRef.current.position;
-    const rot = groupRef.current.rotation;
-    const scl = groupRef.current.scale;
+    if (!group) return;
+    const pos = group.position;
+    const rot = group.rotation;
+    const scl = group.scale;
+    if (![pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, scl.x].every(Number.isFinite) || scl.x <= 0) return;
     updateSiteModel(model.id, {
       position: [pos.x, pos.y, pos.z],
-      rotation: [
-        rot.x * (180 / Math.PI),
-        rot.y * (180 / Math.PI),
-        rot.z * (180 / Math.PI),
-      ],
+      rotation: scenicRotationDegrees([rot.x, rot.y, rot.z]),
       scale: scl.x,
     });
-  }, [model.id, updateSiteModel]);
+  }, [group, model.id, updateSiteModel]);
 
   useEffect(() => {
     if (!isSelected || !transformRef.current) return;
@@ -65,7 +63,7 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
     };
     controls.addEventListener('dragging-changed', onDraggingChanged);
     return () => controls.removeEventListener('dragging-changed', onDraggingChanged);
-  }, [isSelected, gl]);
+  }, [isSelected, group, model.visible, gl]);
 
   if (!model.visible) return null;
 
@@ -77,19 +75,19 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
   return (
     <>
       <group
-        ref={groupRef}
+        ref={setGroup}
         position={model.position}
-        rotation={[0, model.rotation[1] * (Math.PI / 180), 0]}
+        rotation={scenicRotationRadians(model.rotation)}
         scale={[model.scale, model.scale, model.scale]}
         onClick={handleClick}
         onPointerDown={handleClick}
       >
         <primitive object={cloned} />
       </group>
-      {isSelected && groupRef.current && (
+      {isSelected && group && (
         <TransformControls
           ref={transformRef}
-          object={groupRef.current}
+          object={group}
           mode={transformMode}
           onObjectChange={handleObjectChange}
           size={0.8}
