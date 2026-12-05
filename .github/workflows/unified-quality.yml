@@ -35,8 +35,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Audit tooling tests
         run: npm run test:repo-audit
-      - name: Local imports (baseline inventory)
-        run: npm run audit:imports
+      - name: Local imports (strict regression gate)
+        run: npm run audit:imports:strict
       - name: Unit tests
         run: npm test
       - name: Production build

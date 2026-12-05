@@ -22,20 +22,24 @@ export function frameView(
   camera: THREE.PerspectiveCamera,
   currentTarget?: THREE.Vector3,
 ): { position: THREE.Vector3; target: THREE.Vector3 } | null {
-  if (points.length === 0) return null;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, sumY = 0;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const p of points) {
+    const y = p.y ?? 0;
+    // Ignore malformed display coordinates, not the entire valid selection.
+    if (![p.x, y, p.z].every(Number.isFinite)) continue;
     minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-    sumY += p.y ?? 0;
   }
-  const target = new THREE.Vector3((minX + maxX) / 2, sumY / points.length, (minZ + maxZ) / 2);
-  const radius = Math.max(MIN_RADIUS, Math.hypot(maxX - minX, maxZ - minZ) / 2);
+  if (minX === Infinity) return null;
+  const target = new THREE.Vector3(minX / 2 + maxX / 2, minY / 2 + maxY / 2, minZ / 2 + maxZ / 2);
+  // Fit all three dimensions, not just the ground footprint.
+  const radius = Math.max(MIN_RADIUS, Math.hypot(maxX / 2 - minX / 2, maxY / 2 - minY / 2, maxZ / 2 - minZ / 2));
 
   // Viewing direction: where the camera is now, seen from the target.
   const from = currentTarget ?? target;
   const dir = new THREE.Vector3().subVectors(camera.position, from);
-  if (dir.lengthSq() < 1e-6) dir.set(0, 0.4, 1);
+  if (![dir.x, dir.y, dir.z].every(Number.isFinite) || dir.lengthSq() < 1e-6) dir.set(0, 0.4, 1);
   dir.normalize();
   const horizontal = Math.hypot(dir.x, dir.z);
   const azimuth = horizontal > 1e-4 ? Math.atan2(dir.x, dir.z) : 0;
@@ -44,8 +48,10 @@ export function frameView(
     : DEFAULT_ELEVATION;
 
   // Distance that fits the bounding sphere in the narrower field of view.
-  const vfov = THREE.MathUtils.degToRad(camera.fov || 60);
-  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * (camera.aspect || 1));
+  const effectiveFov = typeof camera.getEffectiveFOV === 'function' ? camera.getEffectiveFOV() : camera.fov;
+  const vfov = THREE.MathUtils.degToRad(Number.isFinite(effectiveFov) && effectiveFov > 0 ? Math.min(179, effectiveFov) : 60);
+  const aspect = Number.isFinite(camera.aspect) && camera.aspect > 0 ? camera.aspect : 1;
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
   const fov = Math.min(vfov, hfov);
   const distance = Math.max(25, (radius / Math.sin(fov / 2)) * 1.15);
 
@@ -54,6 +60,7 @@ export function frameView(
     target.y + Math.sin(elevation) * distance,
     target.z + Math.cos(azimuth) * Math.cos(elevation) * distance,
   );
+  if (![position.x, position.y, position.z].every(Number.isFinite)) return null;
   return { position, target };
 }
 
