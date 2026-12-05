@@ -47,3 +47,6 @@ Cinco grupos (Câmera, Seleção, Vistas, Mapa, Utilidades) reunidos em uma úni
 
 ## UX — correção desktop: submenus e encaixe
 A revisão posterior elimina o dropdown de câmera dentro de outro menu: a aba Câmera exibe controles inline, com rolagem limitada pela altura da paleta. A paleta usa largura/altura máximas relativas ao viewport, recolhe ao clicar novamente na aba, memoriza recolhimento e encaixa nas bordas próximas ao soltar o arraste. Três testes de encaixe adicionados. Outros popovers ainda precisam de validação no navegador. Mudança somente de UI, sem modificar dados de projeto. A branch lovABLE não foi alterada.
+
+## UX — biblioteca compacta
+Removido o preview 3D inline (132 px) e sua importação do catálogo principal. Cada linha mantém miniatura estática de 24 px ou fallback visual, nome, metadados existentes e botão independente de detalhes. Clique simples seleciona sem expandir, com arraste/duplo clique e ações existentes preservados sem mudanças. Cabeçalho e busca compactados, texto em português, indicador redundante sobre o campo de busca retirado. Componentes de preview não foram excluídos do repositório. Nenhuma alteração no modelo de dados, efeitos ou lógica de operação. Validar no desktop e no CI; sem merge automático.

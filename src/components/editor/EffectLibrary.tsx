@@ -19,7 +19,6 @@ import { useEquipmentStore, equipmentEffects } from '@/store/useEquipmentStore';
 import { cn } from '@/lib/utils';
 import { resolveEffectThumb } from '@/data/effectThumbnails';
 import { familyIconsForPart } from '@/data/effectFamilyIcons';
-import EffectPreview3D from './EffectPreview3D';
 import { EFFECT_FAMILIES, compareEffectsForLibrary, effectFamily, effectSource, familyInfo, type EffectFamily, type EffectSource } from '@/data/effectTaxonomy';
 import { CALIBER_OPTIONS, hasCaliber, withCaliber } from '@/lib/effectCaliber';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
@@ -345,14 +344,18 @@ function EffectCard({ effect }: { effect: Effect }) {
 
   return (
     <div className="group">
+      <div className="flex items-center gap-0.5">
       <button
+        type="button"
+        aria-pressed={isSelected}
+        title={effect.name}
         draggable="true"
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        onClick={() => { selectEffect(effect.id); setExpanded(!expanded); }}
+        onClick={() => selectEffect(effect.id)}
         onDoubleClick={handleDoubleClick}
         className={cn(
-          "w-full flex items-center gap-2 px-2 py-[7px] rounded-xl text-left transition-all relative overflow-hidden",
+          "min-w-0 flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded-md text-left transition-colors relative overflow-hidden",
           isSelected
             ? "bg-primary/8 ring-1 ring-primary/15"
             : "hover:bg-surface-2/60",
@@ -365,18 +368,18 @@ function EffectCard({ effect }: { effect: Effect }) {
           const thumb = resolveEffectThumb(effect);
           return thumb ? (
             <div
-              className="w-5 h-5 rounded-md flex-shrink-0 overflow-hidden ring-1 ring-border/30 bg-black/60"
-              style={{ boxShadow: `0 0 8px ${effect.color}55` }}
+              className="w-6 h-6 rounded-sm flex-shrink-0 overflow-hidden bg-black/60"
+              
             >
               <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
             </div>
           ) : (
-            <div className="w-3.5 h-3.5 rounded-md flex-shrink-0" style={{ backgroundColor: effect.color, boxShadow: `0 0 8px ${effect.color}33` }} />
+            <div className="w-6 h-6 rounded-sm flex-shrink-0" style={{ backgroundColor: effect.color, boxShadow: `0 0 8px ${effect.color}33` }} />
           );
         })()}
           <div className="flex-1 min-w-0">
           <p className="truncate text-[11px] font-medium leading-tight text-foreground">{effect.name}</p>
-          <div className="flex items-center gap-1.5 mt-0.5">
+          <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
             {isPyro && effect.caliber ? <span className="text-[9px] text-accent/60 font-mono-code font-semibold">{effect.caliber}"</span> : null}
             {isPyro && (
               <span className="text-[7px] px-1 py-0.5 rounded bg-accent/10 text-accent/60 font-bold uppercase">
@@ -389,21 +392,17 @@ function EffectCard({ effect }: { effect: Effect }) {
             )}
           </div>
         </div>
-        <ChevronRight className={cn("w-3 h-3 text-muted-foreground/30 transition-transform", expanded && isSelected && "rotate-90")} />
       </button>
+      <button type="button" title="Detalhes" aria-label={`Detalhes de ${effect.name}`} aria-expanded={expanded && isSelected}
+        onClick={() => { selectEffect(effect.id); setExpanded(!expanded || !isSelected); }}
+        className="shrink-0 h-7 w-6 flex items-center justify-center rounded text-muted-foreground/50 hover:bg-muted/40 hover:text-foreground">
+        <ChevronRight className={cn("w-3 h-3 transition-transform", expanded && isSelected && "rotate-90")} />
+      </button>
+      </div>
 
       {/* Expanded VDL Controls */}
       {expanded && isSelected && (
-        <div className="mx-2 mb-1 mt-0.5 p-2.5 rounded-xl bg-surface-0/80 border border-border/15 space-y-2 animate-fxk-slide-down">
-          {(effect.finalePresetUrl || effect.type === 'firework' || effect.type === 'sfx') && (
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
-                <Sparkles className="w-3 h-3" />
-                Pré-visualização 3D · sync c/ tempo
-              </div>
-              <EffectPreview3D effect={effect} height={132} />
-            </div>
-          )}
+        <div className="mx-1 mb-1 mt-0.5 p-2 rounded-md bg-surface-0/70 border border-border/15 space-y-2">
           {isPyro && canPickCaliber && (
             <div className="space-y-1">
               <div className="flex items-center gap-1 text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
@@ -732,15 +731,15 @@ export default function EffectLibrary() {
   return (
     <div className="h-full flex flex-col border-r border-border/10" style={{ background: 'hsl(var(--card))' }}>
       {/* Header */}
-      <div className="px-3 pt-3 pb-2 border-b border-border/10">
+      <div className="px-2 pt-2 pb-1.5 border-b border-border/10">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-md bg-gradient-to-br from-primary/15 to-accent/10 flex items-center justify-center">
               <Sparkles className="w-3 h-3 text-primary" />
             </div>
             <div>
-              <h2 className="text-[11px] font-bold text-foreground uppercase tracking-[0.12em] font-display leading-none">Effects</h2>
-              <p className="text-[8px] text-muted-foreground/40 mt-0.5 font-mono-code">{filteredEffects.length} items</p>
+              <h2 className="text-[11px] font-bold text-foreground uppercase tracking-[0.12em] font-display leading-none">Biblioteca</h2>
+              <p className="text-[8px] text-muted-foreground/40 mt-0.5 font-mono-code">{filteredEffects.length} itens</p>
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -775,7 +774,7 @@ export default function EffectLibrary() {
                 "p-1 rounded transition-all",
                 viewMode === 'list' ? "bg-surface-2 text-foreground" : "text-muted-foreground/30 hover:text-muted-foreground/60"
               )}
-              title="Card view"
+              title="Lista compacta" aria-label="Lista compacta" aria-pressed={viewMode === "list"}
             >
               <LayoutGrid className="w-3 h-3" />
             </button>
@@ -785,7 +784,7 @@ export default function EffectLibrary() {
                 "p-1 rounded transition-all",
                 viewMode === 'table' ? "bg-surface-2 text-foreground" : "text-muted-foreground/30 hover:text-muted-foreground/60"
               )}
-              title="Table view (Finale 3D)"
+              title="Tabela" aria-label="Tabela" aria-pressed={viewMode === "table"}
             >
               <List className="w-3 h-3" />
             </button>
@@ -797,17 +796,12 @@ export default function EffectLibrary() {
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/30" />
           <Input
             ref={searchInputRef}
-            placeholder={`Search ${fullLibrary.length} effects... (C)`}
+            placeholder="Buscar efeitos (C)" aria-label="Buscar efeitos"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setSelectedIndex(0); }}
             className="h-7 pl-7 text-[11px] bg-surface-0/50 border-border/15 focus:border-primary/30 rounded-lg"
           />
-          <span
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] uppercase tracking-wider text-muted-foreground/40"
-            title={`Finale libs: Showven ${FINALE_LIBRARIES_META.summary.showven} · Lidu ${FINALE_LIBRARIES_META.summary.lidu} · Magic ${FINALE_LIBRARIES_META.summary.magic} · Winda ${FINALE_LIBRARIES_META.summary.winda} · Amazon ${FINALE_LIBRARIES_META.summary.amazon} · Standard Effects ${STANDARD_EFFECTS_META.total} · Tail Components ${TAIL_COMPONENTS_META.total}`}
-          >
-            +{FINALE_LIBRARIES_META.total + STANDARD_EFFECTS_META.total} · {TAIL_COMPONENTS_META.total} tails
-          </span>
+
         </div>
 
         {/* Type filter chips */}
