@@ -17,7 +17,7 @@ import { parseFweXml } from '@/data/fweImporter';
 import { useImportedFweStore } from '@/store/useImportedFweStore';
 import { useEquipmentStore, equipmentEffects } from '@/store/useEquipmentStore';
 import { cn } from '@/lib/utils';
-import { resolveEffectThumb } from '@/data/effectThumbnails';
+import EffectThumbnail from './EffectThumbnail';
 import { familyIconsForPart } from '@/data/effectFamilyIcons';
 import { EFFECT_FAMILIES, compareEffectsForLibrary, effectFamily, effectSource, familyInfo, type EffectFamily, type EffectSource } from '@/data/effectTaxonomy';
 import { CALIBER_OPTIONS, hasCaliber, withCaliber } from '@/lib/effectCaliber';
@@ -175,19 +175,7 @@ function EffectTableRow({ effect, index, usageCount }: { effect: Effect; index: 
       </td>
       {/* Thumbnail */}
       <td className="px-1 py-[5px] w-6">
-        {(() => {
-          const thumb = resolveEffectThumb(effect);
-          return thumb ? (
-            <div
-              className="w-4 h-4 rounded-sm overflow-hidden ring-1 ring-border/30 bg-black/60"
-              
-            >
-              <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
-            </div>
-          ) : (
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: effect.color }} />
-          );
-        })()}
+        <EffectThumbnail effect={effect} className="w-4 h-4" />
       </td>
       {/* Part type badge */}
       <td className="px-1 py-[5px] w-10">
@@ -356,19 +344,7 @@ function EffectCard({ effect }: { effect: Effect }) {
       >
         {isSelected && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary" />}
         <GripVertical className="w-3 h-3 text-muted-foreground/15 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ml-1" />
-        {(() => {
-          const thumb = resolveEffectThumb(effect);
-          return thumb ? (
-            <div
-              className="w-6 h-6 rounded-sm flex-shrink-0 overflow-hidden bg-black/60"
-              
-            >
-              <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
-            </div>
-          ) : (
-            <div className="w-6 h-6 rounded-sm flex-shrink-0" style={{ backgroundColor: effect.color }} />
-          );
-        })()}
+        <EffectThumbnail effect={effect} className="w-6 h-6 flex-shrink-0" />
           <div className="flex-1 min-w-0">
           <p className="truncate text-[11px] font-medium leading-tight text-foreground">{effect.name}</p>
           <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
