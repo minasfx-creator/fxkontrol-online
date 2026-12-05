@@ -9,7 +9,7 @@
  * geometry will throw. We use the lost flag in upstream layers to
  * early-return and avoid throws entirely.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 
 export function WebGLContextRecovery({
@@ -19,26 +19,30 @@ export function WebGLContextRecovery({
 }) {
   const gl = useThree((s) => s.gl);
 
+  const callback = useRef(onChange);
+  useEffect(() => { callback.current = onChange; }, [onChange]);
+
   useEffect(() => {
     const canvas = gl.domElement;
     const handleLost = (e: Event) => {
       e.preventDefault(); // tell browser we want it back
       // eslint-disable-next-line no-console
       console.warn('[SkyCanvas2] webglcontextlost — pausing render');
-      onChange(true);
+      callback.current(true);
     };
     const handleRestored = () => {
       // eslint-disable-next-line no-console
       console.info('[SkyCanvas2] webglcontextrestored — resuming render');
-      onChange(false);
+      callback.current(false);
     };
     canvas.addEventListener('webglcontextlost', handleLost, false);
     canvas.addEventListener('webglcontextrestored', handleRestored, false);
+    if (gl.getContext().isContextLost()) callback.current(true);
     return () => {
       canvas.removeEventListener('webglcontextlost', handleLost);
       canvas.removeEventListener('webglcontextrestored', handleRestored);
     };
-  }, [gl, onChange]);
+  }, [gl]);
 
   return null;
 }
