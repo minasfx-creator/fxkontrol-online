@@ -13,6 +13,7 @@ import { useMyLibrary, type LibraryAsset } from '@/hooks/useMyLibrary';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import ScenicStarterLibrary from './ScenicStarterLibrary';
+import { inspectScenicFile, isScenicFormat } from '@/lib/viewport/scenicFileValidation';
 
 interface AssetMarketplaceBrowserProps {
   open: boolean;
@@ -26,7 +27,7 @@ const SOURCE_CONFIG = {
     color: 'text-purple-400',
     bgColor: 'bg-purple-500/10',
     description: 'Epic Games Marketplace',
-    defaultQuery: 'fireworks vfx niagara',
+    defaultQuery: 'concert stage scenery',
   },
   '3dwarehouse': {
     label: '3D Warehouse',
@@ -50,33 +51,41 @@ type SourceType = keyof typeof SOURCE_CONFIG;
 
 export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMarketplaceBrowserProps) {
   const [activeSource, setActiveSource] = useState<SourceType | 'mylibrary' | 'scene-assets'>('scene-assets');
-  const [query, setQuery] = useState('fireworks vfx');
+  const [query, setQuery] = useState('concert stage scenery');
   const [results, setResults] = useState<MarketplaceSearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [librarySearch, setLibrarySearch] = useState('');
   const dirInputRef = useRef<HTMLInputElement>(null);
+  const requestVersion = useRef(0);
+  const localUploadBusy = useRef(false);
+  const [importingLocal, setImportingLocal] = useState(false);
   const siteModels = useSceneStore((s) => s.siteModels);
   const { assets: libraryAssets, loading: libraryLoading, saveToLibrary, deleteFromLibrary, downloadAsset, fetchAssets } = useMyLibrary();
 
   const handleSearch = useCallback(async (source?: SourceType) => {
     const src = source || activeSource;
-    if (src === 'ue-project' || src === 'scene-assets' || src === 'mylibrary') return; // UE project uses file upload
+    if (src === 'ue-project' || src === 'scene-assets' || src === 'mylibrary' || !query.trim()) return;
+    const version = ++requestVersion.current;
+    setResults(null);
     setLoading(true);
     try {
       const result = src === 'fab'
         ? await searchFab({ query, page: 1, pageSize: 20 })
         : await search3DWarehouse({ query, page: 1, pageSize: 20 });
-      setResults(result);
+      if (version === requestVersion.current) setResults(result);
     } catch {
-      toast.error('Erro ao buscar assets');
+      if (version === requestVersion.current) toast.error('Erro ao buscar assets');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [activeSource, query]);
 
   const handleTabChange = (tab: string) => {
     const src = tab as SourceType | 'mylibrary' | 'scene-assets';
+    requestVersion.current++;
+    setLoading(false);
+    setResults(null);
     setActiveSource(src);
     if (src === 'mylibrary') {
       fetchAssets();
@@ -91,15 +100,19 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
   };
 
   const handleUEProjectUpload = useCallback(async (files: FileList) => {
+    const version = ++requestVersion.current;
+    setResults(null);
     setLoading(true);
     try {
       const result = await scanUEProjectFiles(files);
-      setResults(result);
-      toast.success(`${result.totalCount} assets encontrados no projeto UE`);
+      if (version === requestVersion.current) {
+        setResults(result);
+        toast.success(`${result.totalCount} assets encontrados no projeto UE`);
+      }
     } catch {
-      toast.error('Erro ao escanear projeto');
+      if (version === requestVersion.current) toast.error('Erro ao escanear projeto');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, []);
 
@@ -162,38 +175,46 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
         toast.error(`Falha ao baixar: ${err.message || 'Erro desconhecido'}`, { id: toastId });
       }
     } else {
-      toast.success(`"${asset.title}" adicionado à lista de importação`, {
+      toast.info(`"${asset.title}" ainda não foi importado. Baixe um GLB/glTF compatível na fonte.`, {
         description: `Fonte: ${SOURCE_CONFIG[asset.source].label} · ${asset.fileFormats.join(', ')}`,
       });
     }
   }, [saveToLibrary]);
 
-  const handleLocalGLBUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalGLBUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const blobUrl = URL.createObjectURL(file);
-    const modelName = file.name.replace(/\.(glb|gltf)$/i, '');
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'glb';
-    const newModel: SiteModel = {
-      id: `site-${Date.now()}`,
-      name: modelName,
-      url: blobUrl,
-      position: [0, 0, 0],
-      rotation: [0, 0, 0],
-      scale: 1,
-      visible: true,
-      source: 'local',
-    };
-    useSceneStore.getState().addSiteModel(newModel);
-    toast.success(`"${modelName}" carregado no viewport`);
-
-    // Auto-save to library
-    saveToLibrary(file, { name: modelName, source: 'local', file_format: ext });
+    e.target.value = '';
+    if (!file || localUploadBusy.current) return;
+    localUploadBusy.current = true;
+    setImportingLocal(true);
+    let pendingUrl: string | null = null;
+    try {
+      const ext = file.name.split('.').pop()?.toLowerCase() || '';
+      const problem = await inspectScenicFile(file, ext);
+      if (problem) { toast.error(problem); return; }
+      const name = file.name.replace(/\.(glb|gltf)$/i, '');
+      pendingUrl = URL.createObjectURL(file);
+      useSceneStore.getState().addSiteModel({
+        id: 'site-' + crypto.randomUUID(), name, url: pendingUrl,
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: 1, visible: true, source: 'local',
+      });
+      pendingUrl = null;
+      toast.info('Arquivo aceito para carregamento 3D; renderização ainda não confirmada.');
+      await saveToLibrary(file, { name, source: 'local', file_format: ext });
+    } catch {
+      toast.error('Não foi possível preparar o arquivo 3D.');
+    } finally {
+      if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+      localUploadBusy.current = false;
+      setImportingLocal(false);
+    }
   }, [saveToLibrary]);
 
   const handleImportFromLibrary = useCallback(async (asset: LibraryAsset) => {
+    if (!isScenicFormat(asset.file_format)) { toast.info('Este arquivo não é um modelo GLB/glTF para o viewport.'); return; }
     const toastId = toast.loading(`Carregando "${asset.name}"...`);
-    const url = await downloadAsset(asset);
+    let url: string | null;
+    try { url = await downloadAsset(asset); } catch { url = null; }
     if (!url) { toast.error('Falha ao carregar', { id: toastId }); return; }
 
     const newModel: SiteModel = {
@@ -207,7 +228,7 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
       source: `library (${asset.source})`,
     };
     useSceneStore.getState().addSiteModel(newModel);
-    toast.success(`"${asset.name}" importado da biblioteca`, { id: toastId });
+    toast.info(`"${asset.name}" enviado ao carregador 3D`, { id: toastId });
   }, [downloadAsset]);
 
   return (
@@ -225,9 +246,9 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2 mt-2">
-            <input type="file" accept=".glb,.gltf" className="hidden" id="glb-upload-input" onChange={handleLocalGLBUpload} />
-            <Button variant="outline" size="sm" className="h-7 text-[10px] rounded-lg gap-1.5" onClick={() => document.getElementById('glb-upload-input')?.click()}>
-              <Upload className="h-3 w-3" /> Upload GLB/glTF
+            <input type="file" accept=".glb,.gltf" className="hidden" id="glb-upload-input" disabled={importingLocal} onChange={handleLocalGLBUpload} />
+            <Button variant="outline" size="sm" className="h-7 text-[10px] rounded-lg gap-1.5" disabled={importingLocal} onClick={() => document.getElementById('glb-upload-input')?.click()}>
+              <Upload className="h-3 w-3" /> {importingLocal ? "Preparando arquivo…" : "Importar GLB/glTF"}
             </Button>
             {siteModels.length > 0 && (
               <Badge variant="secondary" className="text-[9px]">{siteModels.length} modelo(s) no viewport</Badge>
