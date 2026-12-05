@@ -17,3 +17,12 @@ export function fitWorkspaceRect(rect: WorkspaceRect, width: number, height: num
   const rh = Math.min(h, Math.max(Math.min(180, h), finite(rect.height, 420)));
   return { width: rw, height: rh, x: Math.max(0, Math.min(w - rw, finite(rect.x, 0))), y: Math.max(0, Math.min(h - rh, finite(rect.y, 0))) };
 }
+
+/** Resize with the opposite corner fixed, rather than moving the window on expansion. */
+export function resizeWorkspaceRect(rect: WorkspaceRect, dx: number, dy: number, width: number, height: number): WorkspaceRect {
+  const base = fitWorkspaceRect(rect, width, height);
+  const availableWidth = Math.max(0, width - base.x);
+  const availableHeight = Math.max(0, height - base.y);
+  const size = fitWorkspaceRect({ ...base, x: 0, y: 0, width: base.width + dx, height: base.height + dy }, availableWidth, availableHeight);
+  return { ...base, width: size.width, height: size.height };
+}

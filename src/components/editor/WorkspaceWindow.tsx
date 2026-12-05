@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { GripHorizontal, PanelLeftClose, X } from 'lucide-react';
-import { fitWorkspaceRect, type WorkspacePanel, type WorkspaceRect } from '@/lib/viewport/workspaceLayout';
+import { GripHorizontal, PanelLeftClose, RotateCcw, X } from 'lucide-react';
+import { fitWorkspaceRect, resizeWorkspaceRect, type WorkspacePanel, type WorkspaceRect } from '@/lib/viewport/workspaceLayout';
 
 type Props = { id: WorkspacePanel; title: string; order: number; children: ReactNode; onFocus: () => void; onDock: () => void; onClose: () => void };
+function initialRect(id: WorkspacePanel): WorkspaceRect {
+  return { x: id === 'library' ? 24 : 400, y: 12, width: 360, height: 420 };
+}
 function loadRect(id: WorkspacePanel): WorkspaceRect {
-  const initial = { x: id === 'library' ? 24 : 400, y: 12, width: 360, height: 420 };
+  const initial = initialRect(id);
   try {
     const saved = JSON.parse(localStorage.getItem('fxk-workspace-rect-' + id) || 'null');
     return saved && typeof saved === 'object' ? { ...initial, ...saved } : initial;
@@ -33,6 +36,10 @@ export default function WorkspaceWindow({ id, title, order, children, onFocus, o
     window.addEventListener('resize', fit);
     return () => { observer?.disconnect(); window.removeEventListener('resize', fit); };
   }, [id]);
+  const resizeRect = (base: WorkspaceRect, dx: number, dy: number) => {
+    const parent = root.current?.parentElement;
+    return parent ? resizeWorkspaceRect(base, dx, dy, parent.clientWidth, parent.clientHeight) : base;
+  };
   const start = (e: PointerEvent<HTMLButtonElement>, resize: boolean) => {
     if (e.button !== 0 || gesture.current) return;
     e.preventDefault();
@@ -45,7 +52,7 @@ export default function WorkspaceWindow({ id, title, order, children, onFocus, o
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    apply(g.resize ? { ...g.start, width: g.start.width + dx, height: g.start.height + dy } : { ...g.start, x: g.start.x + dx, y: g.start.y + dy });
+    apply(g.resize ? resizeRect(g.start, dx, dy) : { ...g.start, x: g.start.x + dx, y: g.start.y + dy });
   };
   const end = (e: PointerEvent<HTMLButtonElement>, cancelled = false) => {
     const g = gesture.current;
@@ -66,7 +73,7 @@ export default function WorkspaceWindow({ id, title, order, children, onFocus, o
       if (!d) return;
       e.preventDefault(); e.stopPropagation();
       const r = current.current;
-      apply(resize ? { ...r, width: r.width + d[0], height: r.height + d[1] } : { ...r, x: r.x + d[0], y: r.y + d[1] }, true);
+      apply(resize ? resizeRect(r, d[0], d[1]) : { ...r, x: r.x + d[0], y: r.y + d[1] }, true);
     },
   });
   return (
@@ -75,6 +82,7 @@ export default function WorkspaceWindow({ id, title, order, children, onFocus, o
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: order + 1 }}>
       <header className="flex shrink-0 items-center gap-1 border-b border-border bg-muted/30 px-1">
         <button type="button" {...handlers(false)} className="flex min-w-0 flex-1 items-center gap-2 touch-none cursor-grab px-2 h-10 text-left text-xs font-medium" aria-label={`Mover ${title} com as setas`} title="Arraste para mover"><GripHorizontal className="h-4 w-4 shrink-0" /><span className="truncate">{title}</span></button>
+        <button type="button" onClick={() => apply(initialRect(id), true)} aria-label="Restaurar posição e tamanho" title="Restaurar posição e tamanho" className="h-10 w-8 flex items-center justify-center hover:bg-muted"><RotateCcw className="h-3.5 w-3.5" /></button>
         <button type="button" onClick={onDock} aria-label="Reencaixar painel" title="Reencaixar painel" className="h-10 w-10 flex items-center justify-center hover:bg-muted"><PanelLeftClose className="h-4 w-4" /></button>
         <button type="button" onClick={onClose} aria-label="Fechar janela" title="Fechar janela" className="h-10 w-10 flex items-center justify-center hover:bg-muted"><X className="h-4 w-4" /></button>
       </header>

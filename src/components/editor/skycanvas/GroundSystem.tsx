@@ -5,7 +5,7 @@
  * InstancedTrussBars, InstancedMovingHeadBodies, InstancedSFXMarkers,
  * StageGround, TreelineSilhouette.
  */
-import { NIGHT_GROUND_LEVEL } from '@/render/finish/sceneFinish';
+import { NIGHT_GROUND_LEVEL, visualGridStrength, visualGridColor } from '@/render/finish/sceneFinish';
 import { useRef, useMemo, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Grid } from '@react-three/drei';
@@ -1130,6 +1130,9 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
   const gridSnapResolution = useSceneStore(s => s.environment.gridSnapResolution);
 
   const waterSurface = sc.waterEnabled && sc.groundStyle !== 'sfx-stage';
+  const gridStrength = visualGridStrength(sc.gridOpacity);
+  const gridColor = useMemo(() => new THREE.Color(visualGridColor(sc.gridColor)).multiplyScalar(gridStrength), [sc.gridColor, gridStrength]);
+  const majorGridColor = useMemo(() => gridColor.clone().multiplyScalar(1.35), [gridColor]);
   const renderGround = () => {
     if (waterSurface) return <StudioWaterSurface level={sc.waterLevel} />;
     switch (sc.groundStyle) {
@@ -1160,7 +1163,7 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
       {!waterSurface && satelliteTexture && <SatelliteOverlay textureUrl={satelliteTexture} />}
       {!waterSurface && sc.groundFogIntensity > 0 && <GroundFog />}
 
-      {sc.showGrid && (() => {
+      {sc.showGrid && gridStrength > 0 && (() => {
         const cellSize = gridSnapResolution;
         const sectionSize = gridSnapResolution * 10;
         return (
@@ -1170,10 +1173,10 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
               args={[1000, 1000]}
               cellSize={cellSize}
               cellThickness={0.3}
-              cellColor="#1a2a12"
+              cellColor={gridColor}
               sectionSize={sectionSize}
               sectionThickness={0.6}
-              sectionColor="#2a3a1e"
+              sectionColor={majorGridColor}
               fadeDistance={3000}
               infiniteGrid
             />
@@ -1182,10 +1185,10 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
               args={[10000, 10000]}
               cellSize={sectionSize * 5}
               cellThickness={0.5}
-              cellColor="#2a3a1e"
+              cellColor={gridColor}
               sectionSize={sectionSize * 10}
               sectionThickness={0.7}
-              sectionColor="#3a4a2e"
+              sectionColor={majorGridColor}
               fadeDistance={5000}
               infiniteGrid
             />

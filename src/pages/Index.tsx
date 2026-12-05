@@ -572,8 +572,8 @@ function Index() {
 
       {!viewportMaximized && operationMode !== 'live' && (
         <div className="absolute z-40 pointer-events-none" style={{ top: 'var(--fxk-top-h)', bottom: 'var(--fxk-timeline-h)', left: RAIL_WIDTH, right: 0 }}>
-          {floatingPanels.map((id, i) => (
-            <WorkspaceWindow key={id} id={id} title={id === 'library' ? 'Biblioteca de efeitos' : 'Editor de cena'} order={i} onFocus={() => focusFloating(id)} onDock={() => dockPanel(id)} onClose={() => closeFloating(id)}>
+          {[...floatingPanels].sort().map(id => (
+            <WorkspaceWindow key={id} id={id} title={id === 'library' ? 'Biblioteca de efeitos' : 'Editor de cena'} order={floatingPanels.indexOf(id)} onFocus={() => focusFloating(id)} onDock={() => dockPanel(id)} onClose={() => closeFloating(id)}>
               <Suspense fallback={<PanelLoader />}>{id === 'library' ? <EffectLibrary /> : <SceneEditorPanel onClose={() => closeFloating(id)} />}</Suspense>
             </WorkspaceWindow>
           ))}

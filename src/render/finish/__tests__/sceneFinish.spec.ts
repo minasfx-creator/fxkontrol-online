@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bloomFinish, burstGlowActive, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality, studioSmokeOpacity } from '../sceneFinish';
+import { visualGridStrength, visualGridColor, visualFogRange, bloomFinish, burstGlowActive, finishExposure, nightSkyColorAt, NIGHT_SKY, resolveRenderQuality, studioSmokeOpacity } from '../sceneFinish';
 import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
 
 describe('sceneFinish — phone quality', () => {
@@ -117,5 +117,22 @@ describe('sceneFinish — Studio smoke compositing', () => {
     for (const value of [NaN, Infinity, -Infinity, Number.MAX_VALUE, -1]) {
       expect(Object.values(bloomFinish(value, value, value)).every(Number.isFinite)).toBe(true);
     }
+  });
+});
+
+describe('scene visual preferences', () => {
+  it('clamps grid strength and handles invalid input', () => {
+    expect([0, 0.5, 2, -1, NaN].map(visualGridStrength)).toEqual([0, 0.5, 1, 0, 0.25]);
+  });
+  it('accepts a hex grid color and falls back otherwise', () => {
+    expect(visualGridColor('#a1b2c3')).toBe('#a1b2c3');
+    expect(visualGridColor('invalid')).toBe('#424b56');
+  });
+  it('disables invalid or zero fog and keeps valid fog ranges ordered', () => {
+    expect(visualFogRange(0, 1, 2)).toBeNull();
+    expect(visualFogRange(NaN, 1, 2)).toBeNull();
+    expect(visualFogRange(0.5, 10, 100)).toEqual({near:10, far:200});
+    expect(visualFogRange(1, 50, 5)).toEqual({near:50, far:51});
+    expect(Object.values(visualFogRange(1, NaN, Infinity)!).every(Number.isFinite)).toBe(true);
   });
 });
