@@ -451,27 +451,14 @@ function QuickFire({ subsystems }: { subsystems: SubsystemStatus[] }) {
 }
 
 function ConnectionsOverview() {
-  const bridges = useMemo(() => [
-    { name: 'Art-Net', port: 9001, online: false },
-    { name: 'OSC', port: 9002, online: false },
-    { name: 'sACN', port: 9003, online: false },
-    { name: 'MVR', port: 9004, online: false },
-  ], []);
-
+  // This overview has no live source for these entries. Do not present
+  // configured names or ports as verified connectivity.
   return (
-    <div className="space-y-2">
-      <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/50 px-1">
-        Network Bridges
-      </span>
-      <div className="grid grid-cols-2 gap-1.5">
-        {bridges.map(b => (
-          <div key={b.name} className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-border/10 bg-card/20">
-            <div className={cn("w-1.5 h-1.5 rounded-full", b.online ? "status-dot-online" : "status-dot-offline")} />
-            <span className="text-[8px] font-bold text-muted-foreground/60 uppercase">{b.name}</span>
-            <span className="text-[7px] text-muted-foreground/30 ml-auto font-mono-code">:{b.port}</span>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-1 rounded-md border border-border/20 p-2">
+      <div className="text-[10px] font-semibold text-muted-foreground">Integrações externas</div>
+      <p className="text-[10px] text-muted-foreground">
+        Art-Net · OSC · sACN · MVR — estado não verificado.
+      </p>
     </div>
   );
 }

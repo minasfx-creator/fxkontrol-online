@@ -22,3 +22,9 @@ export function snapMenuPosition(point: MenuPoint, viewport: MenuSize, menu: Men
   };
   return { x: snap(bounded.x, start.x, end.x), y: snap(bounded.y, start.y, end.y) };
 }
+
+/** Fit a floating UI panel inside a viewport with reserved footer space. */
+export function boundMobilePanel(point: MenuPoint, viewport: MenuSize, menu: MenuSize, bottomOffset = 0): MenuPoint {
+  const footer = Number.isFinite(bottomOffset) ? Math.max(0, bottomOffset) : 0;
+  return boundMenuPosition(point, { width: viewport.width, height: Math.max(0, viewport.height - footer) }, menu, 0);
+}
