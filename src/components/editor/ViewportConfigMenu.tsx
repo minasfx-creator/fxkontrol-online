@@ -11,6 +11,8 @@ import { CAMERA_PRESETS } from './skycanvas/sharedState';
 type NavMode = 'orbit' | 'freelook' | 'fly' | 'ground';
 
 interface ViewportConfigMenuProps {
+  /** Render the controls inside the parent floating palette, not a detached dropdown. */
+  embedded?: boolean;
   activePreset: string;
   freeLook: boolean;
   flyMode: boolean;
@@ -22,6 +24,7 @@ interface ViewportConfigMenuProps {
 }
 
 export default function ViewportConfigMenu({
+  embedded = false,
   activePreset,
   freeLook,
   flyMode,
@@ -41,13 +44,13 @@ export default function ViewportConfigMenu({
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return;
+    if (embedded || !open) return;
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
     };
     window.addEventListener('mousedown', handler);
     return () => window.removeEventListener('mousedown', handler);
-  }, [open]);
+  }, [open, embedded]);
 
   const NAV_MODES: { id: NavMode; icon: typeof Camera; label: string; desc: string }[] = [
     { id: 'orbit', icon: Camera, label: 'Orbit', desc: 'LMB Rotate · MMB Pan' },
@@ -84,7 +87,9 @@ export default function ViewportConfigMenu({
   return (
     <div ref={menuRef} className="relative">
       {/* Trigger */}
-      <button
+      {!embedded && <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cn(
           "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition-all border backdrop-blur-xl",
@@ -96,11 +101,11 @@ export default function ViewportConfigMenu({
         <Eye className="w-3.5 h-3.5" />
         <span>VIEWPORT</span>
         <ChevronDown className={cn("w-3 h-3 transition-transform", open && "rotate-180")} />
-      </button>
+      </button>}
 
       {/* Dropdown */}
-      {open && (
-        <div className="absolute top-full left-0 mt-1 w-[220px] max-h-[70vh] overflow-y-auto bg-card/95 backdrop-blur-xl border border-border/20 rounded-xl shadow-2xl py-1 animate-fade-in">
+      {(embedded || open) && (
+        <div className={cn("py-1", embedded ? "w-full min-w-0" : "absolute top-full left-0 mt-1 w-[220px] max-h-[70vh] overflow-y-auto bg-card/95 backdrop-blur-xl border border-border/20 rounded-xl shadow-2xl animate-fade-in")}>
           {/* Navigation Mode */}
           <div className="px-3 pt-2 pb-1">
             <span className="text-[8px] font-bold text-muted-foreground/40 uppercase tracking-wider">Navigation</span>

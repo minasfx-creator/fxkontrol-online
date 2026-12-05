@@ -1910,7 +1910,7 @@ export default function SkyCanvas() {
 
       {/* Desktop viewport tools: one movable palette, one visible group at a time. */}
       {!isMobile && <ViewportFloatingMenu sections={[
-        { id: 'camera', label: 'Câmera', content: <ViewportConfigMenu
+        { id: 'camera', label: 'Câmera', content: <ViewportConfigMenu embedded
           activePreset={activePreset}
           freeLook={freeLook}
           flyMode={flyMode}

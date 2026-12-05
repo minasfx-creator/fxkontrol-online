@@ -44,3 +44,6 @@ F enquadra seleção/cena, Shift+F maximiza, Home enquadra tudo, Esc cancela ani
 
 ## UX — paleta flutuante do viewport
 Cinco grupos (Câmera, Seleção, Vistas, Mapa, Utilidades) reunidos em uma única paleta desktop arrastável e recolhível. Apenas um grupo ocupa o viewport por vez; os filhos permanecem montados para preservar estado local. Arraste via handle com captura de pointer, cancelamento, setas no handle, reset e posição persistida localmente. Limites são relativos ao canvas, recalculados ao redimensionar. Quatro testes da geometria adicionados. Não substitui ainda os painéis restantes (TacticalDock, bookmarks, inspetores e overlays) nem garante ausência de sobreposição de popovers abertos; validação real no navegador e CI pendentes. Mobile não alterado; nenhum dado do projeto ou controle físico modificado.
+
+## UX — correção desktop: submenus e encaixe
+A revisão posterior elimina o dropdown de câmera dentro de outro menu: a aba Câmera exibe controles inline, com rolagem limitada pela altura da paleta. A paleta usa largura/altura máximas relativas ao viewport, recolhe ao clicar novamente na aba, memoriza recolhimento e encaixa nas bordas próximas ao soltar o arraste. Três testes de encaixe adicionados. Outros popovers ainda precisam de validação no navegador. Mudança somente de UI, sem modificar dados de projeto. A branch lovABLE não foi alterada.

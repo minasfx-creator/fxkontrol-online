@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundMenuPosition } from '../floatingMenuLayout';
+import { boundMenuPosition, snapMenuPosition } from '../floatingMenuLayout';
 
 describe('floating viewport menu bounds', () => {
   const viewport = { width: 800, height: 500 };
@@ -16,5 +16,19 @@ describe('floating viewport menu bounds', () => {
   });
   it('rejects invalid persisted positions', () => {
     expect(boundMenuPosition({ x: NaN, y: Infinity }, viewport, panel)).toEqual({ x: 8, y: 8 });
+  });
+});
+
+describe('floating menu edge docking', () => {
+  const viewport = { width: 800, height: 500 };
+  const panel = { width: 300, height: 100 };
+  it('snaps near left and bottom edges', () => {
+    expect(snapMenuPosition({ x: 20, y: 378 }, viewport, panel)).toEqual({ x: 8, y: 392 });
+  });
+  it('keeps a freely positioned menu away from edges', () => {
+    expect(snapMenuPosition({ x: 150, y: 120 }, viewport, panel)).toEqual({ x: 150, y: 120 });
+  });
+  it('snaps safely when there is no space for an inset', () => {
+    expect(snapMenuPosition({ x: 20, y: 20 }, { width: 100, height: 40 }, panel)).toEqual({ x: 0, y: 0 });
   });
 });
