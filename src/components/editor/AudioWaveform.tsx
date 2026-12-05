@@ -8,6 +8,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { AUDIO_SIGNED_URL_SECONDS } from '@/lib/persistence/audioRef';
+import { useDragSession } from '@/lib/dragSession';
+import { registerAudioClock, readMediaElement } from '@/lib/playback/audioClock';
+import { reportAudioFailure, waveformPeaks } from '@/lib/playback/audioTrack';
 
 function detectBPM(audioBuffer: AudioBuffer): number {
   const data = audioBuffer.getChannelData(0);
@@ -88,7 +91,7 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
   const addCueMarker = useProjectStore(s => s.addCueMarker);
   const removeCueMarker = useProjectStore(s => s.removeCueMarker);
 
-  const [waveformData, setWaveformData] = useState<Float32Array | null>(null);
+  const [waveform, setWaveform] = useState<{ data: Float32Array; seconds: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [beats, setBeats] = useState<number[]>([]);
   const [muted, setMuted] = useState(false);
@@ -102,26 +105,25 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
   const resizeStartH = useRef(0);
 
   // Resize via drag handle
-  const onResizeStart = useCallback((e: React.MouseEvent) => {
+  const beginDrag = useDragSession();
+  const onResizeStart = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     setIsResizing(true);
     resizeStartY.current = e.clientY;
     resizeStartH.current = trackHeight;
-
-    const onMove = (ev: MouseEvent) => {
-      const delta = resizeStartY.current - ev.clientY; // drag up = grow
-      const newH = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, resizeStartH.current + delta));
-      setTrackHeight(newH);
-    };
-    const onUp = () => {
-      setIsResizing(false);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }, [trackHeight]);
+    beginDrag({
+      move: (ev) => {
+        const delta = resizeStartY.current - ev.clientY; // drag up = grow
+        setTrackHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, resizeStartH.current + delta)));
+      },
+      end: (reason) => {
+        if (reason === 'escape') setTrackHeight(resizeStartH.current);
+        setIsResizing(false);
+      },
+    });
+  }, [trackHeight, beginDrag]);
 
   // +/- height buttons
   const shrink = useCallback(() => setTrackHeight(h => Math.max(MIN_HEIGHT, h - HEIGHT_STEP)), []);
@@ -136,9 +138,20 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
     audio.playbackRate = playbackSpeed;
     audioRef.current = audio;
 
+    const onError = () => reportAudioFailure('load', audio.error);
+    audio.addEventListener('error', onError);
+    const unregister = registerAudioClock({
+      read: () => readMediaElement(audio),
+      seek: (t) => { audio.currentTime = t; },
+    });
+
     return () => {
+      unregister();
+      // Detach first: clearing src fires an 'error' that is not a real failure.
+      audio.removeEventListener('error', onError);
       audio.pause();
-      audio.src = '';
+      audio.removeAttribute('src');
+      audio.load();
       audioRef.current = null;
     };
   }, [audioUrl]);
@@ -162,7 +175,7 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
       if (Math.abs(audio.currentTime - currentTime) > 0.15) {
         audio.currentTime = currentTime;
       }
-      audio.play().catch(() => {});
+      audio.play().catch((err: unknown) => reportAudioFailure('play', err));
     } else {
       audio.pause();
     }
@@ -177,62 +190,55 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
     }
   }, [currentTime, isPlaying]);
 
-  // Load and decode audio for waveform + BPM
-  const loadAudio = useCallback(async (url: string) => {
-    try {
-      const response = await fetch(url);
-      const arrayBuffer = await response.arrayBuffer();
+  // Fetch and decode the soundtrack once per URL. Zooming or changing the show
+  // length only recomputes the waveform from the decoded buffer below.
+  const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
+  useEffect(() => {
+    setAudioBuffer(null);
+    setWaveform(null);
+    if (!audioUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(audioUrl);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const arrayBuffer = await response.arrayBuffer();
+        if (cancelled) return;
+        if (!audioContextRef.current) audioContextRef.current = new AudioContext();
+        const decoded = await audioContextRef.current.decodeAudioData(arrayBuffer);
+        if (cancelled) return;
 
-      if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContext();
-      }
-
-      const audioBuffer = await audioContextRef.current.decodeAudioData(arrayBuffer);
-
-      // Auto-adjust project duration to match audio length
-      const audioDuration = audioBuffer.duration;
-      if (audioDuration > 0) {
-        const store = useProjectStore.getState();
-        // Only extend — never shrink below current items
-        const maxItemEnd = store.timelineItems.reduce((max, item) => {
-          const effect = findEffectById(item.effectId);
-          return Math.max(max, item.startTime + (effect?.duration ?? 3));
-        }, 0);
-        const newDuration = Math.max(audioDuration, maxItemEnd);
-        store.setDuration(Math.ceil(newDuration));
-      }
-
-      const rawData = audioBuffer.getChannelData(0);
-      const effectiveDuration = audioDuration > 0 ? Math.ceil(audioDuration) : duration;
-      const samples = Math.floor(effectiveDuration * pixelsPerSecond * 2);
-      const blockSize = Math.floor(rawData.length / samples);
-      const downsampled = new Float32Array(samples);
-
-      for (let i = 0; i < samples; i++) {
-        let sum = 0;
-        const start = i * blockSize;
-        for (let j = 0; j < blockSize && start + j < rawData.length; j++) {
-          sum += Math.abs(rawData[start + j]);
+        // Fit the show to the soundtrack — only extend, never cut cues off.
+        if (decoded.duration > 0) {
+          const store = useProjectStore.getState();
+          const maxItemEnd = store.timelineItems.reduce((max, item) => {
+            const effect = findEffectById(item.effectId);
+            return Math.max(max, item.startTime + (effect?.duration ?? 3));
+          }, 0);
+          store.setDuration(Math.ceil(Math.max(decoded.duration, maxItemEnd)));
         }
-        downsampled[i] = sum / blockSize;
+        const detectedBpm = detectBPM(decoded);
+        setBpm(detectedBpm);
+        setAudioBuffer(decoded);
+        toast.success(`Áudio carregado · BPM: ${detectedBpm}`);
+      } catch (err) {
+        if (cancelled) return;
+        // Same toast as the <audio> element's own error: one message per failure.
+        reportAudioFailure('load', err);
       }
-
-      setWaveformData(downsampled);
-
-      const detectedBpm = detectBPM(audioBuffer);
-      setBpm(detectedBpm);
-      setBeats(getBeats(detectedBpm, duration));
-
-      toast.success(`Áudio carregado · BPM: ${detectedBpm}`);
-    } catch (err) {
-      console.error('Failed to decode audio:', err);
-      toast.error('Erro ao decodificar áudio');
-    }
-  }, [duration, pixelsPerSecond, setBpm]);
+    })();
+    return () => { cancelled = true; };
+  }, [audioUrl, setBpm]);
 
   useEffect(() => {
-    if (audioUrl) loadAudio(audioUrl);
-  }, [audioUrl, loadAudio]);
+    if (!audioBuffer) return;
+    setWaveform({ data: waveformPeaks(audioBuffer, pixelsPerSecond), seconds: audioBuffer.duration });
+  }, [audioBuffer, pixelsPerSecond]);
+
+  useEffect(() => () => {
+    audioContextRef.current?.close().catch(() => {});
+    audioContextRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (bpm) setBeats(getBeats(bpm, duration));
@@ -274,7 +280,9 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
     }
 
     // Waveform
-    if (waveformData) {
+    if (waveform) {
+      const waveformData = waveform.data;
+      const waveWidth = waveform.seconds * pixelsPerSecond;
       const mid = height / 2;
       // Gradient for waveform
       const grad = ctx.createLinearGradient(0, 0, 0, height);
@@ -284,9 +292,9 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
       ctx.fillStyle = grad;
 
       for (let i = 0; i < waveformData.length; i++) {
-        const x = (i / waveformData.length) * width;
+        const x = (i / waveformData.length) * waveWidth;
         const barHeight = waveformData[i] * height * 0.85;
-        ctx.fillRect(x, mid - barHeight / 2, Math.max(1, width / waveformData.length - 0.5), barHeight);
+        ctx.fillRect(x, mid - barHeight / 2, Math.max(1, waveWidth / waveformData.length - 0.5), barHeight);
       }
 
       // Played region overlay
@@ -335,7 +343,7 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
     ctx.moveTo(playX, 0);
     ctx.lineTo(playX, height);
     ctx.stroke();
-  }, [waveformData, beats, currentTime, duration, pixelsPerSecond, trackHeight, cueMarkers]);
+  }, [waveform, beats, currentTime, duration, pixelsPerSecond, trackHeight, cueMarkers]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -355,8 +363,9 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
 
       setAudioUrl(signedData.signedUrl);
       toast.success('Áudio enviado!');
-    } catch (err: any) {
-      toast.error(err.message || 'Erro no upload');
+    } catch (err: unknown) {
+      console.error('Audio upload failed:', err);
+      toast.error(err instanceof Error && err.message ? err.message : 'Erro no upload');
     } finally {
       setUploading(false);
     }
@@ -411,11 +420,11 @@ export default function AudioWaveform({ pixelsPerSecond }: { pixelsPerSecond: nu
       {/* Resize drag handle — top edge */}
       <div
         className={cn(
-          "absolute top-0 left-0 right-0 h-1.5 cursor-ns-resize z-10 group",
+          "absolute top-0 left-0 right-0 h-1.5 cursor-ns-resize touch-none z-10 group",
           "hover:bg-electric/20 transition-colors",
           isResizing && "bg-electric/30"
         )}
-        onMouseDown={onResizeStart}
+        onPointerDown={onResizeStart}
       >
         <div className="absolute left-1/2 -translate-x-1/2 top-0 opacity-0 group-hover:opacity-100 transition-opacity">
           <GripHorizontal className="h-3 w-3 text-electric/60" />

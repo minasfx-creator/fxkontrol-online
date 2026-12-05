@@ -185,6 +185,7 @@ import { deterministicClock } from '@/core/time/deterministicClock';
 import { lockstep } from '@/core/reliability/lockstepEngine';
 import { executionBridge } from '@/core/execution/executionBridge';
 import { frameSyncEngine } from '@/core/sync/frameSyncEngine';
+import { getAudioClock, stepPlayback } from '@/lib/playback/audioClock';
 
 const PlaybackClock = React.forwardRef<any>(function PlaybackClock(_props, _ref) {
     const isPlaying = useProjectStore(s => s.isPlaying);
@@ -206,16 +207,25 @@ const PlaybackClock = React.forwardRef<any>(function PlaybackClock(_props, _ref)
     registeredRef.current = true;
 
     // Playback advancement — runs at fixed 60Hz via lockstep
+    // The soundtrack, when it is playing, is the master clock (audioClock.ts).
+    let lastWritten: number | null = null;
     lockstep.register('playback', (_simTime: number, dt: number) => {
       const store = useProjectStore.getState();
-      if (!store.isPlaying) return;
-      const delta = dt * store.playbackSpeed;
-      const next = store.currentTime + delta;
+      if (!store.isPlaying) { lastWritten = null; return; }
+      const next = stepPlayback({
+        current: store.currentTime,
+        lastWritten,
+        dt,
+        speed: store.playbackSpeed,
+        clock: getAudioClock(),
+      });
       if (next >= store.duration) {
         store.setCurrentTime(store.duration);
         store.setPlaying(false);
+        lastWritten = null;
       } else {
         store.setCurrentTime(next);
+        lastWritten = next;
       }
     }, 10); // High priority — playback clock runs first
 
