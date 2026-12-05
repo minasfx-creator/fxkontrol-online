@@ -148,6 +148,14 @@ export default function ScriptWindow() {
     angles: 28, dP: 36, dR: 36, dur: 36, cost: 36, chain: 48, notes: 100, actions: 36,
   };
 
+  const COLUMN_LABELS: Record<ColumnKey, string> = {
+    cue: 'Linha', icon: 'Ícone', eventTime: 'Event Time', effectTime: 'Effect Time',
+    pft: 'PFT', size: 'Tamanho', type: 'Tipo', description: 'Descrição',
+    position: 'Posição', pan: 'Pan', tilt: 'Tilt', spin: 'Spin', angles: 'Ângulos',
+    dP: 'dP', dR: 'dR', dur: 'Duração', cost: 'Custo', chain: 'Grupo',
+    notes: 'Observações', actions: 'Ações',
+  };
+
   const [columnWidths, setColumnWidths] = useState<Record<ColumnKey, number>>(() => {
     try {
       const saved = localStorage.getItem('fxk-script-col-widths');
@@ -230,6 +238,33 @@ export default function ScriptWindow() {
   }, []);
 
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [readableDensity, setReadableDensity] = useState(() => {
+    try { return localStorage.getItem('fxk-script-density') === 'comfortable'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('fxk-script-density', readableDensity ? 'comfortable' : 'compact'); } catch { /* preferences unavailable */ }
+  }, [readableDensity]);
+  const columnMenuRef = useRef<HTMLDivElement>(null);
+  const columnMenuButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showColumnMenu) return;
+    const onOutside = (event: PointerEvent) => {
+      if (!columnMenuRef.current?.contains(event.target as Node)) setShowColumnMenu(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && columnMenuRef.current?.contains(document.activeElement)) {
+        event.stopPropagation();
+        setShowColumnMenu(false);
+        columnMenuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showColumnMenu]);
 
   const isColVisible = (key: ColumnKey) => !hiddenColumns.has(key);
   const colW = (key: ColumnKey) => isColVisible(key) ? columnWidths[key] : 0;
@@ -923,22 +958,29 @@ export default function ScriptWindow() {
         )}
 
         {/* Column visibility toggle */}
-        <div className="relative ml-auto">
+        <div ref={columnMenuRef} className="relative ml-auto">
           <button
+            ref={columnMenuButtonRef}
             onClick={() => setShowColumnMenu(!showColumnMenu)}
             className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-muted-foreground hover:text-foreground transition-colors"
             type="button"
             aria-expanded={showColumnMenu}
             title="Mostrar ou ocultar colunas"
           >
-            Colunas ▾
+            Colunas ({COLUMN_KEYS.length - hiddenColumns.size}/{COLUMN_KEYS.length}) ▾
           </button>
           {showColumnMenu && (
-            <div className="absolute right-0 top-full mt-1 z-50 min-w-[140px] max-h-[240px] overflow-y-auto rounded-md border border-border/60 bg-popover/95 p-1 shadow-lg backdrop-blur-sm">
+            <div className="absolute right-0 top-full mt-1 z-50 min-w-[220px] max-h-[320px] overflow-y-auto rounded-md border border-border/60 bg-popover/95 p-1 shadow-lg backdrop-blur-sm">
+              <div className="px-2 py-1 text-xs font-semibold">Visualização</div>
+              <div className="flex gap-1 px-1 pb-2 border-b border-border/30">
+                <button type="button" aria-pressed={!readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', !readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(false)}>Compacta</button>
+                <button type="button" aria-pressed={readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(true)}>Confortável</button>
+              </div>
+              <button type="button" className="w-full text-left px-2 py-1 text-xs text-primary hover:bg-accent/30 rounded" onClick={() => setHiddenColumns(new Set())}>Mostrar todas as colunas</button>
               {COLUMN_KEYS.filter(k => k !== 'cue' && k !== 'actions').map(key => (
                 <label
                   key={key}
-                  className="flex items-center gap-1.5 px-2 py-0.5 text-[9px] hover:bg-accent/30 rounded cursor-pointer"
+                  className="flex items-center gap-1.5 px-2 py-1 text-xs hover:bg-accent/30 rounded cursor-pointer"
                 >
                   <input
                     type="checkbox"
@@ -946,12 +988,12 @@ export default function ScriptWindow() {
                     onChange={() => toggleColumnVisibility(key)}
                     className="w-3 h-3"
                   />
-                  <span className="capitalize">{key}</span>
+                  <span>{COLUMN_LABELS[key]}</span>
                 </label>
               ))}
               <div className="border-t border-border/30 mt-1 pt-1">
                 <button
-                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); }}
+                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); setReadableDensity(false); }}
                   className="text-[8px] text-primary px-2 py-0.5 w-full text-left hover:bg-accent/30 rounded"
                 >
                   Restaurar layout
@@ -1074,7 +1116,7 @@ export default function ScriptWindow() {
 
       {/* Table */}
       <div className="flex-1 overflow-auto" ref={tableRef}>
-        <table className="text-[9px] font-mono-code border-collapse" style={{ minWidth: '600px', tableLayout: 'fixed', width: Object.entries(columnWidths).filter(([k]) => isColVisible(k as ColumnKey)).reduce((s, [, w]) => s + w, 0) }}>
+        <table className={cn("font-mono-code border-collapse", readableDensity ? "text-xs [&_td]:py-2 [&_th]:py-2" : "text-[9px]")} style={{ minWidth: '600px', tableLayout: 'fixed', width: Object.entries(columnWidths).filter(([k]) => isColVisible(k as ColumnKey)).reduce((s, [, w]) => s + w, 0) }}>
           <colgroup>
             {COLUMN_KEYS.map(key => isColVisible(key) ? <col key={key} style={{ width: columnWidths[key] }} /> : null)}
           </colgroup>
