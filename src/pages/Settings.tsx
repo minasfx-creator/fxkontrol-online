@@ -9,6 +9,7 @@ import { User, Phone, Building2, Briefcase, Save, Shield } from 'lucide-react';
 import { useAdminRole } from '@/hooks/useAdminRole';
 import { BridgeSection } from '@/components/settings/BridgeSection';
 import { BluetoothCapabilitySection } from '@/components/settings/BluetoothCapabilitySection';
+import { VirtualDevicesSection } from '@/components/settings/VirtualDevicesSection';
 
 
 
@@ -58,6 +59,7 @@ export default function Settings() {
     { id: 'perfil', label: 'Perfil' },
     { id: 'bridge', label: 'FXK Relay Bridge' },
     { id: 'bluetooth', label: 'Bluetooth' },
+    { id: 'virtual-devices', label: 'Virtual Devices' },
     { id: 'sistema', label: 'Sistema' },
   ];
 
@@ -176,6 +178,10 @@ export default function Settings() {
 
       <section id="bluetooth" className="scroll-mt-16 space-y-2">
         <BluetoothCapabilitySection />
+      </section>
+
+      <section id="virtual-devices" className="scroll-mt-16 space-y-2">
+        <VirtualDevicesSection />
       </section>
 
       <section id="sistema" className="scroll-mt-16 space-y-2">

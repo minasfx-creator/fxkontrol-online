@@ -80,3 +80,6 @@ Retirados das abas overview e systems os cartões de subsistemas com campos simu
 
 ## Diagnóstico local de disponibilidade Bluetooth
 Adicionada seção independente em Configurações, sem integração com Commander, cues, acionamento, identificação, pareamento ou comunicação com equipamentos. Consulta apenas a disponibilidade nominal do navegador e diferencia contexto inseguro, API ausente, disponibilidade desconhecida e erro. Quatro testes unitários. Nenhuma conexão física foi estabelecida; compatibilidade de terceiros com tomadas Smart Life GLA021J permanece não verificada. Referências: https://developer.mozilla.org/en-US/docs/Web/API/Bluetooth/getAvailability e documentação Tuya CB3S/CB2S. CI e verificação em dispositivos reais pendentes.
+
+## FXK Virtual Devices — laboratório exclusivamente visual
+Seção independente em Configurações com oito lâmpadas ilustrativas, botões que modificam apenas estado React local, histórico limitado a 50 eventos e reinicialização. Modelo puro com cinco testes unitários. Nenhum adaptador de hardware, API de Bluetooth, rede, persistência, barramento, cue ou lógica de acionamento é utilizado. Não é uma console de operação nem um teste de comunicação com equipamento. CI e validação visual pendentes.
