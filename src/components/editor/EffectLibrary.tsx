@@ -523,7 +523,6 @@ export default function EffectLibrary() {
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [createVdl, setCreateVdl] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
     const addTimelineItem = useProjectStore(s => s.addTimelineItem);
   const currentTime = useProjectStore(s => s.currentTime);
   const positions = useProjectStore(s => s.positions);
@@ -571,13 +570,13 @@ export default function EffectLibrary() {
     return () => window.removeEventListener('focus-effect-search', handler);
   }, []);
 
-  // Ctrl+Enter inserts selected effect at playhead
+  // Escape clears the search without affecting the project.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!searchInputRef.current || document.activeElement !== searchInputRef.current) return;
-      if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(i => i + 1); }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex(i => Math.max(0, i - 1)); }
-      if (e.key === 'Escape') { setSearch(''); searchInputRef.current?.blur(); }
+      if (document.activeElement !== searchInputRef.current || e.key !== 'Escape') return;
+      e.preventDefault();
+      setSearch('');
+      searchInputRef.current?.blur();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -622,7 +621,8 @@ export default function EffectLibrary() {
   }, [importedFweEffects]);
 
   const filteredEffects = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const tokens = normalize(search.trim()).split(/\s+/).filter(Boolean);
     return fullLibrary.filter((e) => {
       if (typeFilter !== 'all' && e.type !== typeFilter) return false;
       if (sourceFilter !== 'all' && effectSource(e) !== sourceFilter) return false;
@@ -630,7 +630,7 @@ export default function EffectLibrary() {
         const fam = e.partType ?? e.type;
         if (!familyFilter.has(fam)) return false;
       }
-      if (q) {
+      if (tokens.length) {
         const hay = [
           e.name,
           e.category,
@@ -639,8 +639,9 @@ export default function EffectLibrary() {
           FAMILY_LABEL[e.partType ?? ''] ?? '',
           familyInfo(effectFamily(e)).label,
           effectSource(e),
-        ].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
+        ].join(' ');
+        const normalized = normalize(hay);
+        if (!tokens.every(token => normalized.includes(token))) return false;
       }
       return true;
     });
@@ -729,8 +730,8 @@ export default function EffectLibrary() {
               <Sparkles className="w-3 h-3 text-primary" />
             </div>
             <div>
-              <h2 className="text-[11px] font-bold text-foreground uppercase tracking-[0.12em] font-display leading-none">Effects</h2>
-              <p className="text-[8px] text-muted-foreground/40 mt-0.5 font-mono-code">{filteredEffects.length} items</p>
+              <h2 className="text-[11px] font-bold text-foreground uppercase tracking-[0.12em] font-display leading-none">Efeitos</h2>
+              <p className="text-[8px] text-muted-foreground/40 mt-0.5 font-mono-code">{filteredEffects.length} de {fullLibrary.length} efeitos</p>
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -765,7 +766,10 @@ export default function EffectLibrary() {
                 "p-1 rounded transition-all",
                 viewMode === 'list' ? "bg-surface-2 text-foreground" : "text-muted-foreground/30 hover:text-muted-foreground/60"
               )}
-              title="Card view"
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              aria-label="Visualização em lista"
+              title="Lista"
             >
               <LayoutGrid className="w-3 h-3" />
             </button>
@@ -775,7 +779,10 @@ export default function EffectLibrary() {
                 "p-1 rounded transition-all",
                 viewMode === 'table' ? "bg-surface-2 text-foreground" : "text-muted-foreground/30 hover:text-muted-foreground/60"
               )}
-              title="Table view (Finale 3D)"
+              type="button"
+              aria-pressed={viewMode === 'table'}
+              aria-label="Visualização em tabela"
+              title="Tabela"
             >
               <List className="w-3 h-3" />
             </button>
@@ -787,17 +794,15 @@ export default function EffectLibrary() {
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/30" />
           <Input
             ref={searchInputRef}
-            placeholder={`Search ${fullLibrary.length} effects... (C)`}
+            placeholder={`Buscar ${fullLibrary.length} efeitos... (C)`}
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setSelectedIndex(0); }}
-            className="h-7 pl-7 text-[11px] bg-surface-0/50 border-border/15 focus:border-primary/30 rounded-lg"
+            onChange={(e) => { setSearch(e.target.value); setOpenCategories(prev => new Set([...prev].filter(key => !key.startsWith('search-closed:')))); }}
+            aria-label="Pesquisar efeitos"
+            className="h-8 pl-7 pr-8 text-xs bg-surface-0/50 border-border/15 focus:border-primary/30 rounded-lg"
           />
-          <span
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] uppercase tracking-wider text-muted-foreground/40"
-            title={`Finale libs: Showven ${FINALE_LIBRARIES_META.summary.showven} · Lidu ${FINALE_LIBRARIES_META.summary.lidu} · Magic ${FINALE_LIBRARIES_META.summary.magic} · Winda ${FINALE_LIBRARIES_META.summary.winda} · Amazon ${FINALE_LIBRARIES_META.summary.amazon} · Standard Effects ${STANDARD_EFFECTS_META.total} · Tail Components ${TAIL_COMPONENTS_META.total}`}
-          >
-            +{FINALE_LIBRARIES_META.total + STANDARD_EFFECTS_META.total} · {TAIL_COMPONENTS_META.total} tails
-          </span>
+          {search && (
+            <button type="button" aria-label="Limpar pesquisa" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => { setSearch(''); searchInputRef.current?.focus(); }}>×</button>
+          )}
         </div>
 
         {/* Type filter chips */}
@@ -808,7 +813,10 @@ export default function EffectLibrary() {
             return (
               <button
                 key={f.key}
-                onClick={() => setTypeFilter(f.key)}
+                type="button"
+                aria-pressed={isActive}
+                aria-label={f.label}
+                onClick={() => { setTypeFilter(f.key); setFamilyFilter(new Set()); }}
                 className={cn(
                   "flex-1 py-1 rounded-md text-[8px] font-semibold uppercase transition-all flex items-center justify-center gap-0.5",
                   isActive
@@ -848,7 +856,7 @@ export default function EffectLibrary() {
         {familyChips.length > 0 && (
           <div className="mt-1.5 flex items-center gap-1">
             <span className="text-[8px] font-semibold uppercase tracking-wider text-muted-foreground/40 shrink-0">
-              Family
+              Família
             </span>
             <div className="flex-1 overflow-x-auto scrollbar-thin">
               <div className="flex gap-1 pb-0.5">
@@ -898,16 +906,24 @@ export default function EffectLibrary() {
         )}
       </div>
 
+      {(search.trim() || typeFilter !== 'all' || sourceFilter !== 'all' || familyFilter.size > 0) && (
+        <div className="flex items-center justify-between px-3 py-1 border-b border-border/10 text-xs">
+          <span className="text-muted-foreground" role="status">{filteredEffects.length} resultados</span>
+          <button type="button" className="text-primary hover:underline" onClick={() => { setSearch(''); setTypeFilter('all'); setSourceFilter('all'); setFamilyFilter(new Set()); }}>Limpar filtros</button>
+        </div>
+      )}
       {/* Content */}
       <ScrollArea className="flex-1">
-        {viewMode === 'table' ? (
+        {filteredEffects.length === 0 ? (
+          <div className="p-4 text-sm text-muted-foreground text-center" role="status">Nenhum efeito encontrado. Revise a pesquisa ou limpe os filtros.</div>
+        ) : viewMode === 'table' ? (
           /* ─── Finale 3D Table View ─── */
           <EffectTableView effects={filteredEffects} />
         ) : (
           /* ─── Card/List View (default) ─── */
           <div className="py-1 px-1">
             {CATEGORIES.map(({ key, label, icon: Icon, accent }) => {
-              const isOpen = openCategories.has(key);
+              const isOpen = search.trim() ? !openCategories.has(`search-closed:${key}`) : openCategories.has(key);
               const count = categoryCounts[key] || 0;
               if (count === 0) return null;
               const effects = effectsByFamily.get(key) ?? [];
@@ -915,7 +931,9 @@ export default function EffectLibrary() {
               return (
                 <div key={key} className="mb-0.5">
                   <button
-                    onClick={() => toggleCategory(key)}
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleCategory(search.trim() ? `search-closed:${key}` : key)}
                     className={cn(
                       "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all",
                       isOpen ? "text-foreground bg-surface-1/30" : "text-muted-foreground hover:text-foreground hover:bg-surface-1/20"
