@@ -1083,11 +1083,55 @@ function TreelineSilhouette() {
 // ═══════════════════════════════════════════════════════════════════════
 // StageGround — main ground switcher component
 // ═══════════════════════════════════════════════════════════════════════
+/** Continuous opaque background for the Studio's synthetic water scene.
+ * No displacement or alpha holes: decorative ripples affect only the color.
+ */
+function StudioWaterSurface({ level }: { level: number }) {
+  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  useFrame(({ clock }) => { uniforms.uTime.value = clock.elapsedTime; });
+  return (
+    <mesh position={[0, Number.isFinite(level) ? level : -0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[10000, 10000]} />
+      <shaderMaterial
+        uniforms={uniforms}
+        transparent={false}
+        depthWrite
+        vertexShader={`
+          varying vec3 vWorld;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorld = world.xyz;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }
+        `}
+        fragmentShader={`
+          uniform float uTime;
+          varying vec3 vWorld;
+          void main() {
+            vec3 view = normalize(cameraPosition - vWorld);
+            float distanceFade = 1.0 - smoothstep(60.0, 350.0, length(cameraPosition - vWorld));
+            float ripple = sin(vWorld.x * 0.72 + vWorld.z * 0.45 + uTime * 0.65)
+                         * sin(vWorld.z * 0.91 - vWorld.x * 0.28 - uTime * 0.48);
+            float fresnel = pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0);
+            vec3 col = mix(vec3(0.009, 0.016, 0.025), vec3(0.025, 0.037, 0.052), fresnel);
+            col += vec3(0.002, 0.003, 0.004) * ripple * distanceFade;
+            gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `}
+      />
+    </mesh>
+  );
+}
+
 export function StageGround({ satelliteTexture }: { satelliteTexture: string | null }) {
   const sc = useSceneStore(st => st.settings);
   const gridSnapResolution = useSceneStore(s => s.environment.gridSnapResolution);
 
+  const waterSurface = sc.waterEnabled && sc.groundStyle !== 'sfx-stage';
   const renderGround = () => {
+    if (waterSurface) return <StudioWaterSurface level={sc.waterLevel} />;
     switch (sc.groundStyle) {
       case 'flat-black':
         return (
@@ -1113,8 +1157,8 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
   return (
     <group>
       {renderGround()}
-      {satelliteTexture && <SatelliteOverlay textureUrl={satelliteTexture} />}
-      {sc.groundFogIntensity > 0 && <GroundFog />}
+      {!waterSurface && satelliteTexture && <SatelliteOverlay textureUrl={satelliteTexture} />}
+      {!waterSurface && sc.groundFogIntensity > 0 && <GroundFog />}
 
       {sc.showGrid && (() => {
         const cellSize = gridSnapResolution;
@@ -1149,7 +1193,7 @@ export function StageGround({ satelliteTexture }: { satelliteTexture: string | n
         );
       })()}
 
-      <FloorLogo />
+      {!waterSurface && <FloorLogo />}
 
       {sc.showOriginMarker && (
         <>
