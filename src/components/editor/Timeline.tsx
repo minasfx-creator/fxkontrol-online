@@ -15,6 +15,7 @@ import AudioWaveform from './AudioWaveform';
 import PyroTimelineTrack from './PyroTimelineTrack';
 import { useRenderCounter } from '@/hooks/useRenderCounter';
 import { snapTimelineTime, type SnapItem, type SnapResult } from '@/lib/timelineSnap';
+import { useDragSession } from '@/lib/dragSession';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -246,38 +247,44 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
   const widthPx = Math.max(effectDuration * pixelsPerSecond, 28);
   const [resizing, setResizing] = useState<'left' | 'right' | null>(null);
 
-  const handleResizeStart = useCallback((e: React.MouseEvent, edge: 'left' | 'right') => {
+  const drag = useDragSession();
+  const handleResizeStart = useCallback((e: React.PointerEvent, edge: 'left' | 'right') => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     setResizing(edge);
     const startX = e.clientX;
     const startTime = item.startTime;
     const startDuration = effectDuration;
+    const startOverride = item.durationOverride;
     let activated = false;
 
-    const handleMove = (me: MouseEvent) => {
-      const dx = me.clientX - startX;
-      // Dead zone de 4px evita micro-ajustes acidentais ao clicar na alça
-      if (!activated) {
-        if (Math.abs(dx) < 4) return;
-        activated = true;
-        onResizeStart?.(item.id, edge);
-      }
-      const dt = dx / pixelsPerSecond;
-      if (edge === 'right') {
-        onResize(item.id, 'right', startTime + startDuration + dt);
-      } else {
-        onResize(item.id, 'left', startTime + dt);
-      }
-    };
-    const handleUp = () => {
-      setResizing(null);
-      if (activated) onResizeEnd?.();
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    drag({
+      move: (me) => {
+        const dx = me.clientX - startX;
+        // Dead zone de 4px evita micro-ajustes acidentais ao clicar na alça
+        if (!activated) {
+          if (Math.abs(dx) < 4) return;
+          activated = true;
+          onResizeStart?.(item.id, edge);
+        }
+        const dt = dx / pixelsPerSecond;
+        if (edge === 'right') {
+          onResize(item.id, 'right', startTime + startDuration + dt);
+        } else {
+          onResize(item.id, 'left', startTime + dt);
+        }
+      },
+      end: (reason) => {
+        setResizing(null);
+        if (!activated) return;
+        // Esc: devolve o cue como estava.
+        if (reason === 'escape') {
+          useProjectStore.getState().updateTimelineItem(item.id, { startTime, durationOverride: startOverride });
+        }
+        onResizeEnd?.();
+      },
+    });
   }, [item, pixelsPerSecond, effectDuration, onResize, onResizeStart, onResizeEnd]);
 
   // Angle indicator
@@ -303,16 +310,17 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           "absolute top-0 -left-1 w-2 h-7 cursor-col-resize z-20 rounded-l-md transition-colors",
           resizing === 'left' ? "bg-primary/60" : "hover:bg-primary/35"
         )}
-        onMouseDown={(e) => handleResizeStart(e, 'left')}
+        onPointerDown={(e) => handleResizeStart(e, 'left')}
+        style={{ touchAction: 'none' }}
       />
 
       <button
         ref={ref}
         onClick={onSelect}
-        onMouseDown={(e) => { if (e.button === 0 && !resizing) onDragStart(e, item.id); }}
+        onPointerDown={(e) => { if (e.button === 0 && !resizing) onDragStart(e, item.id); }}
         onContextMenu={(e) => { e.preventDefault(); onContextMenu(e, item); }}
         className={cn(
-          "h-7 rounded-md flex items-center px-1.5 text-[9px] font-medium transition-all cursor-grab active:cursor-grabbing border group",
+          "h-7 rounded-md flex items-center px-1.5 text-[9px] font-medium transition-all cursor-grab active:cursor-grabbing touch-none border group",
           isSelected
             ? "border-primary/60 shadow-[0_0_10px_hsl(var(--primary)/0.2)] z-10 ring-1 ring-primary/15"
             : isLinkedHighlight
@@ -358,8 +366,8 @@ const DraggableTimelineItem = React.memo(React.forwardRef<HTMLButtonElement, {
           "absolute top-0 w-2 h-7 cursor-col-resize z-20 rounded-r-md transition-colors",
           resizing === 'right' ? "bg-primary/60" : "hover:bg-primary/35"
         )}
-        style={{ left: `${widthPx - 4}px` }}
-        onMouseDown={(e) => handleResizeStart(e, 'right')}
+        style={{ left: `${widthPx - 4}px`, touchAction: 'none' }}
+        onPointerDown={(e) => handleResizeStart(e, 'right')}
       />
       {resizing && (
         <div className="absolute -top-4 left-0 px-1 rounded bg-primary/85 text-[8px] font-mono text-primary-foreground whitespace-nowrap pointer-events-none z-30">
@@ -543,7 +551,8 @@ function TimelineTrackRow({
   }, [resolveDropTime, trackIndex, addTimelineItem, selectTimelineItem, positions, selectedPositionId, selectedPositionIds]);
 
 
-  const handleItemDragStart = useCallback((e: React.MouseEvent, itemId: string) => {
+  const drag = useDragSession();
+  const handleItemDragStart = useCallback((e: React.PointerEvent | React.MouseEvent, itemId: string) => {
     const item = timelineItems.find(i => i.id === itemId);
     if (!item) return;
     const startX = e.clientX;
@@ -553,7 +562,7 @@ function TimelineTrackRow({
     const currentEffect = findEffectById(item.effectId);
     const currentDuration = item.durationOverride ?? currentEffect?.duration ?? 2;
 
-    const handleMove = (me: MouseEvent) => {
+    const handleMove = (me: PointerEvent) => {
       const dx = me.clientX - startX;
 
       // ── Dead zone: 4px threshold prevents accidental drags ──
@@ -582,16 +591,17 @@ function TimelineTrackRow({
       setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
       updateTimelineItem(itemId, { startTime: snap.time });
     };
-    const handleUp = () => {
-      dragState.current = null;
-      dragActivated = false;
-      setDropPreview(null);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-  }, [timelineItems, pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+    drag({
+      move: handleMove,
+      end: (reason) => {
+        // Esc: devolve o cue ao tempo original.
+        if (reason === 'escape' && dragActivated) updateTimelineItem(itemId, { startTime });
+        dragState.current = null;
+        dragActivated = false;
+        setDropPreview(null);
+      },
+    });
+  }, [timelineItems, pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem, drag]);
 
 
   const handleItemSelect = useCallback((e: React.MouseEvent, itemId: string) => {
@@ -661,60 +671,55 @@ function TimelineTrackRow({
   }, [updateTimelineItem, pixelsPerSecond, duration, bpm, snapToBeat]);
 
   // Marquee selection
-  const handleMarqueeStart = useCallback((e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+  const marqueeDrag = useDragSession();
+  const handleMarqueeStart = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, [role="separator"]')) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     setMarquee({ startX: x, startY: y, currentX: x, currentY: y });
 
-    const handleMove = (me: MouseEvent) => {
-      const cx = me.clientX - rect.left;
-      const cy = me.clientY - rect.top;
-      setMarquee(prev => prev ? { ...prev, currentX: cx, currentY: cy } : null);
-    };
-    const handleUp = (me: MouseEvent) => {
-      const cx = me.clientX - rect.left;
-      setMarquee(null);
-      
-      const minX = Math.min(x, cx);
-      const maxX = Math.max(x, cx);
-      if (Math.abs(maxX - minX) < 4) {
-        window.removeEventListener('mousemove', handleMove);
-        window.removeEventListener('mouseup', handleUp);
-        return;
-      }
+    marqueeDrag({
+      move: (me) => {
+        const cx = me.clientX - rect.left;
+        const cy = me.clientY - rect.top;
+        setMarquee(prev => prev ? { ...prev, currentX: cx, currentY: cy } : null);
+      },
+      end: (reason, me) => {
+        setMarquee(null);
+        if (reason !== 'up' || !me) return;
+        const cx = me.clientX - rect.left;
+        const minX = Math.min(x, cx);
+        const maxX = Math.max(x, cx);
+        if (Math.abs(maxX - minX) < 4) return;
 
-      // Collect all items within the marquee
-      const selectedIds: string[] = [];
-      const linkedPosIds = new Set<string>();
-      items.forEach(item => {
-        const effect = findEffectById(item.effectId);
-        if (!effect) return;
-        const itemLeft = item.startTime * pixelsPerSecond;
-        const itemRight = itemLeft + Math.max((item.durationOverride ?? effect.duration) * pixelsPerSecond, 28);
-        if (itemLeft < maxX && itemRight > minX) {
-          selectedIds.push(item.id);
-          if (item.positionId) linkedPosIds.add(item.positionId);
-          item.positionIds?.forEach(pid => linkedPosIds.add(pid));
+        // Collect all items within the marquee
+        const selectedIds: string[] = [];
+        const linkedPosIds = new Set<string>();
+        items.forEach(item => {
+          const effect = findEffectById(item.effectId);
+          if (!effect) return;
+          const itemLeft = item.startTime * pixelsPerSecond;
+          const itemRight = itemLeft + Math.max((item.durationOverride ?? effect.duration) * pixelsPerSecond, 28);
+          if (itemLeft < maxX && itemRight > minX) {
+            selectedIds.push(item.id);
+            if (item.positionId) linkedPosIds.add(item.positionId);
+            item.positionIds?.forEach(pid => linkedPosIds.add(pid));
+          }
+        });
+
+        // Batch select all items at once
+        const store = useProjectStore.getState();
+        selectedIds.forEach(id => toggleTimelineItemSelection(id));
+
+        // Sync linked positions to viewport with glow
+        if (linkedPosIds.size > 0) {
+          store.selectMultiplePositionsAndLinkedEvents(Array.from(linkedPosIds));
         }
-      });
-
-      // Batch select all items at once
-      const store = useProjectStore.getState();
-      selectedIds.forEach(id => toggleTimelineItemSelection(id));
-
-      // Sync linked positions to viewport with glow
-      if (linkedPosIds.size > 0) {
-        store.selectMultiplePositionsAndLinkedEvents(Array.from(linkedPosIds));
-      }
-
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-  }, [items, pixelsPerSecond, toggleTimelineItemSelection]);
+      },
+    });
+  }, [items, pixelsPerSecond, toggleTimelineItemSelection, marqueeDrag]);
 
   const handleTrackHeaderContext = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -742,7 +747,7 @@ function TimelineTrackRow({
         className={cn("flex-1 relative h-8 transition-colors", isDragOver && "ring-1 ring-primary/30 bg-primary/[0.03]")}
         style={{ background: 'hsl(var(--background) / 0.4)' }}
         onDragOver={handleDragOver} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave} onDrop={handleDrop}
-        onMouseDown={handleMarqueeStart}
+        onPointerDown={handleMarqueeStart}
       >
         {/* Guia de snap (drop da biblioteca / reposicionamento) */}
         {dropPreview && (
@@ -962,7 +967,9 @@ function useTrackDropAndMove(opts: {
   }, [resolve, acceptType, addTimelineItem, selectTimelineItem, trackIndex, defaultPosition]);
 
   /** Reposiciona um cue existente mantendo o snap (áudio/vizinhos/beat). */
-  const handleItemMoveStart = useCallback((e: React.MouseEvent, itemId: string) => {
+  const moveDrag = useDragSession();
+  const handleItemMoveStart = useCallback((e: React.PointerEvent | React.MouseEvent, itemId: string) => {
+    if (e.button !== 0) return;
     const item = useProjectStore.getState().timelineItems.find(i => i.id === itemId);
     if (!item) return;
     const startX = e.clientX;
@@ -970,7 +977,7 @@ function useTrackDropAndMove(opts: {
     const movingDuration = item.durationOverride ?? findEffectById(item.effectId)?.duration ?? 2;
     let activated = false;
 
-    const onMove = (me: MouseEvent) => {
+    const onMove = (me: PointerEvent) => {
       const dx = me.clientX - startX;
       if (!activated) {
         if (Math.abs(dx) < 4) return; // dead zone
@@ -990,14 +997,15 @@ function useTrackDropAndMove(opts: {
       setDropPreview(snap.snapped ? { time: snap.time, label: snap.label, snapped: true } : null);
       updateTimelineItem(itemId, { startTime: snap.time });
     };
-    const onUp = () => {
-      setDropPreview(null);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }, [pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem]);
+    moveDrag({
+      move: onMove,
+      end: (reason) => {
+        // Esc: devolve o cue ao tempo original.
+        if (reason === 'escape' && activated) updateTimelineItem(itemId, { startTime });
+        setDropPreview(null);
+      },
+    });
+  }, [pixelsPerSecond, duration, bpm, snapToBeat, updateTimelineItem, moveDrag]);
 
   return { dropPreview, handleDragOver, handleDragLeave, handleDrop, handleItemMoveStart };
 }
@@ -1051,10 +1059,10 @@ function DroneFXTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: numbe
             <button
               key={item.id}
               onClick={(e) => { e.stopPropagation(); selectTimelineItem(item.id); }}
-              onMouseDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
+              onPointerDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
               title={`${effect.name} · arraste para reposicionar`}
               className={cn(
-                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing border",
+                "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing touch-none border",
                 isSelected ? "border-primary/50 shadow-[0_0_6px_hsl(var(--primary)/0.15)] z-10" : "border-white/[0.04] hover:border-white/[0.08]"
               )}
               style={{ left: `${item.startTime * pixelsPerSecond}px`, width: `${Math.max(effect.duration * pixelsPerSecond, 20)}px`, backgroundColor: `${effect.color}15` }}
@@ -1113,10 +1121,10 @@ function LaserTrackRow({ pixelsPerSecond, duration }: { pixelsPerSecond: number;
               <button
                 key={item.id}
                 onClick={(e) => { e.stopPropagation(); selectTimelineItem(item.id); }}
-                onMouseDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
+                onPointerDown={(e) => { e.stopPropagation(); handleItemMoveStart(e, item.id); }}
                 title={`${effect.name} · arraste para reposicionar`}
                 className={cn(
-                  "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing border",
+                  "absolute top-0.5 h-7 rounded-md flex items-center px-1.5 text-[8px] font-mono transition-all cursor-grab active:cursor-grabbing touch-none border",
                   isSelected ? "border-primary/50 shadow-[0_0_6px_hsl(var(--primary)/0.15)] z-10" : "border-white/[0.04] hover:border-white/[0.08]"
                 )}
 
