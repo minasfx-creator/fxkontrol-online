@@ -65,8 +65,11 @@ const MORTAR_VELOCITY: LookupTable = {
   1: 30, 1.5: 45, 2: 55, 3: 70, 4: 85, 5: 95, 6: 110, 8: 125, 10: 135, 12: 145, 16: 160,
 };
 
+// Break height = the Finale 3D caliber profile (manufacturerCalibration), the
+// same numbers the effect libraries declare (≈ 55 m for 3", 140 m for 6").
+// The renderer used to break shells almost twice as high as the library said.
 const BREAK_HEIGHT: LookupTable = {
-  1: 20, 1.5: 35, 2: 50, 3: 105, 4: 140, 5: 190, 6: 260, 8: 330, 10: 380, 12: 420, 16: 480,
+  1: 15, 1.5: 25, 2: 35, 2.5: 45, 3: 55, 4: 80, 5: 110, 6: 140, 8: 190, 10: 240, 12: 280, 16: 330,
 };
 
 const BREAK_SPEED: LookupTable = {

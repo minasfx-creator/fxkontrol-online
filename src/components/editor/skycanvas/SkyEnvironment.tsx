@@ -8,12 +8,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import { useSceneStore } from '@/store/useSceneStore';
+import { useProjectStore } from '@/store/useProjectStore';
 import { createSkyAtmosphereV2 } from '@/render_ultra/environment/skyAtmosphereV2';
 import { createVolumetricCloudLayer } from '@/render_ultra/environment/volumetricClouds';
 import { createWaterSystem, WATER_PRESETS } from '@/render_ultra/environment/waterRendering';
 import { evaluateTimeOfDay } from '@/render_ultra/environment/timeOfDay';
 import { createDecalSystem, updateDecals, clearDecals } from '@/render_ultra/environment/groundDecals';
-import { STAR_FIELD } from '@/render/finish/sceneFinish';
+import { STAR_FIELD, visualFogRange } from '@/render/finish/sceneFinish';
 import { getRenderQuality } from '@/render/finish/renderQuality';
 
 // ── Sky Atmosphere V2 ──
@@ -125,8 +126,9 @@ export function WaterLayer() {
     if (waterRef.current) waterRef.current.mesh.position.y = waterLevel + tideOffset;
   }, [waterLevel, tideOffset]);
 
-  useFrame(({ clock }) => {
-    waterRef.current?.update(clock.getElapsedTime());
+  // Waves follow show time, so the same show second always looks the same.
+  useFrame(() => {
+    waterRef.current?.update(useProjectStore.getState().currentTime);
   });
 
   return null;
@@ -159,7 +161,7 @@ export function TimeOfDayController() {
 
   useFrame(() => {
     const tod = evaluateTimeOfDay(timeOfDay);
-    if (scene.fog && scene.fog instanceof THREE.FogExp2) {
+    if (scene.fog) {
       scene.fog.color.copy(tod.fogColor);
     }
     scene.traverse(obj => {
@@ -176,8 +178,9 @@ export function TimeOfDayController() {
 // ── Scene Fog ──
 export function SceneFog() {
   const s = useSceneStore(st => st.settings);
-  if (s.fogDensity <= 0) return null;
-  return <fog attach="fog" args={[s.fogColor, s.fogNear, s.fogFar / Math.max(s.fogDensity, 0.1)]} />;
+  const range = visualFogRange(s.fogDensity, s.fogNear, s.fogFar);
+  if (!range) return null;
+  return <fog attach="fog" args={[s.fogColor, range.near, range.far]} />;
 }
 
 // ── Scene Stars ──
@@ -204,6 +207,7 @@ export function EnvironmentV2Switcher({ SkyGradientComponent }: { SkyGradientCom
   const skyEngineV2 = useSceneStore(st => st.settings.skyEngineV2);
   const cloudCoverage = useSceneStore(st => st.settings.cloudCoverage);
   const waterEnabled = useSceneStore(st => st.settings.waterEnabled);
+  const groundStyle = useSceneStore(st => st.settings.groundStyle);
   const decalsEnabled = useSceneStore(st => st.settings.decalsEnabled);
   const timeOfDayEnabled = useSceneStore(st => st.settings.timeOfDayEnabled);
 
@@ -211,7 +215,8 @@ export function EnvironmentV2Switcher({ SkyGradientComponent }: { SkyGradientCom
     <>
       {skyEngineV2 ? <SkyAtmosphereV2Layer /> : <SkyGradientComponent />}
       {cloudCoverage > 0.05 && getRenderQuality().clouds && <VolumetricCloudLayer />}
-      {waterEnabled && <WaterLayer />}
+      {/* StageGround already supplies the opaque water surface outside the stage preset. */}
+      {waterEnabled && groundStyle === 'sfx-stage' && <WaterLayer />}
       {decalsEnabled && <GroundDecalManager />}
       {timeOfDayEnabled && <TimeOfDayController />}
     </>

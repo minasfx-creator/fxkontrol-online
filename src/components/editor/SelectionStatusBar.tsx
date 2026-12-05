@@ -101,7 +101,7 @@ export default React.memo(function SelectionStatusBar() {
           {editorMode === 'select' ? (
             <>
               <Crosshair className="w-3 h-3" />
-              Click selecionar · Shift+Click multi · Alt+Drag box
+              Clique seleciona · Shift+clique soma · arraste no vazio: seleção em área
               {droneCount > 0 && (
                 <button
                   onClick={selectAllDrones}

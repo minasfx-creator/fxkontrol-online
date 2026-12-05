@@ -8,8 +8,9 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { parseVDL, toVDL, getVDLColors, type VDLResult } from '@/lib/vdlParser';
 import { useProjectStore } from '@/store/useProjectStore';
+import { getBreakHeight } from '@/lib/pyroPhysics';
 import { cn } from '@/lib/utils';
-import { getRealFormulation, formulationToCompound } from '@/render_ultra/fireworks/particleChemistry';
+import { getRealFormulation, formulationToCompound } from '@/lib/pyroChemistry';
 
 const VDL_COLORS = getVDLColors();
 
@@ -64,6 +65,8 @@ export default function EffectEditor({ initialVDL = '', onClose, realFormulation
   };
 
   const handleAddToTimeline = () => {
+    const { positions, selectedPositionId } = useProjectStore.getState();
+    const selectedPos = positions.find(p => p.id === selectedPositionId && p.type === 'pyro');
     const colorStr = params.colorNames.map(c => c.charAt(0).toUpperCase() + c.slice(1)).join('/');
     const name = `${params.caliber}" ${colorStr} ${params.typeName}`.trim();
 
@@ -72,11 +75,11 @@ export default function EffectEditor({ initialVDL = '', onClose, realFormulation
       effectId: `vdl-${Date.now()}`,
       startTime: currentTime,
       trackIndex: 0,
-      position: {
-        x: (Math.random() - 0.5) * 16,
-        y: params.height / 10,
-        z: (Math.random() - 0.5) * 8,
-      },
+      // At the selected position when there is one, otherwise near the centre — on the ground.
+      ...(selectedPos ? { positionId: selectedPos.id, positionName: selectedPos.name } : {}),
+      position: selectedPos
+        ? { x: selectedPos.x, y: selectedPos.y, z: selectedPos.z }
+        : { x: (Math.random() - 0.5) * 16, y: 0, z: (Math.random() - 0.5) * 8 },
       notes: `VDL: ${displayVDL} | Stars: ${params.starCount} | Spread: ${params.spread}°`,
     };
     addTimelineItem(newItem);
@@ -159,13 +162,13 @@ export default function EffectEditor({ initialVDL = '', onClose, realFormulation
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono-code text-foreground">{params.caliber}" ({params.caliberMM}mm)</span>
               <span className="text-[9px] text-primary font-mono-code">
-                ≈{Math.round(params.caliber * 25.4 * 2.8)}m burst
+                ≈{Math.round(getBreakHeight(params.caliber))}m burst
               </span>
             </div>
           </div>
           <Slider
             value={[params.caliber]}
-            onValueChange={([v]) => updateParam('caliber', v)}
+            onValueChange={([v]) => setParams(prev => ({ ...prev, caliber: v, caliberMM: Math.round(v * 25.4) }))}
             min={1} max={12} step={0.5}
             className="py-1"
           />

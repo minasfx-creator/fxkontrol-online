@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useCallback, useEffect, Component, type ReactNode, type ErrorInfo } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef, Component, type ReactNode, type ErrorInfo } from 'react';
 import { commandBus } from '@/core/command/CommandBus';
 import { useSearchParams } from 'react-router-dom';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -6,11 +6,12 @@ import { useUndoKeyboard } from '@/hooks/useUndoKeyboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useEditorKeyboardShortcuts } from '@/hooks/useEditorKeyboardShortcuts';
 import { useViewportDrop } from '@/hooks/useViewportDrop';
-import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X } from 'lucide-react';
-import ViewportNavControls from '@/components/editor/ViewportNavControls';
+import { Upload, ChevronDown } from 'lucide-react';
 import { useDisplayStore } from '@/store/useDisplayStore';
-import type { WorldShowPreset } from '@/data/worldShowPresets';
-import PanelTabBar, { type PanelId } from '@/components/editor/PanelTabBar';
+import { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
+import EditorSideRail, { RAIL_WIDTH, SIDE_PANEL_WIDTH } from '@/components/editor/EditorSideRail';
+import WorkspaceWindow from '@/components/editor/WorkspaceWindow';
+import { isWorkspacePanel, readWorkspacePanels, type WorkspacePanel } from '@/lib/viewport/workspaceLayout';
 import { type MobileTab } from '@/components/editor/MobileTabBar';
 
 // ── Critical-path (static): shell chrome loaded immediately ──
@@ -18,7 +19,6 @@ import Toolbar from '@/components/editor/Toolbar';
 import CrashRecoveryBanner from '@/components/editor/CrashRecoveryBanner';
 import SafetyQuarantineBanner from '@/components/editor/SafetyQuarantineBanner';
 import BoxSelectOverlay from '@/components/editor/BoxSelectOverlay';
-import SelectionModeBar from '@/components/editor/SelectionModeBar';
 import RadialMenu from '@/components/editor/RadialMenu';
 import EngineProvider from '@/orchestration/EngineProvider';
 import LiveCard from '@/components/editor/LiveCard';
@@ -52,18 +52,18 @@ const MobileQuickActions = lz(() => import('@/components/editor/MobileQuickActio
 const LiveModeOverlay = lz(() => import('@/components/editor/LiveModeOverlay'));
 const MobileConsoleFullscreen = lz(() => import('@/components/editor/MobileConsoleFullscreen'));
 const MobileWelcomeScreen = lz(() => import('@/components/editor/MobileWelcomeScreen'));
+const ShowStarterGuide = lz(() => import('@/components/editor/ShowStarterGuide'));
+const AddPositionWizardHost = lz(() => import('@/components/editor/AddPositionWizardHost'));
 
 // ── All panels — loaded on-demand only when opened ──
 const PositionWindow = lz(() => import('@/components/editor/PositionWindow'));
+const FountainPanel = lz(() => import('@/components/editor/FountainPanel'));
 const ScriptWindow = lz(() => import('@/components/editor/ScriptWindow'));
 const EffectEditor = lz(() => import('@/components/editor/EffectEditor'));
 const WindCameraPanel = lz(() => import('@/components/editor/WindCameraPanel'));
-const ReportsPanel = lz(() => import('@/components/editor/ReportsPanel'));
 const RackManager = lz(() => import('@/components/editor/RackManager'));
 const AddressingPanel = lz(() => import('@/components/editor/AddressingPanel'));
-const InventoryPanel = lz(() => import('@/components/editor/InventoryPanel'));
 const WaypointEditor = lz(() => import('@/components/editor/WaypointEditor'));
-const BoidsPanel = lz(() => import('@/components/editor/BoidsPanel'));
 const PIDPanel = lz(() => import('@/components/editor/PIDPanel'));
 const DMXPanel = lz(() => import('@/components/editor/dmx/DMXPanel'));
 const BatteryPanel = lz(() => import('@/components/editor/BatteryPanel'));
@@ -72,29 +72,21 @@ const SMPTEPanel = lz(() => import('@/components/editor/SMPTEPanel'));
 const GoogleMapsPanel = lz(() => import('@/components/editor/GoogleMapsPanel'));
 const DiagnosticPanel = lz(() => import('@/components/editor/DiagnosticPanel'));
 const QAStudioPanel = lz(() => import('@/components/editor/QAStudioPanel'));
-const LogisticsPanel = lz(() => import('@/components/editor/LogisticsPanel'));
-const SwarmGPTPanel = lz(() => import('@/components/editor/SwarmGPTPanel'));
 const SynesthesiaPanel = lz(() => import('@/components/editor/SynesthesiaPanel'));
 const FiringExportPanel = lz(() => import('@/components/editor/FiringExportPanel'));
 const LabelsPanel = lz(() => import('@/components/editor/LabelsPanel'));
 const VideoRecorderPanel = lz(() => import('@/components/editor/VideoRecorderPanel'));
 const ModelImportPanel = lz(() => import('@/components/editor/ModelImportPanel'));
-const SupplierCatalogPanel = lz(() => import('@/components/editor/SupplierCatalogPanel'));
 const SafetyPanel = lz(() => import('@/components/editor/SafetyPanel'));
 const ScriptingToolsPanel = lz(() => import('@/components/editor/ScriptingToolsPanel'));
-const AudienceAnalyzerPanel = lz(() => import('@/components/editor/AudienceAnalyzerPanel'));
-const IndoorSimPanel = lz(() => import('@/components/editor/IndoorSimPanel'));
 const ChainEditorPanel = lz(() => import('@/components/editor/ChainEditorPanel'));
 const PositionGroupsPanel = lz(() => import('@/components/editor/PositionGroupsPanel'));
 const SceneEditorPanel = lz(() => import('@/components/editor/SceneEditorPanel'));
-const SoundLevelPanel = lz(() => import('@/components/editor/SoundLevelPanel'));
-const AROverlayPanel = lz(() => import('@/components/editor/AROverlayPanel'));
 const ShowSharePanel = lz(() => import('@/components/editor/ShowSharePanel'));
 const ParticleEditorPanel = lz(() => import('@/components/editor/ParticleEditorPanel'));
 const VersioningPanel = lz(() => import('@/components/editor/VersioningPanel'));
 const WeatherPanel = lz(() => import('@/components/editor/WeatherPanel'));
 const CollisionPanel = lz(() => import('@/components/editor/CollisionPanel'));
-const ClientApprovalPanel = lz(() => import('@/components/editor/ClientApprovalPanel'));
 const TrajectoryOptimizerPanel = lz(() => import('@/components/editor/TrajectoryOptimizerPanel'));
 const ShowTemplatesPanel = lz(() => import('@/components/editor/ShowTemplatesPanel'));
 const TelemetryDashboard = lz(() => import('@/components/editor/TelemetryDashboard'));
@@ -106,7 +98,6 @@ const ManufacturerCalibrationPanel = lz(() => import('@/components/editor/Manufa
 const LiveFiringPanel = lz(() => import('@/components/editor/LiveFiringPanel'));
 const FleetManagementPanel = lz(() => import('@/components/editor/FleetManagementPanel'));
 const GeofencePanel = lz(() => import('@/components/editor/GeofencePanel'));
-const StoryboardPanel = lz(() => import('@/components/editor/StoryboardPanel'));
 
 const ShowInspectorPanel = lz(() => import('@/components/editor/ShowInspectorPanel'));
 const LightProgramPanel = lz(() => import('@/components/editor/LightProgramPanel'));
@@ -115,16 +106,13 @@ const TakeoffGridPanel = lz(() => import('@/components/editor/TakeoffGridPanel')
 const TransitionPlannerPanel = lz(() => import('@/components/editor/TransitionPlannerPanel'));
 const LaserControlPanel = lz(() => import('@/components/editor/LaserControlPanel'));
 const UnifiedConnectPanel = lz(() => import('@/components/editor/connect/UnifiedConnectPanel'));
-const VideoChoreoPanel = lz(() => import('@/components/editor/VideoChoreoPanel'));
+const RotationPanel = lz(() => import('@/components/editor/RotationDock').then(m => ({ default: m.RotationDockBody })));
+const CommsPanel = lz(() => import('@/components/editor/CommsDock').then(m => ({ default: m.CommsDockBody })));
 const ShowvenEquipmentPanel = lz(() => import('@/components/editor/ShowvenEquipmentPanel'));
 const GenerativeEffectsPanel = lz(() => import('@/components/editor/GenerativeEffectsPanel'));
-const SetlistPanel = lz(() => import('@/components/editor/SetlistPanel'));
-const RiderPanel = lz(() => import('@/components/editor/RiderPanel'));
-const BudgetPanel = lz(() => import('@/components/editor/BudgetPanel'));
 const ShowPreviewPanel = lz(() => import('@/components/editor/ShowPreviewPanel'));
 const MobileLinkPanel = lz(() => import('@/components/editor/MobileLinkPanel'));
 const MobileLinkMonitor = lz(() => import('@/components/editor/MobileLinkMonitor'));
-const SiteModelsPanel = lz(() => import('@/components/editor/SiteModelsPanel'));
 const VirtualControllerHub = lz(() => import('@/components/editor/VirtualControllerHub'));
 const FieldMap2D = lz(() => import('@/components/editor/FieldMap2D'));
 const ShowCommanderPanel = lz(() => import('@/components/editor/ShowCommanderPanel'));
@@ -136,8 +124,6 @@ const ConnectionManagerPanel = lz(() => import('@/components/editor/ConnectionMa
 const RadioControlPanel = lz(() => import('@/components/editor/RadioControlPanel'));
 const MA3ControlPanel = lz(() => import('@/components/editor/MA3ControlPanel'));
 const SACNMonitorPanel = lz(() => import('@/components/editor/SACNMonitorPanel'));
-const VenueQuickSelector = lz(() => import('@/components/editor/VenueQuickSelector'));
-const VenueShowOverlay = lz(() => import('@/components/editor/VenueShowOverlay'));
 
 const SkyCanvas = lazy(() =>
   import('@/components/editor/SkyCanvas').catch((err) => {
@@ -163,9 +149,9 @@ class CanvasErrorBoundary extends Component<{ children: ReactNode }, { hasError:
     if (this.state.hasError) {
       return (
         <div className="w-full h-full flex flex-col items-center justify-center bg-background gap-3 p-8 text-center">
-          <p className="text-sm font-semibold text-foreground">3D Engine Error</p>
-          <p className="text-xs text-muted-foreground">WebGL context could not be initialized.</p>
-          <button className="text-xs text-primary underline" onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}>Reload</button>
+          <p className="text-sm font-semibold text-foreground">Falha na prévia 3D</p>
+          <p className="text-xs text-muted-foreground">Não foi possível exibir a cena. Tente reabrir a prévia.</p>
+          <button className="text-xs text-primary underline" onClick={() => this.setState({ hasError: false })}>Reabrir prévia 3D</button>
         </div>
       );
     }
@@ -173,9 +159,12 @@ class CanvasErrorBoundary extends Component<{ children: ReactNode }, { hasError:
   }
 }
 
+const panelLabels = new Map(PANEL_SECTIONS.flatMap(section => section.items.map(item => [item.id, item.label] as const)));
+
 function PanelLoader() {
   return (
-    <div className="w-full h-32 flex items-center justify-center">
+    <div className="w-full h-32 flex items-center justify-center" role="status">
+      <span className="sr-only">Carregando painel…</span>
       <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
     </div>
   );
@@ -194,100 +183,7 @@ function CanvasLoader() {
 
 // Drop extensions and logic moved to useViewportDrop hook
 
-/* ── Nav Controls extracted to src/components/editor/ViewportNavControls.tsx ── */
 
-
-/* ══ Panel registry — O(1) lookup, Open/Closed: novos painéis só entram aqui ══ */
-const PANEL_REGISTRY: Partial<Record<PanelId, React.ComponentType<any>>> = {
-  positions: PositionWindow,
-  properties: PropertiesPanel,
-  script: ScriptWindow,
-  waypoints: WaypointEditor,
-  effects: EffectEditor,
-  wind: WindCameraPanel,
-  reports: ReportsPanel,
-  racks: RackManager,
-  addressing: AddressingPanel,
-  inventory: InventoryPanel,
-  boids: BoidsPanel,
-  pid: PIDPanel,
-  dmx: DMXPanel,
-  battery: BatteryPanel,
-  mavlink: MAVLinkPanel,
-  smpte: SMPTEPanel,
-  maps: GoogleMapsPanel,
-  diagnostic: DiagnosticPanel,
-  logistics: LogisticsPanel,
-  swarmgpt: SwarmGPTPanel,
-  synesthesia: SynesthesiaPanel,
-  firing: FiringExportPanel,
-  labels: LabelsPanel,
-  video: VideoRecorderPanel,
-  models: ModelImportPanel,
-  suppliers: SupplierCatalogPanel,
-  safety: SafetyPanel,
-  scripting: ScriptingToolsPanel,
-  audience: AudienceAnalyzerPanel,
-  indoor: IndoorSimPanel,
-  chains: ChainEditorPanel,
-  groups: PositionGroupsPanel,
-  scene: SceneEditorPanel,
-  soundlevel: SoundLevelPanel,
-  aroverlay: AROverlayPanel,
-  share: ShowSharePanel,
-  particles: ParticleEditorPanel,
-  versioning: VersioningPanel,
-  weather: WeatherPanel,
-  collisions: CollisionPanel,
-  approval: ClientApprovalPanel,
-  trajectory: TrajectoryOptimizerPanel,
-  templates: ShowTemplatesPanel,
-  telemetry: TelemetryDashboard,
-  flightlog: FlightLogPanel,
-  marketplace: TemplateMarketplace,
-  sitelayout: SiteLayoutPanel,
-  showsettings: ShowSettingsPanel,
-  calibration: ManufacturerCalibrationPanel,
-  livefiring: LiveFiringPanel,
-  fleet: FleetManagementPanel,
-  geofence: GeofencePanel,
-  storyboard: StoryboardPanel,
-  showcontrol: ShowCommanderPanel,
-  inspector: ShowInspectorPanel,
-  lightprogram: LightProgramPanel,
-  safetycheck: FlightCheckTab,
-  takeoffgrid: TakeoffGridPanel,
-  transitions: TransitionPlannerPanel,
-  lasercontrol: LaserControlPanel,
-  videochoreo: VideoChoreoPanel,
-  showven: ShowvenEquipmentPanel,
-  generative: GenerativeEffectsPanel,
-  sitemodels: SiteModelsPanel,
-  setlist: SetlistPanel,
-  rider: RiderPanel,
-  budget: BudgetPanel,
-  showpreview: ShowPreviewPanel,
-  mobilelink: MobileLinkPanel,
-  linkmonitor: MobileLinkMonitor,
-  bluetooth: BluetoothPanel,
-  nfc: NFCPairPanel,
-  dmxoutput: DMXOutputPanel,
-  controllers: VirtualControllerHub,
-  fieldmap: FieldMap2D,
-  connections: ConnectionManagerPanel,
-  radio: RadioControlPanel,
-  ma3: MA3ControlPanel,
-  sacnmonitor: SACNMonitorPanel,
-  qastudio: QAStudioPanel,
-};
-
-/* Painéis que precisam de props extras além de onClose */
-const SPECIAL_PANELS: Partial<Record<PanelId, React.ComponentType<any>>> = {
-  usb: ({ onClose }: any) => <UnifiedConnectPanel initialTab="usb" onClose={onClose} />,
-  easyconnect: ({ onClose }: any) => <UnifiedConnectPanel initialTab="discover" onClose={onClose} />,
-  remotecontrol: ({ onClose, remoteMode }: any) => <RemoteControlPanel onClose={onClose} initialMode={remoteMode} />,
-  showcommander: ({ onClose, onOpenPanel }: any) => <ShowCommanderPanel onClose={onClose} onOpenPanel={onOpenPanel} />,
-};
 
 /* ══ Drop overlay isolado — mantém o estado de drag fora do shell (zero re-render global) ══ */
 function DragDropOverlay() {
@@ -331,8 +227,24 @@ function Index() {
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activePanel, setActivePanel] = useState<PanelId | null>(null);
-  const [venueSelector, setVenueSelector] = useState(false);
-  const [venueOverlay, setVenueOverlay] = useState<WorldShowPreset | null>(null);
+  const [floatingPanels, setFloatingPanels] = useState<WorkspacePanel[]>(readWorkspacePanels);
+  useEffect(() => {
+    try { localStorage.setItem('fxk-workspace-panels-v1', JSON.stringify(floatingPanels)); } catch {}
+  }, [floatingPanels]);
+  const detachPanel = (id: PanelId) => {
+    if (!isWorkspacePanel(id)) return;
+    setFloatingPanels(prev => prev.includes(id) ? prev : [...prev, id]);
+    setActivePanel(null);
+  };
+  const closeFloating = (id: WorkspacePanel) => {
+    setFloatingPanels(prev => prev.filter(p => p !== id));
+    setActivePanel(prev => prev === id ? null : prev);
+  };
+  const dockPanel = (id: WorkspacePanel) => {
+    setFloatingPanels(prev => prev.filter(p => p !== id));
+    setActivePanel(id);
+  };
+  const focusFloating = (id: WorkspacePanel) => setFloatingPanels(prev => prev[prev.length - 1] === id ? prev : [...prev.filter(p => p !== id), id]);
   const [appPhase, setAppPhase] = useState<'cinematic' | 'splash' | 'editor'>('editor');
   const [showGeoSetup, setShowGeoSetup] = useState(false);
   const [showPositionEditor, setShowPositionEditor] = useState(false);
@@ -343,7 +255,6 @@ function Index() {
   const [remoteMode, setRemoteMode] = useState<'cloud' | 'wifi-auto'>('cloud');
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const [viewportMaximized, setViewportMaximized] = useState(false);
-  const [leftDockOpen, setLeftDockOpen] = useState<string | null>(null);
   const [showMobileWelcome, setShowMobileWelcome] = useState(() => {
     if (!isMobile) return false;
     try { return localStorage.getItem('fxk-mobile-location-set') !== '1'; } catch { return true; }
@@ -370,10 +281,13 @@ function Index() {
     return () => document.documentElement.classList.remove('night-mode');
   }, [nightMode]);
 
+  const openPositionsPanel = useCallback(() => setActivePanel('positions' as PanelId), []);
+
   // Keyboard shortcuts (extracted to hook)
   useEditorKeyboardShortcuts({
     selectedPositionId, activePanel, viewportMaximized,
     setShowPositionEditor, setShowShortcuts, setSmartScriptOpen, setViewportMaximized,
+    onOpenPositionEditor: openPositionsPanel,
   });
 
   // Deep-link: auto-open panel from ?panel= query param
@@ -399,20 +313,32 @@ function Index() {
     return () => window.removeEventListener('position-double-click', dblClickHandler);
   }, []);
 
-  const SHARED_PANEL_IDS = new Set(['effects', 'scene', 'showsettings']);
-
   const handleTogglePanel = useCallback((id: PanelId) => {
-    // Intercept worldshows — open VenueQuickSelector instead of panel
-    if (id === 'worldshows') {
-      setVenueSelector(true);
-      return;
-    }
-    setActivePanel((prev) => {
-      const next = prev === id ? null : id;
-      if (next && SHARED_PANEL_IDS.has(next)) setLeftDockOpen(null);
-      return next;
-    });
+    setActivePanel(prev => (prev === id ? null : id));
   }, []);
+
+  // Heights the toolbar and the timeline take, for every part of the layout
+  // (and the assistant button outside it) to read.
+  // The top bar grows when a banner (quarantine, crash recovery) shows.
+  const [topBarH, setTopBarH] = useState(56);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = topBarRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopBarH(Math.round(el.getBoundingClientRect().height) || 56));
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  const layoutVars = useMemo(() => ({
+    '--fxk-top-h': `${topBarH}px`,
+    '--fxk-timeline-h': viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
+  }) as React.CSSProperties, [viewportMaximized, timelineCollapsed, topBarH]);
+  useEffect(() => {
+    if (isMobile) return;
+    const root = document.documentElement.style;
+    root.setProperty('--fxk-timeline-h', String(layoutVars['--fxk-timeline-h' as keyof React.CSSProperties]));
+    return () => { root.removeProperty('--fxk-timeline-h'); };
+  }, [isMobile, layoutVars]);
 
   const handleLocationSelected = useCallback((location: { name: string; lat: number; lng: number }) => {
     useProjectStore.getState().setGpsOrigin({ lat: location.lat, lng: location.lng, heading: 0, altitude: 0 });
@@ -438,11 +364,81 @@ function Index() {
 
   const renderPanelContent = () => {
     if (!activePanel) return null;
-    const close = () => setActivePanel(null);
-    const Special = SPECIAL_PANELS[activePanel];
-    if (Special) return <Special onClose={close} remoteMode={remoteMode} onOpenPanel={(id: string) => setActivePanel(id as PanelId)} />;
-    const Component = PANEL_REGISTRY[activePanel];
-    return Component ? <Component onClose={close} /> : null;
+    return (
+      <>
+        {activePanel === 'library' && <EffectLibrary />}
+        {activePanel === 'rotation' && <div className="p-3"><RotationPanel /></div>}
+        {activePanel === 'comms' && <div className="p-3"><CommsPanel /></div>}
+        {activePanel === 'positions' && <PositionWindow onClose={() => setActivePanel(null)} />}
+        {activePanel === 'properties' && <PropertiesPanel />}
+        {activePanel === 'fountains' && <FountainPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'script' && <ScriptWindow />}
+        {activePanel === 'waypoints' && <WaypointEditor onClose={() => setActivePanel(null)} />}
+        {activePanel === 'effects' && <EffectEditor onClose={() => setActivePanel(null)} />}
+        {activePanel === 'wind' && <WindCameraPanel />}
+        {activePanel === 'racks' && <RackManager onClose={() => setActivePanel(null)} />}
+        {activePanel === 'addressing' && <AddressingPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'pid' && <PIDPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'dmx' && <DMXPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'battery' && <BatteryPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'mavlink' && <MAVLinkPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'smpte' && <SMPTEPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'maps' && <GoogleMapsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'diagnostic' && <DiagnosticPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'synesthesia' && <SynesthesiaPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'firing' && <FiringExportPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'labels' && <LabelsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'video' && <VideoRecorderPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'models' && <ModelImportPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'safety' && <SafetyPanel />}
+        {activePanel === 'scripting' && <ScriptingToolsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'chains' && <ChainEditorPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'groups' && <PositionGroupsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'scene' && <SceneEditorPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'share' && <ShowSharePanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'particles' && <ParticleEditorPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'versioning' && <VersioningPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'weather' && <WeatherPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'collisions' && <CollisionPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'trajectory' && <TrajectoryOptimizerPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'templates' && <ShowTemplatesPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'telemetry' && <TelemetryDashboard onClose={() => setActivePanel(null)} />}
+        {activePanel === 'flightlog' && <FlightLogPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'marketplace' && <TemplateMarketplace onClose={() => setActivePanel(null)} />}
+        {activePanel === 'sitelayout' && <SiteLayoutPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'showsettings' && <ShowSettingsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'calibration' && <ManufacturerCalibrationPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'livefiring' && <LiveFiringPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'fleet' && <FleetManagementPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'geofence' && <GeofencePanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'showcontrol' && <ShowCommanderPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'inspector' && <ShowInspectorPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'lightprogram' && <LightProgramPanel />}
+        {activePanel === 'safetycheck' && <FlightCheckTab />}
+        {activePanel === 'takeoffgrid' && <TakeoffGridPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'transitions' && <TransitionPlannerPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'lasercontrol' && <LaserControlPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'usb' && <UnifiedConnectPanel initialTab="usb" onClose={() => setActivePanel(null)} />}
+        {activePanel === 'showven' && <ShowvenEquipmentPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'generative' && <GenerativeEffectsPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'showpreview' && <ShowPreviewPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'mobilelink' && <MobileLinkPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'linkmonitor' && <MobileLinkMonitor onClose={() => setActivePanel(null)} />}
+        {activePanel === 'showcommander' && <ShowCommanderPanel onClose={() => setActivePanel(null)} onOpenPanel={(id) => setActivePanel(id as PanelId)} />}
+        {activePanel === 'bluetooth' && <BluetoothPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'nfc' && <NFCPairPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'dmxoutput' && <DMXOutputPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'remotecontrol' && <RemoteControlPanel onClose={() => setActivePanel(null)} initialMode={remoteMode} />}
+        {activePanel === 'controllers' && <VirtualControllerHub onClose={() => setActivePanel(null)} />}
+        {activePanel === 'fieldmap' && <FieldMap2D onClose={() => setActivePanel(null)} />}
+        {activePanel === 'connections' && <ConnectionManagerPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'radio' && <RadioControlPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'ma3' && <MA3ControlPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'sacnmonitor' && <SACNMonitorPanel onClose={() => setActivePanel(null)} />}
+        {activePanel === 'easyconnect' && <UnifiedConnectPanel initialTab="discover" onClose={() => setActivePanel(null)} />}
+        {activePanel === 'qastudio' && <QAStudioPanel onClose={() => setActivePanel(null)} />}
+      </>
+    );
   };
 
   // Console panels that open fullscreen landscape on mobile
@@ -469,7 +465,6 @@ function Index() {
     }
     return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-background">
-        <div className="absolute top-0 left-0 right-0 z-[60] pointer-events-none"><SafetyQuarantineBanner /></div>
         <div className="absolute inset-0 w-full h-full">
           <CanvasErrorBoundary><Suspense fallback={<CanvasLoader />}><SkyCanvas /></Suspense></CanvasErrorBoundary>
           <BoxSelectOverlay />
@@ -487,22 +482,24 @@ function Index() {
 
         {!showMobileWelcome && (
           <>
+            <Suspense fallback={null}>
+              <ShowStarterGuide compact />
+            </Suspense>
             <MobileHUD />
             <MobileQuickActions panelOpen={mobilePanelHeight !== 'collapsed'} />
           </>
         )}
 
-        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Timeline' : mobileTab === 'assets' ? 'Effects Library' : mobileTab === 'properties' ? 'Properties' : mobileTab === 'more' ? 'Painéis' : activePanel ?? undefined}>
+        <MobileFloatingPanel activeTab={mobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={mobileTab === 'timeline' ? 'Linha do tempo' : mobileTab === 'assets' ? 'Biblioteca de efeitos' : mobileTab === 'properties' ? 'Propriedades' : mobileTab === 'more' ? 'Menu' : activePanel ? panelLabels.get(activePanel) : undefined}>
           {mobileTab === 'timeline' && <Timeline />}
           {mobileTab === 'assets' && <EffectLibrary />}
           {mobileTab === 'properties' && <PropertiesPanel />}
           {mobileTab === 'more' && <UnifiedPanelMenu activePanel={activePanel} onSelectPanel={(id) => { handleMobileOpenPanel(id); setMobileTab(null); setMobilePanelHeight('full'); }} variant="sheet" onDismiss={handleDismissPanel} />}
-          {mobileTab && !['timeline', 'assets', 'properties', 'more'].includes(mobileTab) && activePanel && !isConsolePanel && <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>}
         </MobileFloatingPanel>
 
         {/* Regular panels in floating sheet */}
         {activePanel && !isConsolePanel && mobileTab === null && mobilePanelHeight !== 'collapsed' && (
-          <MobileFloatingPanel activeTab={'more' as MobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={activePanel}>
+          <MobileFloatingPanel activeTab={'more' as MobileTab} height={mobilePanelHeight} onHeightChange={setMobilePanelHeight} onDismiss={handleDismissPanel} title={panelLabels.get(activePanel) ?? activePanel}>
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
           </MobileFloatingPanel>
         )}
@@ -510,7 +507,7 @@ function Index() {
         {/* Console panels open fullscreen landscape */}
         {isConsolePanel && (
           <MobileConsoleFullscreen
-            title={activePanel}
+            title={panelLabels.get(activePanel) ?? activePanel}
             onClose={() => { setActivePanel(null); setMobilePanelHeight('collapsed'); }}
           >
             <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
@@ -527,132 +524,70 @@ function Index() {
     );
   }
 
-  // ═══ DESKTOP LAYOUT — Full Immersive Viewport ═══
+  // ═══ DESKTOP LAYOUT ═══
+  // Toolbar on top, the menu rail (and its panel) on the left, the timeline at
+  // the bottom; the 3D viewport takes exactly the space left, so no menu or
+  // panel ever sits on top of the scene.
+  const dockedPanel = activePanel && isWorkspacePanel(activePanel) && floatingPanels.includes(activePanel) && operationMode !== 'live' ? null : activePanel;
+  const viewportLeft = viewportMaximized ? 0 : RAIL_WIDTH + (dockedPanel ? SIDE_PANEL_WIDTH : 0);
   return (
-    <div className="absolute inset-0 overflow-hidden bg-background">
+    <div className="absolute inset-0 overflow-hidden bg-background" style={layoutVars}>
       <h1 className="sr-only">Editor 3D de shows profissionais de pirotecnia e drones — FX KONTROL</h1>
       <EngineProvider />
-
-      {/* ─── Layer 0: Full-screen 3D Canvas ────────────── */}
-      <div className="absolute inset-0 w-full h-full z-0 br2049-atmosphere">
+      {/* ─── 3D viewport: the free area ────────────── */}
+      <div
+        className="absolute z-0 br2049-atmosphere"
+        style={{ position: 'absolute', top: 'var(--fxk-top-h)', left: viewportLeft, right: 0, bottom: 'var(--fxk-timeline-h)' }}
+        data-viewport-safe-area
+      >
         <CanvasErrorBoundary>
           <Suspense fallback={<CanvasLoader />}>
             <SkyCanvas />
           </Suspense>
         </CanvasErrorBoundary>
         <BoxSelectOverlay />
-        <SelectionModeBar />
+        <Suspense fallback={null}>
+          <ShowStarterGuide />
+          <AddPositionWizardHost />
+        </Suspense>
         <DragDropOverlay />
       </div>
 
-      {/* ─── Layer 1: Top Bar (z-50) ─────────────────── */}
-      <div className="absolute top-0 left-0 right-0 z-50">
+      {/* ─── Top bar ─────────────────────────────── */}
+      <div ref={topBarRef} className="absolute top-0 left-0 right-0 z-50">
         <SafetyQuarantineBanner />
         <CrashRecoveryBanner />
-        <Toolbar onOpenPanel={(id) => handleTogglePanel(id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
+        <Toolbar onOpenPanel={(id) => setActivePanel(id === 'effects' ? 'library' : id as PanelId)} isMaximized={viewportMaximized} onToggleMaximize={() => setViewportMaximized(v => !v)} />
       </div>
 
-      {/* ─── Layer 2: Right Dock (icon bar, z-40) ──── */}
+      {/* ─── Menu rail + side panel ──────────────── */}
       {!viewportMaximized && (
-        <div className="absolute top-14 right-0 z-40" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
-          <PanelTabBar activePanel={activePanel} onTogglePanel={handleTogglePanel} />
-        </div>
+        <EditorSideRail activePanel={dockedPanel} onSelect={id => {
+          if (id && isWorkspacePanel(id) && floatingPanels.includes(id) && operationMode !== 'live') { focusFloating(id); setActivePanel(null); }
+          else setActivePanel(id);
+        }} onDetach={dockedPanel && isWorkspacePanel(dockedPanel) && operationMode !== 'live' ? () => detachPanel(dockedPanel) : undefined}>
+          <Suspense fallback={<PanelLoader />}>{dockedPanel ? renderPanelContent() : null}</Suspense>
+        </EditorSideRail>
       )}
 
-      {/* ─── Layer 3: Floating Panel (z-40) ─────────── */}
-      {activePanel && !viewportMaximized && (
-        <div
-          className="absolute top-14 right-[52px] z-40 w-[420px] max-w-[40vw]"
-          style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            background: 'hsl(var(--background) / 0.90)',
-            backdropFilter: 'blur(16px) saturate(1.4)',
-            borderLeft: '1px solid hsl(var(--border) / 0.3)',
-            borderBottom: '1px solid hsl(var(--border) / 0.2)',
-          }}
-        >
-          {/* Close button */}
-          <button
-            onClick={() => setActivePanel(null)}
-            aria-label="Fechar painel"
-            className="absolute top-2 right-2 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
-          >
-            <X className="w-3 h-3 text-muted-foreground" />
-
-          </button>
-          <div className="h-full overflow-hidden flex flex-col">
-            <Suspense fallback={<PanelLoader />}>{renderPanelContent()}</Suspense>
-          </div>
+      {!viewportMaximized && operationMode !== 'live' && (
+        <div className="absolute z-40 pointer-events-none" style={{ top: 'var(--fxk-top-h)', bottom: 'var(--fxk-timeline-h)', left: RAIL_WIDTH, right: 0 }}>
+          {[...floatingPanels].sort().map(id => (
+            <WorkspaceWindow key={id} id={id} title={id === 'library' ? 'Biblioteca de efeitos' : 'Editor de cena'} order={floatingPanels.indexOf(id)} onFocus={() => focusFloating(id)} onDock={() => dockPanel(id)} onClose={() => closeFloating(id)}>
+              <Suspense fallback={<PanelLoader />}>{id === 'library' ? <EffectLibrary /> : <SceneEditorPanel onClose={() => closeFloating(id)} />}</Suspense>
+            </WorkspaceWindow>
+          ))}
         </div>
       )}
-
-      {/* ─── Layer 4: Left Dock (z-40, icons only) ─── */}
-      {!viewportMaximized && (
-        <div className="absolute top-14 left-0 z-40 w-[44px] flex flex-col items-center py-2 gap-1" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)', background: 'hsl(var(--background) / 0.50)', backdropFilter: 'blur(8px)', borderRight: '1px solid hsl(var(--border) / 0.2)' }}>
-          {[
-            { id: 'effects', icon: Sparkles, label: 'Effects' },
-            { id: 'scene', icon: Paintbrush, label: 'Scene' },
-            { id: 'showsettings', icon: Cog, label: 'Settings' },
-          ].map(item => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                onClick={() => { const next = leftDockOpen === item.id ? null : item.id; setLeftDockOpen(next); if (next && SHARED_PANEL_IDS.has(next as PanelId)) setActivePanel(null); }}
-                title={item.label}
-                aria-label={item.label}
-                aria-pressed={leftDockOpen === item.id}
-                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${leftDockOpen === item.id ? 'bg-muted/30 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/20'}`}
-              >
-
-                <Icon className="w-4 h-4" />
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ─── Left Dock Floating Panel ──────────────── */}
-      {leftDockOpen && !viewportMaximized && (
-        <div
-          className="absolute top-14 left-[44px] z-40 w-[280px]"
-          style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            background: 'hsl(var(--background) / 0.92)',
-            backdropFilter: 'blur(16px) saturate(1.4)',
-            borderRight: '1px solid hsl(var(--border) / 0.3)',
-          }}
-        >
-          <div className="flex items-center justify-between px-3 py-2 border-b border-border/10">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              {leftDockOpen === 'effects' ? 'Effect Library' : leftDockOpen === 'scene' ? 'Scene Editor' : 'Settings'}
-            </span>
-            <button onClick={() => setLeftDockOpen(null)} className="w-5 h-5 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-all">
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-          <div className="h-[calc(100%-36px)] overflow-y-auto">
-            {leftDockOpen === 'effects' && <EffectLibrary />}
-            {leftDockOpen === 'scene' && <SceneEditorPanel onClose={() => setLeftDockOpen(null)} />}
-            {leftDockOpen === 'showsettings' && <ShowSettingsPanel onClose={() => setLeftDockOpen(null)} />}
-          </div>
-        </div>
-      )}
-
-      {/* ─── Layer 6: Nav Controls (Bottom-Right) ──── */}
-      {!viewportMaximized && <ViewportNavControls />}
 
       {/* ─── Layer 7: Timeline (Bottom, full width) ── */}
       <div
         className="absolute bottom-0 left-0 right-0 z-30"
         style={{
-          height: viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
+          height: 'var(--fxk-timeline-h)',
           background: 'hsl(var(--background) / 0.90)',
           backdropFilter: 'blur(12px)',
           borderTop: viewportMaximized ? 'none' : '1px solid hsl(var(--border) / 0.3)',
-          transition: 'height 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
           overflow: 'hidden',
         }}
       >
@@ -675,28 +610,6 @@ function Index() {
       {/* ─── Layer 8b: Viewport Transition Overlay ── */}
       <ViewportTransitionOverlay />
 
-      {/* ─── Venue AR HUD Overlay ─── */}
-      {venueOverlay && (
-        <VenueShowOverlay
-          preset={venueOverlay}
-          onComplete={() => setVenueOverlay(null)}
-        />
-      )}
-
-      {/* ─── Venue Quick Selector ─── */}
-      <VenueQuickSelector
-        open={venueSelector}
-        onClose={() => setVenueSelector(false)}
-        onSelect={(preset) => {
-          setVenueSelector(false);
-          // Trigger viewport transition
-          window.dispatchEvent(new CustomEvent('viewport-transition', {
-            detail: { locationName: `${preset.flag} ${preset.name}`, holdMs: 1000 },
-          }));
-          // After fade-out, show AR overlay
-          setTimeout(() => setVenueOverlay(preset), 500);
-        }}
-      />
 
       {/* ─── Layer 9: Overlays & Modals ──────────────── */}
       {showShortcuts && <ShortcutsOverlay onClose={() => setShowShortcuts(false)} />}

@@ -28,11 +28,13 @@ export function nightSkyColorAt(
   skyBrightness = 1,
   horizonGlow = 0.6,
 ): [number, number, number] {
-  const e = Math.max(-1, Math.min(1, elevationSin));
+  // Invalid transient UI inputs must not propagate NaN into shader uniforms.
+  const finite = (value: number, fallback: number) => Number.isFinite(value) ? value : fallback;
+  const e = Math.max(-1, Math.min(1, finite(elevationSin, 0)));
   const t = Math.min(1, Math.max(0, e) / NIGHT_SKY.gradientTop);
   const smooth = t * t * (3 - 2 * t);
-  const band = Math.exp(-Math.max(0, e) * 18) * Math.max(0, Math.min(1, horizonGlow));
-  const b = Math.max(0, Math.min(2, skyBrightness));
+  const band = Math.exp(-Math.max(0, e) * 18) * Math.max(0, Math.min(1, finite(horizonGlow, 0.6)));
+  const b = Math.max(0, Math.min(2, finite(skyBrightness, 1)));
   const out: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const base = NIGHT_SKY.horizon[i] + (NIGHT_SKY.zenith[i] - NIGHT_SKY.horizon[i]) * smooth;
@@ -65,8 +67,9 @@ export interface BloomFinish {
  * With no bursts the core bloom is nearly off: the night scene must not haze.
  */
 export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCount: number): BloomFinish {
-  const n = Math.max(0, activeBurstCount);
-  const s = Math.max(0, baseStrength) * Math.max(0, viewMul);
+  const bounded = (value: number, max: number) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
+  const n = bounded(activeBurstCount, 100000);
+  const s = bounded(baseStrength, 100) * bounded(viewMul, 100);
   const energy = Math.log2(1 + n * 0.6);
   return {
     coreIntensity: s * (0.02 + 0.22 * energy),
@@ -76,6 +79,12 @@ export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCo
     haloThreshold: 3.0 + Math.min(n * 0.25, 2.0),
     haloSmoothing: 0.4,
   };
+}
+
+/** A burst feeds glow from its break until its visible burn has finished. */
+export function burstGlowActive(ageAfterBreak: number, burnSeconds: number): boolean {
+  if (!Number.isFinite(ageAfterBreak) || !Number.isFinite(burnSeconds)) return false;
+  return ageAfterBreak >= 0 && ageAfterBreak < Math.max(0, burnSeconds) * 0.95;
 }
 
 /** Highlights: keep firework colour; only the hottest pixels go towards white. */
@@ -135,7 +144,9 @@ export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualit
   if (isPhone && deviceTier === 'low') {
     return {
       tier: 'low', isPhone, dpr: [1, 1], antialias: false, shadows: false,
-      postFx: 'none', bloomHalo: false, clouds: false,
+      // Keep the single-layer glow: disabling it makes the same shell look
+      // fundamentally different from the lab. All expensive passes stay off.
+      postFx: 'lite', bloomHalo: false, clouds: false,
       starCountMultiplier: 0.2, particleMultiplier: 0.45, smokeMultiplier: 0.4, performanceMin: 0.35,
     };
   }
@@ -158,4 +169,27 @@ export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualit
     postFx: 'full', bloomHalo: true, clouds: true,
     starCountMultiplier: 1, particleMultiplier: 1, smokeMultiplier: 1, performanceMin: 0.5,
   };
+}
+
+/** Display-only opacity for atmospheric smoke in the Studio preview.
+ *  Normalizes the existing scene slider; never changes emission, timing,
+ *  geometry, physical parameters or any equipment state.
+ */
+export function studioSmokeOpacity(opacity: number): number {
+  const value = Number.isFinite(opacity) ? opacity : 0.85;
+  return 0.65 * Math.max(0, Math.min(1, value));
+}
+
+/** Rendering-only preferences. Never change scene or equipment coordinates. */
+export function visualGridStrength(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.25;
+}
+export function visualGridColor(value: string): string {
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : '#424b56';
+}
+export function visualFogRange(density: number, near: number, far: number): { near: number; far: number } | null {
+  if (!Number.isFinite(density) || density <= 0) return null;
+  const n = Number.isFinite(near) ? Math.max(0, Math.min(1e7, near)) : 25000;
+  const f = Number.isFinite(far) ? Math.max(0, Math.min(1e7, far)) : 300000;
+  return { near: n, far: Math.max(n + 1, f / Math.max(0.1, Math.min(1, density))) };
 }

@@ -2,10 +2,11 @@
  * FinaleViewportTools — Finale 3D-style viewport toolbar
  * Axes helper, transform gizmo mode switcher, grid snap resolution
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useSceneStore } from '@/store/useSceneStore';
+import { useProjectStore } from '@/store/useProjectStore';
 import { Move, RotateCw, Maximize2, Grid3X3, Axis3D, Magnet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -72,56 +73,56 @@ export function FinaleAxesHelper() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// R3F: Double-click to focus camera on clicked position
+// R3F: Double-click to focus the camera on a position or the ground
 // ═══════════════════════════════════════════════════════════════════════
+const _ndc = new THREE.Vector3();
+const _ray = new THREE.Ray();
+const _ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _hit = new THREE.Vector3();
+const PICK_RADIUS_PX = 28;
+const MAX_GROUND_DISTANCE = 3000;
+
+/**
+ * Double-click a position to fly to it, or the ground to centre there.
+ * Never the sky or far scenery: that used to send the camera hundreds of
+ * kilometres away and the operator lost every position.
+ */
 export function DoubleClickFocus() {
-  const { camera, gl, raycaster, scene } = useThree();
-  const lastClick = useRef(0);
-  const _intersection = useMemo(() => new THREE.Vector3(), []);
+  const { camera, gl } = useThree();
 
-  useMemo(() => {
+  useEffect(() => {
     const canvas = gl.domElement;
+    const onDblClick = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
 
-    const handleClick = (e: MouseEvent) => {
-      const now = Date.now();
-      if (now - lastClick.current < 350) {
-        // Double click detected
-        const rect = canvas.getBoundingClientRect();
-        const mouse = new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          -((e.clientY - rect.top) / rect.height) * 2 + 1
-        );
-        raycaster.setFromCamera(mouse, camera);
+      // 1) Nearest position on screen.
+      let best: { x: number; y: number; z: number } | null = null;
+      let bestD = PICK_RADIUS_PX;
+      for (const p of useProjectStore.getState().positions) {
+        _ndc.set(p.x, p.y || 0, p.z).project(camera);
+        if (_ndc.z < -1 || _ndc.z > 1) continue;
+        const sx = (_ndc.x + 1) / 2 * rect.width;
+        const sy = (1 - _ndc.y) / 2 * rect.height;
+        const d = Math.hypot(sx - mx, sy - my);
+        if (d < bestD) { bestD = d; best = { x: p.x, y: p.y || 0, z: p.z }; }
+      }
 
-        // Intersect scene objects (skip ground planes > 1000 units)
-        const intersects = raycaster.intersectObjects(scene.children, true);
-        for (const hit of intersects) {
-          // Skip huge ground planes
-          const mesh = hit.object as THREE.Mesh;
-          if (mesh.geometry && mesh.geometry instanceof THREE.PlaneGeometry) {
-            const params = mesh.geometry.parameters;
-            if (params.width > 500 || params.height > 500) continue;
-          }
-
-          _intersection.copy(hit.point);
-
-          // Dispatch event for CameraController to smoothly fly to target
-          window.dispatchEvent(new CustomEvent('focus-camera-on-point', {
-            detail: {
-              x: _intersection.x,
-              y: _intersection.y,
-              z: _intersection.z,
-            },
-          }));
-          break;
+      // 2) Otherwise the ground under the cursor, if it is reasonably close.
+      if (!best) {
+        _ndc.set((mx / rect.width) * 2 - 1, -(my / rect.height) * 2 + 1, 0.5).unproject(camera);
+        _ray.origin.copy(camera.position);
+        _ray.direction.copy(_ndc).sub(camera.position).normalize();
+        if (_ray.intersectPlane(_ground, _hit) && _hit.distanceTo(camera.position) < MAX_GROUND_DISTANCE) {
+          best = { x: _hit.x, y: 0, z: _hit.z };
         }
       }
-      lastClick.current = now;
+      if (best) window.dispatchEvent(new CustomEvent('focus-camera-on-point', { detail: best }));
     };
-
-    canvas.addEventListener('click', handleClick);
-    return () => canvas.removeEventListener('click', handleClick);
-  }, [camera, gl, raycaster, scene, _intersection]);
+    canvas.addEventListener('dblclick', onDblClick);
+    return () => canvas.removeEventListener('dblclick', onDblClick);
+  }, [camera, gl]);
 
   return null;
 }

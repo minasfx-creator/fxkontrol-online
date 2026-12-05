@@ -36,7 +36,7 @@ export type { ActiveBurstScanResult } from './sharedState';
 export { Moon, AtmosphericParticles, StageGround } from './GroundSystem';
 
 // ═══ FireworkRenderer — burst particles, timeline effects, live SFX ═══
-export { FireworkBurst, TimelineEffects, LiveSFXEffects, estimateFireworkStarCost } from './FireworkRenderer';
+export { TimelineEffects, LiveSFXEffects } from './FireworkRenderer';
 
 // ═══ ExplosionGlowSystem — dynamic terrain/water illumination ═══
 export { ExplosionGlowSystem } from './ExplosionGlowSystem';

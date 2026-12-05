@@ -6,6 +6,7 @@ import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react'
 import { GripVertical, Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
+import { boundMobilePanel } from '@/lib/viewport/floatingMenuLayout';
 
 interface Props {
   panelId: string;
@@ -26,7 +27,7 @@ function getStoredPos(id: string, fallback: { x: number; y: number }) {
     const raw = localStorage.getItem(`dfp-${id}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return parsed;
+      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) return parsed;
     }
   } catch {}
   return fallback;
@@ -57,124 +58,95 @@ export default function DraggableFloatingPanel({
   const [minimized, setMinimized] = useState(false);
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const dragOffset = useRef({ x: 0, y: 0 });
-
-  // Register/unregister panel in static map
-  useEffect(() => {
+  const current = useRef(pos);
+  const session = useRef<{ id: number; x: number; y: number; origin: { x: number; y: number } } | null>(null);
+  const move = useCallback((x: number, y: number, persist = false) => {
     const el = panelRef.current;
-    const update = () => {
-      panelRegistry.set(panelId, {
-        x: pos.x, y: pos.y,
-        w: el?.offsetWidth ?? 48,
-        h: el?.offsetHeight ?? 48,
-      });
-    };
-    update();
-    return () => { panelRegistry.delete(panelId); };
-  }, [panelId, pos]);
+    const next = boundMobilePanel({ x, y }, { width: window.innerWidth, height: window.innerHeight },
+      { width: el?.offsetWidth ?? 48, height: el?.offsetHeight ?? 48 }, bottomOffset);
+    current.current = next;
+    panelRegistry.set(panelId, { ...next, w: el?.offsetWidth ?? 48, h: el?.offsetHeight ?? 48 });
+    setPos(prev => prev.x === next.x && prev.y === next.y ? prev : next);
+    if (persist) {
+      try { localStorage.setItem(`dfp-${panelId}`, JSON.stringify(next)); } catch {}
+    }
+  }, [bottomOffset, panelId]);
 
-  const clamp = useCallback((x: number, y: number) => {
-    const el = panelRef.current;
-    const w = el?.offsetWidth ?? 48;
-    const h = el?.offsetHeight ?? 48;
-    const snap = 8;
-    const maxY = window.innerHeight - h - bottomOffset;
-    let cx = Math.max(0, Math.min(window.innerWidth - w, x));
-    let cy = Math.max(0, Math.min(maxY, y));
-    if (cx < snap) cx = 0;
-    if (cy < snap) cy = 0;
-    if (cx > window.innerWidth - w - snap) cx = window.innerWidth - w;
-    if (cy > maxY - snap) cy = maxY;
-    return { x: cx, y: cy };
-  }, [bottomOffset]);
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
+  const onPointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || session.current) return;
     e.preventDefault();
     e.stopPropagation();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
+    session.current = { id: e.pointerId, x: e.clientX, y: e.clientY, origin: current.current };
     setDragging(true);
     haptics.dragStart();
-    dragOffset.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, [pos]);
+  }, []);
 
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragging) return;
-    const newPos = clamp(e.clientX - dragOffset.current.x, e.clientY - dragOffset.current.y);
-    setPos(newPos);
-  }, [dragging, clamp]);
+  const onPointerMove = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = session.current;
+    if (!d || d.id !== e.pointerId) return;
+    move(d.origin.x + e.clientX - d.x, d.origin.y + e.clientY - d.y);
+  }, [move]);
 
-  const onPointerUp = useCallback((e: React.PointerEvent) => {
-    if (!dragging) return;
+  const finish = useCallback((e: React.PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const d = session.current;
+    if (!d || d.id !== e.pointerId) return;
+    session.current = null;
     setDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     haptics.dragEnd();
-    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-    const raw = clamp(e.clientX - dragOffset.current.x, e.clientY - dragOffset.current.y);
+    if (cancelled) { move(d.origin.x, d.origin.y, true); return; }
+    const raw = current.current;
     const el = panelRef.current;
     const final = dodgeCollisions(panelId, raw.x, raw.y, el?.offsetWidth ?? 48, el?.offsetHeight ?? 48);
-    const clamped = clamp(final.x, final.y);
-    setPos(clamped);
-    try { localStorage.setItem(`dfp-${panelId}`, JSON.stringify(clamped)); } catch {}
-  }, [dragging, clamp, panelId]);
+    move(final.x, final.y, true);
+  }, [move, panelId]);
 
   const handleMinimize = useCallback(() => {
     haptics.panelToggle();
     setMinimized(p => !p);
   }, []);
 
-  // Recalculate bounds on resize
   useEffect(() => {
-    const handler = () => setPos(prev => clamp(prev.x, prev.y));
-    window.addEventListener('resize', handler);
-    return () => window.removeEventListener('resize', handler);
-  }, [clamp]);
+    const fit = () => move(current.current.x, current.current.y);
+    fit();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (panelRef.current) observer?.observe(panelRef.current);
+    window.addEventListener('resize', fit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+      panelRegistry.delete(panelId);
+    };
+  }, [move, panelId, minimized]);
 
   return (
-    <div
-      ref={panelRef}
-      className={cn(
-        "fixed z-40 flex flex-col items-center transition-all duration-150",
-        dragging && "select-none scale-[1.02]",
-        className
-      )}
-      style={{
-        left: pos.x,
-        top: pos.y,
-        touchAction: 'none',
-        opacity: dragging ? 1 : 0.88,
-      }}
-    >
-      {/* Grip handle — 44px touch target always */}
-      <div
-        className={cn(
-          "flex items-center justify-center gap-1 rounded-t-lg cursor-grab active:cursor-grabbing py-2",
-          "bg-background/60 backdrop-blur-sm border border-b-0 border-border/20",
-          "min-h-[44px] min-w-[44px] px-3",
-          dragging && "ring-1 ring-[hsl(var(--fxk-cyan)/0.4)] shadow-[0_0_12px_hsl(var(--fxk-cyan)/0.15)] scale-105",
-          "transition-all duration-200"
-        )}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-      >
-        {/* 3-dot drag indicator */}
-        <div className="flex gap-[3px]">
-          {[0, 1, 2].map(i => (
-            <div key={i} className="w-1 h-1 rounded-full bg-muted-foreground/30" />
-          ))}
-        </div>
-        {minimizable && (
-          <button
-            onClick={handleMinimize}
-            className="ml-1 text-muted-foreground/40 hover:text-muted-foreground transition-colors p-0.5"
-          >
-            {minimized ? <Plus className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
-          </button>
-        )}
+    <div ref={panelRef} className={cn("fixed z-40 flex flex-col items-center", dragging && "select-none", className)}
+      style={{ left: pos.x, top: pos.y, maxWidth: '100vw', maxHeight: `max(44px, calc(100dvh - ${Math.max(0, Number.isFinite(bottomOffset) ? bottomOffset : 0)}px))` }}>
+      <div className="flex shrink-0 items-center rounded-t-md border border-b-0 border-border/50 bg-card">
+        <button type="button" aria-label="Mover painel" title="Mover painel com as setas"
+          className="flex min-h-[44px] min-w-[44px] touch-none cursor-grab items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+          onPointerUp={e => finish(e)} onPointerCancel={e => finish(e, true)} onLostPointerCapture={e => finish(e)}
+          onKeyDown={e => {
+            const delta: Record<string, [number, number]> = { ArrowLeft: [-8,0], ArrowRight: [8,0], ArrowUp: [0,-8], ArrowDown: [0,8] };
+            const step = delta[e.key];
+            if (!step) return;
+            e.preventDefault(); e.stopPropagation();
+            move(current.current.x + step[0], current.current.y + step[1], true);
+          }}>
+          <GripVertical className="h-4 w-4" />
+        </button>
+        {minimizable && <button type="button" onClick={handleMinimize} aria-expanded={!minimized}
+          aria-label={minimized ? 'Expandir painel' : 'Recolher painel'}
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-foreground">
+          {minimized ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+        </button>}
       </div>
 
       {/* Content */}
       {!minimized && (
-        <div className="bg-background/80 backdrop-blur-xl border border-t-0 border-border/20 rounded-b-2xl shadow-2xl overflow-hidden">
+        <div className="min-h-0 max-w-full overflow-auto rounded-b-md border border-t-0 border-border/50 bg-card shadow-lg">
           {children}
         </div>
       )}

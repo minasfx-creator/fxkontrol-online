@@ -8,17 +8,16 @@ import { PerfCollector, PerformanceHUD, type PerfStats } from './PerformanceHUD'
 import ViewportTerminal, { pushLog } from './ViewportTerminal';
 import * as THREE from 'three';
 import PositionPins from './PositionPins';
+import { PositionBeaconsDriver, PositionBeaconsLayer } from './PositionBeacons';
 import PyroLaunchAngles from './PyroLaunchAngle';
 import PostProcessing from './PostProcessing';
+import { frameView, anchorPivot, hasCameraReachedView } from '@/lib/viewport/cameraFraming';
 import NightSkyDome from './skycanvas/NightSkyDome';
 import { getRenderQuality } from '@/render/finish/renderQuality';
-import { BoxSelectR3F } from './BoxSelectOverlay';
 import AlignmentTools from './AlignmentTools';
 import CameraAnimator, { CameraPathPreview } from './CameraAnimator';
 import { FinaleAxesHelper, DoubleClickFocus, FinaleToolbar } from './FinaleViewportTools';
-import { StressTestFireworks, StressTestButton } from './effects/GPUFireworkStressTest';
 
-import PostExplosionSmokeManager from './effects/PostExplosionSmokeManager';
 import PositionTransformGizmo from './PositionTransformGizmo';
 import KeybindingCheatSheet, { KeybindingTrigger } from './KeybindingCheatSheet';
 import { useKeybindings } from '@/hooks/useKeybindings';
@@ -41,7 +40,7 @@ import StageFixtures from './StageFixtures';
 import { Camera, Eye, Video, Plane, Users, Maximize, Minimize, AlertTriangle, Globe, Download, ScanEye, Cog, Paintbrush, MapPinned, Film, ChevronDown, Plus, Lock, Ruler, Bookmark, Trash2, Navigation } from 'lucide-react';
 import TacticalDock from './TacticalDock';
 import ViewportConfigMenu from './ViewportConfigMenu';
-import JoiStatusMonitor from './JoiStatusMonitor';
+import SelectionModeBar from './SelectionModeBar';
 import SelectionStatusBar from './SelectionStatusBar';
 import AICoPilotOverlay from './AICoPilotOverlay';
 import TelemetryBar from './TelemetryBar';
@@ -51,58 +50,29 @@ import PlacingModeOverlay from './PlacingModeOverlay';
 import ARCompassHUD from './ARCompassHUD';
 import ARScanEffect from './ARScanEffect';
 import ViewportBar from './ViewportBar';
+import ViewportFloatingMenu from './ViewportFloatingMenu';
 import { useViewportStore } from '@/store/useViewportStore';
 import { useDisplayStore } from '@/store/useDisplayStore';
 
 
 import { cn } from '@/lib/utils';
-import {
-  CometEffect,
-  ShockwaveEffect,
-  MultiBurstEffect,
-  FanEffect,
-  MineEffect,
-  RomanCandleEffect,
-  WaterfallEffect,
-  GerbEffect,
-  FlameEffect,
-  CryoJetEffect,
-  LaserEffect,
-  CakeEffect,
-  ConfettiEffect,
-  MovingHeadEffect,
-  PrefireShell,
-  SmokeTrail,
-  EmberParticles,
-  SparkShower,
-  FogMachineEffect,
-  HazeMachineEffect,
-  SnowMachineEffect,
-  BubbleMachineEffect,
-} from './effects';
 import { getLiftTime, getBreakHeight, getBreakSpeed, getTypedPrefire, getTypedDuration, getStarLifetime, type FinalePartType } from '@/lib/pyroPhysics';
 import { parseVDL, vdlToEffect } from '@/lib/vdlParser';
 import { temporalFlicker } from '@/lib/pyroNoise';
 // MiniMap removed per user request
-import NiagaraVFXController from './NiagaraVFXController';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useLiveSfxStore } from '@/store/useLiveSfxStore';
 // ═══ render_ultra integrations — Blender/Cycles-grade tech ═══
 import { createExposureController, updateExposure, flashEvent } from '@/render_ultra/postprocessing/exposure';
-import { getCompound, thermalColor, autoMatchFormulation, type ChemicalCompound } from '@/render_ultra/fireworks/particleChemistry';
 import { GlobalIlluminationSystem } from '@/render_ultra/lighting/globalIllumination';
-// SmokeSystem removed — handled by NiagaraVFXController
 import { createLensFlareSprite, flashLensFlare, decayLensFlare } from '@/render_ultra/postprocessing/lensFlare';
-import { getBurstConfig, type BurstPattern } from '@/render_ultra/fireworks/burstSimulation';
-// sparkTrailsGPU removed — handled by NiagaraVFXController
 import { createHDRLightingRig } from '@/render_ultra/lighting/hdrLighting';
 import { createVolumetricFogPlane } from '@/render_ultra/environment/volumetricFog';
 import { createReflectionPlane } from '@/render_ultra/environment/reflections';
 // ═══ LOD System — distance-based quality scaling + adaptive FPS ═══
 import { useLOD, calculateLOD, useSceneLOD, updateAdaptiveLOD, getAdaptiveTier, type LODFactors } from '@/hooks/useLOD';
 import VolumetricGodRays from './skycanvas/VolumetricGodRays';
-import VolumetricSmoke from './effects/VolumetricSmoke';
 // ═══ AAA Engine: Frustum Culling + Object Pooling ═══
 import { isInFrustum } from '@/lib/spatialCuller';
 import { resetPools } from '@/lib/geometryPool';
@@ -133,7 +103,6 @@ import {
   getActiveBurstCount as _getActiveBurstCount,
   runActiveBurstScan,
   getActiveBurstScan,
-  hexToCompound,
   getEffectById,
   getWindForce,
   getAdaptiveExposure,
@@ -169,8 +138,6 @@ const LensFlareController = lzn(() => import('./skycanvas/LightingSystem'), 'Len
 const BurstLightProbeController = lzn(() => import('./skycanvas/LightingSystem'), 'BurstLightProbeController');
 const GroundReflections = lzn(() => import('./skycanvas/LightingSystem'), 'GroundReflections');
 
-// estimateFireworkStarCost is a function, import eagerly from barrel (tiny)
-import { estimateFireworkStarCost } from './skycanvas/FireworkRenderer';
 
 // Re-export for external consumers
 export function getActiveBurstCount() { return _getActiveBurstCount(); }
@@ -485,7 +452,7 @@ class SubsystemBoundary extends Component<{ name: string; children: ReactNode },
   }
 }
 
-// FireworkBurst, LightPoint, estimateFireworkStarCost, TimelineEffects, LiveSFXEffects
+// TimelineEffects, LiveSFXEffects
 // → Extracted to skycanvas/FireworkRenderer.tsx
 
 // ════════════════════════════════════════════════════════════════════════
@@ -535,7 +502,7 @@ function SceneLighting() {
 
     scene.add(rig.group);
 
-    // Expose HDR rig globally for NiagaraVFXController burst lights
+    // Expose the HDR rig globally for burst lights
     (window as any).__hdrLightingRig = rig;
 
     return () => {
@@ -658,7 +625,8 @@ function DelayedMount({ delay = 2000, children }: { delay?: number; children: Re
 }
 
 // Session-level flag: intro only plays once per browser session
-let __cameraIntroPlayed = false;
+// The cinematic intro is off: it ended in a jump on the first click.
+let __cameraIntroPlayed = true;
 
 // --- Camera controller with persistent state + cinematic intro ---
 // Apple-smooth easing: cubic bezier for uniform camera movement
@@ -865,7 +833,14 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
   // after release), suppress any preset/focus auto-animation that would yank
   // the camera back — eliminates the "drag" feel after rotation.
   const userActive = useRef(false);
-  const lastUserInteractionAt = useRef(0);
+  const lastUserInteractionAt = useRef(-Infinity);
+  const explicitView = useRef(false);
+
+  // Dev-only handle for e2e diagnostics (stripped from production builds).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __fxkCamera?: unknown }).__fxkCamera = { camera, controls: controlsRef };
+  }, [camera]);
   const _lastClampPos = useRef(new THREE.Vector3());
   const _lastClampTarget = useRef(new THREE.Vector3());
 
@@ -989,7 +964,11 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       const { position, target } = (e as CustomEvent).detail as { position: [number, number, number]; target: [number, number, number] };
       targetPos.current.set(position[0], position[1], position[2]);
       targetLook.current.set(target[0], target[1], target[2]);
+      focusAnimating.current = false;
       animating.current = true;
+      // Explicit request (wizard, view buttons): survives the post-interaction
+      // grace window instead of being cancelled by a tap made just before it.
+      explicitView.current = true;
     };
     window.addEventListener('viewport-set-view', handler as any);
     return () => window.removeEventListener('viewport-set-view', handler as any);
@@ -1000,54 +979,67 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     const handler = () => {
       animating.current = false;
       focusAnimating.current = false;
+      explicitView.current = false;
     };
     window.addEventListener('viewport-cancel-animation', handler);
     return () => window.removeEventListener('viewport-cancel-animation', handler);
   }, []);
 
-  // ── Frame selection handler ──
+  // ── Frame selection / all: fit the positions in view ──
+  // Keeps the current viewing direction (only lifted to a comfortable angle)
+  // and fits the positions' bounding sphere, so the operator always gets
+  // every point back on screen with one key or button.
   useEffect(() => {
-    const handler = () => {
-      // If there's a selected position, focus on it
-      const { selectedPositionId, positions } = useProjectStore.getState();
-      if (selectedPositionId) {
-        const pos = positions.find(p => p.id === selectedPositionId);
-        if (pos) {
-          window.dispatchEvent(new CustomEvent('focus-camera-on-point', { detail: { x: pos.x, y: pos.y || 0, z: pos.z } }));
-        }
-      }
-    };
-    window.addEventListener('viewport-frame-selection', handler);
-    return () => window.removeEventListener('viewport-frame-selection', handler);
-  }, []);
-
-  // ── Frame all handler ──
-  useEffect(() => {
-    const handler = () => {
-      const { positions } = useProjectStore.getState();
-      if (positions.length === 0) {
-        // Reset to default
+    const fit = (onlySelected: boolean) => {
+      const { positions, selectedPositionIds } = useProjectStore.getState();
+      const pts = onlySelected && selectedPositionIds.length > 0
+        ? positions.filter(p => selectedPositionIds.includes(p.id))
+        : positions;
+      const view = frameView(pts, camera as THREE.PerspectiveCamera, controlsRef.current?.target);
+      if (!view) {
         targetPos.current.set(...targetPosition);
         targetLook.current.set(...targetLookAt);
-        animating.current = true;
-        return;
+      } else {
+        targetPos.current.copy(view.position);
+        targetLook.current.copy(view.target);
       }
-      // Compute bounding box center
-      let cx = 0, cy = 0, cz = 0;
-      for (const p of positions) {
-        cx += p.x; cy += (p.y || 0); cz += p.z;
-      }
-      cx /= positions.length; cy /= positions.length; cz /= positions.length;
-      window.dispatchEvent(new CustomEvent('focus-camera-on-point', { detail: { x: cx, y: cy, z: cz } }));
+      animating.current = true;
+      explicitView.current = true;
+      focusAnimating.current = false;
+      lastUserInteractionAt.current = -Infinity;
     };
-    window.addEventListener('viewport-frame-all', handler);
-    return () => window.removeEventListener('viewport-frame-all', handler);
-  }, [targetPosition, targetLookAt]);
+    const onSel = () => fit(true);
+    const onAll = () => fit(false);
+    window.addEventListener('viewport-frame-selection', onSel);
+    window.addEventListener('viewport-frame-all', onAll);
+    return () => {
+      window.removeEventListener('viewport-frame-selection', onSel);
+      window.removeEventListener('viewport-frame-all', onAll);
+    };
+  }, [camera, targetPosition, targetLookAt]);
+
+  // Open on the show: frame the positions once when the editor starts with some.
+  const framedOnce = useRef(false);
+  const positionCount = useProjectStore(s => s.positions.length);
+  useEffect(() => {
+    if (framedOnce.current || positionCount === 0 || !controlsRef.current) return;
+    framedOnce.current = true;
+    const view = frameView(useProjectStore.getState().positions, camera as THREE.PerspectiveCamera, controlsRef.current.target);
+    if (!view) return;
+    camera.position.copy(view.position);
+    controlsRef.current.target.copy(view.target);
+    controlsRef.current.update();
+  }, [positionCount, camera]);
 
   const presetKey = `${targetPosition.join(',')}_${targetLookAt.join(',')}`;
 
   useEffect(() => {
-    if (freeLook) { animating.current = false; return; }
+    if (freeLook) {
+      animating.current = false;
+      focusAnimating.current = false;
+      explicitView.current = false;
+      return;
+    }
     if (!initialized.current) {
       initialized.current = true;
       lastPresetKey.current = presetKey;
@@ -1072,7 +1064,9 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     const c = controlsRef.current;
     if (!c) return;
     const onStart = () => {
+      anchorPivot(camera, c);
       userActive.current = true;
+      explicitView.current = false;
       // Cancel any in-flight preset/focus animation the moment the user grabs
       // the camera — eliminates fight-back / drift.
       animating.current = false;
@@ -1088,8 +1082,9 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     return () => {
       c.removeEventListener('start', onStart);
       c.removeEventListener('end', onEnd);
+      userActive.current = false;
     };
-  }, []);
+  }, [camera, flyMode]);
 
 
   useFrame((_, delta) => {
@@ -1151,11 +1146,14 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     }
 
     // Normal preset animation — suppressed while the user is interacting
-    // or for an 800ms grace window after release.
+    // or for an 800ms grace window after release. Explicitly requested views
+    // are only deferred by the grace window (a tap is also an "interaction").
     const sinceUser = performance.now() - lastUserInteractionAt.current;
     if (userActive.current || sinceUser < 800) {
-      animating.current = false;
-      focusAnimating.current = false;
+      if (!explicitView.current || userActive.current) {
+        animating.current = false;
+        focusAnimating.current = false;
+      }
       clampToWorldBounds();
       return;
     }
@@ -1163,12 +1161,18 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       clampToWorldBounds();
       return;
     }
-    camera.position.lerp(targetPos.current, focusAnimating.current ? 0.08 : 0.06);
-    controlsRef.current.target.lerp(targetLook.current, focusAnimating.current ? 0.08 : 0.06);
+    // Time-based easing (~0.5 s), the same on a slow phone as on a desktop.
+    const k = 1 - Math.exp(-Math.min(delta, 0.25) * (focusAnimating.current ? 7 : 6));
+    camera.position.lerp(targetPos.current, k);
+    controlsRef.current.target.lerp(targetLook.current, k);
     controlsRef.current.update();
-    if (camera.position.distanceTo(targetPos.current) < 0.1) {
+    if (hasCameraReachedView(camera.position, controlsRef.current.target, targetPos.current, targetLook.current)) {
+      camera.position.copy(targetPos.current);
+      controlsRef.current.target.copy(targetLook.current);
+      controlsRef.current.update();
       animating.current = false;
       focusAnimating.current = false;
+      explicitView.current = false;
     }
     clampToWorldBounds();
   });
@@ -1180,7 +1184,7 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     if (controlsRef.current) {
       window.dispatchEvent(new CustomEvent('r3f-controls-ready', { detail: { controls: controlsRef.current } }));
     }
-  }, [controlsRef.current]);
+  }, [camera, flyMode]);
 
   // Disable OrbitControls while box-select is active (canonical: useDisplayStore)
   useEffect(() => {
@@ -1190,10 +1194,10 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       useViewportStore.getState().setInteractionState(active ? 'boxSelecting' : 'idle');
     };
     apply(useDisplayStore.getState().boxSelectActive);
-    return useDisplayStore.subscribe((s) => {
-      apply(s.boxSelectActive);
+    return useDisplayStore.subscribe((s, previous) => {
+      if (s.boxSelectActive !== previous.boxSelectActive) apply(s.boxSelectActive);
     });
-  }, []);
+  }, [flyMode]);
 
 
   // Double-click focus: fly camera to a 3D point
@@ -1201,45 +1205,37 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
     const _focusCamDir = new THREE.Vector3();
     const handler = (e: Event) => {
       const { x, y, z } = (e as CustomEvent).detail;
-      // Ignore focus requests while user is driving the camera or just released.
-      const sinceUser = performance.now() - lastUserInteractionAt.current;
-      if (userActive.current || sinceUser < 300) return;
+      // A double-click is an explicit view request, not an automatic preset.
+      // A preceding pointer-up must not cancel it through the grace window.
+      if (userActive.current || freeLook || ![x, y, z].every(Number.isFinite)) return;
       if (controlsRef.current) {
         targetLook.current.set(x, y, z);
         _focusCamDir.subVectors(camera.position, controlsRef.current.target).normalize();
         const dist = Math.max(20, camera.position.distanceTo(controlsRef.current.target) * 0.5);
         targetPos.current.set(x + _focusCamDir.x * dist, Math.max(y + 5, y + _focusCamDir.y * dist), z + _focusCamDir.z * dist);
+        animating.current = false;
         focusAnimating.current = true;
+        explicitView.current = true;
+        lastUserInteractionAt.current = -Infinity;
       }
     };
 
     window.addEventListener('focus-camera-on-point', handler);
     return () => window.removeEventListener('focus-camera-on-point', handler);
-  }, [camera]);
+  }, [camera, freeLook]);
 
   // In select mode: disable left-mouse orbit so box-select works exclusively
   const editorMode = useProjectStore(s => s.editorMode);
   const isSelectMode = editorMode === 'select';
 
-  // Standard mapping: Middle=Orbit, Right=Pan in ALL modes
-  // In select mode: Left is disabled (for box-select). Otherwise Left=Orbit.
-  useEffect(() => {
-    if (!controlsRef.current) return;
-    if (isSelectMode) {
-      controlsRef.current.mouseButtons = {
-        LEFT: -1,
-        MIDDLE: THREE.MOUSE.ROTATE,
-        RIGHT: THREE.MOUSE.PAN,
-      };
-    } else {
-      controlsRef.current.mouseButtons = {
-        LEFT: THREE.MOUSE.ROTATE,
-        MIDDLE: THREE.MOUSE.ROTATE,
-        RIGHT: THREE.MOUSE.PAN,
-      };
-    }
-  }, [isSelectMode]);
-
+  // Select mode: left-drag draws the selection box, right-drag orbits,
+  // middle-drag (or Shift+right) pans, the wheel zooms towards the cursor.
+  // Other modes: left-drag orbits too.
+  const mouseButtons = useMemo(() => ({
+    LEFT: isSelectMode ? -1 : THREE.MOUSE.ROTATE,
+    MIDDLE: THREE.MOUSE.PAN,
+    RIGHT: THREE.MOUSE.ROTATE,
+  }), [isSelectMode]);
 
   if (flyMode) return null;
 
@@ -1256,6 +1252,8 @@ function CameraController({ targetPosition, targetLookAt, freeLook, flyMode }: {
       minDistance={2}
       maxDistance={90000}
       enablePan
+      zoomToCursor
+      mouseButtons={mouseButtons as never}
     />
   );
 }
@@ -1560,7 +1558,20 @@ function CameraBookmarkSaver() {
   return null;
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// ActiveBurstScanDriver — runs runActiveBurstScan() once per frame BEFORE any
+// consumer (ExplosionGlowSystem / GI probes / sky scatter / QA metrics) reads
+// it. Without it getActiveBurstScan() stays null and no burst lights the scene.
+// It was lost in the 2026-05-22 revert; negative priority keeps it ahead of
+// consumers without taking over rendering.
+// ═══════════════════════════════════════════════════════════════════════
+function ActiveBurstScanDriver() {
+  useFrame(() => { runActiveBurstScan(); }, -2);
+  return null;
+}
+
 export default function SkyCanvas() {
+  const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
   useKeybindings();
   const editorMode = useProjectStore((s) => s.editorMode);
@@ -1791,6 +1802,7 @@ export default function SkyCanvas() {
           recoveringContextRef.current = false;
           setTimeout(() => setCanvasReady(true), 100);
         }}>
+        <ActiveBurstScanDriver />
         <PerspectiveCamera makeDefault position={preset.position} fov={60} near={0.1} far={500000} />
         <CameraController targetPosition={[...preset.position]} targetLookAt={[...preset.target]} freeLook={freeLook || flyMode || groundMode} flyMode={flyMode || groundMode} />
         {flyMode && !groundMode && <FlyControls onSpeedChange={flySpeedCb} />}
@@ -1811,9 +1823,6 @@ export default function SkyCanvas() {
           <ContactShadowsLayer />
           <DebugFeed />
         </Suspense>
-        <DelayedMount delay={2000}>
-          <NiagaraVFXController />
-        </DelayedMount>
 
         {/* ═══ Synthetic sky/atmosphere — suppressed in Digital Twin mode ═══ */}
         <Suspense fallback={null}>
@@ -1842,6 +1851,7 @@ export default function SkyCanvas() {
         <DoubleClickFocus />
         <SiteModelRenderer />
         <PositionPins />
+        <PositionBeaconsDriver />
         {google3DTilesEnabled && <VenueGeoOverlay />}
 
         <PyroLaunchAngles />
@@ -1856,7 +1866,7 @@ export default function SkyCanvas() {
         {!isMobile && <CollisionAvoidanceOverlay config={DEFAULT_AVOIDANCE} />}
         <SubsystemBoundary name="Pyrotechnics">
           <Suspense fallback={null}>
-            <TimelineEffects />
+            <TimelineEffects onBurstCountChange={setActiveBurstCount} />
             <LiveSFXEffects />
           </Suspense>
         </SubsystemBoundary>
@@ -1869,12 +1879,8 @@ export default function SkyCanvas() {
         {!google3DTilesEnabled && <ViewportRulers />}
         <CameraBookmarkSaver />
         <SubsystemBoundary name="PostProcessing">
-          {renderQuality.postFx !== 'none' && <PostProcessing quality={renderQuality.postFx} activeBurstCount={isMobile ? Math.min(_getActiveBurstCount(), 8) : _getActiveBurstCount()} />}
+          {renderQuality.postFx !== 'none' && <PostProcessing quality={renderQuality.postFx} activeBurstCount={isMobile ? Math.min(activeBurstCount, 8) : activeBurstCount} />}
         </SubsystemBoundary>
-        {!isLowTierMobile && <StressTestFireworks />}
-        
-        {!isLowTierMobile && <PostExplosionSmokeManager />}
-        <BoxSelectR3F />
         <PerfCollector statsRef={perfStatsRef} />
 
         {/* ═══ Google Earth Geo Tools ═══ */}
@@ -1893,17 +1899,30 @@ export default function SkyCanvas() {
         />
       </Canvas>
       </WebGLErrorBoundary>
+      <PositionBeaconsLayer />
 
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
-      <ViewportBar />
 
-      <TelemetryBar />
+      {/* Mobile has its own top HUD; the telemetry strip would sit underneath it. */}
+      {!isMobile && <TelemetryBar />}
       <GoogleTilesLoadingOverlay />
       <KeybindingCheatSheet />
 
-      {/* ═══ Google Earth Geo Tools UI ═══ */}
-      {!isMobile && (
-        <ViewportGeoTools
+      {/* Desktop viewport tools: one movable palette, one visible group at a time. */}
+      {!isMobile && <ViewportFloatingMenu sections={[
+        { id: 'camera', label: 'Câmera', content: <ViewportConfigMenu embedded
+          activePreset={activePreset}
+          freeLook={freeLook}
+          flyMode={flyMode}
+          groundMode={groundMode}
+          onPresetChange={(id) => { setActivePreset(id); setFreeLook(false); }}
+          onFreeLookToggle={() => { setFreeLook(!freeLook); if (flyMode) setFlyMode(false); if (groundMode) setGroundMode(false); }}
+          onFlyModeToggle={() => { setFlyMode(!flyMode); if (!flyMode) { setFreeLook(false); setGroundMode(false); } }}
+          onGroundModeToggle={() => { setGroundMode(!groundMode); if (!groundMode) { setFlyMode(false); setFreeLook(false); } }}
+        /> },
+        { id: 'selection', label: 'Seleção', content: <SelectionModeBar /> },
+        { id: 'views', label: 'Vistas', content: <ViewportBar /> },
+        { id: 'geo', label: 'Mapa', content: <ViewportGeoTools
           activeTool={geoTool}
           onToolChange={(tool) => {
             setGeoTool(tool);
@@ -1930,32 +1949,8 @@ export default function SkyCanvas() {
           onUpdateMarker={(id, updates) => setGeoMarkers(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))}
           onUpdateRuler={(id, updates) => setGeoRulers(prev => prev.map(r => r.id === id ? { ...r, ...updates } : r))}
           onUpdatePath={(id, updates) => setGeoPaths(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p))}
-        />
-      )}
-
-      {/* ═══ VIEWPORT CONFIG — Unified menu (desktop only) ═══ */}
-      {!isMobile && (
-        <ViewportConfigMenu
-          activePreset={activePreset}
-          freeLook={freeLook}
-          flyMode={flyMode}
-          groundMode={groundMode}
-          onPresetChange={(id) => { setActivePreset(id); setFreeLook(false); }}
-          onFreeLookToggle={() => { setFreeLook(!freeLook); if (flyMode) setFlyMode(false); if (groundMode) setGroundMode(false); }}
-          onFlyModeToggle={() => { setFlyMode(!flyMode); if (!flyMode) { setFreeLook(false); setGroundMode(false); } }}
-          onGroundModeToggle={() => { setGroundMode(!groundMode); if (!groundMode) { setFlyMode(false); setFreeLook(false); } }}
-        />
-      )}
-
-      {/* ═══ TACTICAL DOCK — Editing tools ═══ */}
-      {!isMobile && <TacticalDock />}
-
-      {/* ═══ JOI STATUS MONITOR — HUD ═══ */}
-      {!isMobile && <JoiStatusMonitor />}
-
-      {/* ═══ Mini-Dock — utility tools (top-right glassmorphism cluster) ═══ */}
-      {!isMobile && (
-        <div className="absolute right-3 top-3 flex flex-col gap-1 bg-card/40 backdrop-blur-sm border border-border/10 rounded-xl p-1 z-20">
+        /> },
+        { id: 'utilities', label: 'Utilidades', content: <div className="flex flex-wrap items-center gap-1">
           {/* Render Debug */}
           <RenderDebugToggle show={showDebugOverlay} onToggle={() => setShowDebugOverlay(v => !v)} />
 
@@ -2039,8 +2034,11 @@ export default function SkyCanvas() {
           >
             {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
           </button>
-        </div>
-      )}
+
+        </div> },
+      ]} />}
+
+      {!isMobile && <TacticalDock />}
 
       {/* Camera Bookmarks bar */}
       {!isMobile && <CameraBookmarksBar setActivePreset={setActivePreset} setFreeLook={setFreeLook} />}
@@ -2070,11 +2068,6 @@ export default function SkyCanvas() {
       {!isMobile && <AlignmentTools />}
 
       {/* FinaleToolbar replaced by TacticalDock */}
-      {!isMobile && showDebugOverlay && (
-        <div className="absolute bottom-20 left-3 z-40">
-          <StressTestButton />
-        </div>
-      )}
 
       {/* ViewportPlaybackControls removed — redundant with Timeline playback */}
 
@@ -2111,7 +2104,7 @@ export default function SkyCanvas() {
         <div className="absolute bottom-3 right-3 text-[9px] font-mono-code text-muted-foreground/60 bg-card/70 backdrop-blur-md px-3 py-2 rounded-xl border border-border/15 space-y-0.5">
           <div className="text-[8px] text-muted-foreground/40 tracking-wider font-display">FX KONTROL v3.2 · Minas FX</div>
           <div>{flyMode ? 'WASD: Move · Mouse: Look · Q/E: Up/Down' : 'Orbit: LMB · Pan: MMB · Zoom: Scroll'}</div>
-          <div>Box: Alt+Drag · Multi: Shift+Click · Edit: Dbl-Click</div>
+          <div>Área: arrastar · Multi: Shift+Click · Foco: Dbl-Click</div>
           <div>{flyMode ? '✈ Fly Mode' : freeLook ? '🔓 Free Look ON' : '🔒 Preset Lock'}</div>
         </div>
       )}

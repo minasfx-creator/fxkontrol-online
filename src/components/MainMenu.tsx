@@ -42,6 +42,7 @@ export default function MainMenu() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAuth();
+  const inEditor = location.pathname.startsWith('/editor');
 
   const go = (url: string) => {
     setOpen(false);
@@ -54,7 +55,12 @@ export default function MainMenu() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Abrir menu principal"
-        className="fixed left-3 bottom-3 z-[9998] h-11 w-11 rounded-full flex items-center justify-center border border-primary/25 bg-background/80 text-foreground/80 backdrop-blur-md shadow-lg transition-all hover:text-primary hover:border-primary/50 active:scale-95"
+        className={cn(
+          "fixed z-[9998] h-11 w-11 rounded-full flex items-center justify-center border border-primary/25 bg-background/80 text-foreground/80 backdrop-blur-md shadow-lg transition-all hover:text-primary hover:border-primary/50 active:scale-95",
+          // In the editor: at the foot of the menu rail (desktop) or above the
+          // bottom bar (phone), never over the timeline or the tabs.
+          inEditor ? "left-3 bottom-[calc(var(--fxk-timeline-h,76px)+12px)] max-md:bottom-[88px] max-md:left-2" : "left-3 bottom-3",
+        )}
       >
         <Menu className="h-5 w-5" />
       </button>

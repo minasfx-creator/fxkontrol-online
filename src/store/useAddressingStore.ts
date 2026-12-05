@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import type { FireAddress, TimelineItem } from '@/types/projectTypes';
+import { useProjectStore } from '@/store/useProjectStore';
+import { useUndoStore } from '@/store/useUndoStore';
 
 // ─── Module Specification ───────────────────────────────────────────
 
@@ -55,6 +58,69 @@ export interface FiringSystem {
   moduleSpec: string; // references ModuleSpec.id
 }
 
+// ─── Persistence: addresses live on the cues ─────────────────────────
+//
+// The address of a cue is stored on the timeline item (`fireAddress`), so it
+// is saved, undone and exported with the show. This store keeps the list
+// view the panels read and writes every change through to the project.
+
+function toAddress(item: TimelineItem): Address | null {
+  const a = item.fireAddress;
+  if (!a) return null;
+  return {
+    timelineItemId: item.id,
+    module: a.module,
+    slat: a.slat,
+    pin: a.pin,
+    locked: !!a.locked,
+    firingSystem: a.firingSystem ?? 'Default',
+    virtualSlat: a.virtualSlat,
+    splitterBoxId: a.splitterBoxId,
+    rackId: a.rackId,
+  };
+}
+
+function deriveAddresses(items: TimelineItem[]): Address[] {
+  const out: Address[] = [];
+  for (const it of items) {
+    const a = toAddress(it);
+    if (a) out.push(a);
+  }
+  return out;
+}
+
+function toFireAddress(a: Address, pinsPerSlat: number | undefined): FireAddress {
+  return {
+    module: a.module,
+    slat: a.slat,
+    pin: a.pin,
+    pinsPerSlat,
+    locked: a.locked || undefined,
+    firingSystem: a.firingSystem,
+    virtualSlat: a.virtualSlat,
+    splitterBoxId: a.splitterBoxId,
+    rackId: a.rackId,
+  };
+}
+
+/** Write a set of address changes to the cues in one step (one undo). */
+function writeAddresses(changes: Map<string, FireAddress | undefined>) {
+  if (changes.size === 0) return;
+  useUndoStore.getState().checkpoint();
+  useProjectStore.setState(s => ({
+    timelineItems: s.timelineItems.map(it => {
+      if (!changes.has(it.id)) return it;
+      const next = changes.get(it.id);
+      if (!next) {
+        if (!it.fireAddress) return it;
+        const { fireAddress: _old, ...rest } = it;
+        return rest;
+      }
+      return { ...it, fireAddress: next };
+    }),
+  }));
+}
+
 // ─── Store ──────────────────────────────────────────────────────────
 
 interface AddressingState {
@@ -90,8 +156,17 @@ interface AddressingState {
   setSortMode: (mode: AddressSortMode) => void;
 }
 
-export const useAddressingStore = create<AddressingState>((set, get) => ({
-  addresses: [],
+export const useAddressingStore = create<AddressingState>((set, get) => {
+  const pinsPerSlatOf = (firingSystem?: string): number | undefined => {
+    const st = get();
+    const fs = st.firingSystems.find(f => f.name === firingSystem);
+    const spec = st.moduleSpecs.find(m => m.id === (fs?.moduleSpec ?? st.activeModuleSpecId))
+      ?? st.moduleSpecs.find(m => m.id === st.activeModuleSpecId);
+    return spec?.pinsPerSlat;
+  };
+
+  return {
+  addresses: deriveAddresses(useProjectStore.getState().timelineItems),
   moduleSpecs: [...DEFAULT_MODULE_SPECS],
   activeModuleSpecId: 'cobra-18r2',
   splitterBoxes: [],
@@ -109,24 +184,22 @@ export const useAddressingStore = create<AddressingState>((set, get) => ({
   })),
   setActiveModuleSpec: (id) => set({ activeModuleSpecId: id }),
 
-  // Addresses
-  setAddress: (addr) => set(s => ({
-    addresses: [
-      ...s.addresses.filter(a => a.timelineItemId !== addr.timelineItemId),
-      addr,
-    ],
-  })),
-  removeAddress: (timelineItemId) => set(s => ({
-    addresses: s.addresses.filter(a => a.timelineItemId !== timelineItemId),
-  })),
-  clearAddresses: () => set(s => ({
-    addresses: s.addresses.filter(a => a.locked), // keep locked ones
-  })),
-  toggleLock: (timelineItemId) => set(s => ({
-    addresses: s.addresses.map(a =>
-      a.timelineItemId === timelineItemId ? { ...a, locked: !a.locked } : a
-    ),
-  })),
+  // Addresses — written to the cues; `addresses` follows the project.
+  setAddress: (addr) => {
+    writeAddresses(new Map([[addr.timelineItemId, toFireAddress(addr, pinsPerSlatOf(addr.firingSystem))]]));
+  },
+  removeAddress: (timelineItemId) => {
+    writeAddresses(new Map([[timelineItemId, undefined]]));
+  },
+  clearAddresses: () => {
+    // keep locked ones
+    writeAddresses(new Map(get().addresses.filter(a => !a.locked).map(a => [a.timelineItemId, undefined])));
+  },
+  toggleLock: (timelineItemId) => {
+    const a = get().addresses.find(x => x.timelineItemId === timelineItemId);
+    if (!a) return;
+    writeAddresses(new Map([[timelineItemId, toFireAddress({ ...a, locked: !a.locked }, pinsPerSlatOf(a.firingSystem))]]));
+  },
 
   autoAssign: (timelineItemIds, startModule = 1) => {
     const state = get();
@@ -140,7 +213,9 @@ export const useAddressingStore = create<AddressingState>((set, get) => ({
     );
 
     const toAssign = timelineItemIds.filter(id => !lockedSet.has(id));
-    const newAddresses: Address[] = [...locked];
+    const changes = new Map<string, FireAddress | undefined>();
+    // Unlocked addresses of cues not in this run are cleared, as before.
+    for (const a of state.addresses) if (!a.locked) changes.set(a.timelineItemId, undefined);
 
     let mod = startModule;
     let slat = 1;
@@ -156,22 +231,20 @@ export const useAddressingStore = create<AddressingState>((set, get) => ({
 
     for (const itemId of toAssign) {
       nextSlot();
-      const addr: Address = {
-        timelineItemId: itemId,
+      changes.set(itemId, {
         module: mod,
         slat,
         pin,
-        locked: false,
+        pinsPerSlat: spec.pinsPerSlat,
         firingSystem: spec.firingSystem,
-      };
-      newAddresses.push(addr);
+      });
       occupiedSlots.add(`${mod}-${slat}-${pin}`);
       pin++;
       if (pin > spec.pinsPerSlat) { pin = 1; slat++; }
       if (slat > spec.slatCount) { slat = 1; mod++; }
     }
 
-    set({ addresses: newAddresses });
+    writeAddresses(changes);
   },
 
   // Splitter boxes
@@ -184,4 +257,13 @@ export const useAddressingStore = create<AddressingState>((set, get) => ({
 
   // Sort
   setSortMode: (mode) => set({ sortMode: mode }),
-}));
+  };
+});
+
+// Follow the project: loading a show, undo/redo and edits to the cues all
+// update the address list.
+useProjectStore.subscribe((s, prev) => {
+  if (s.timelineItems !== prev.timelineItems) {
+    useAddressingStore.setState({ addresses: deriveAddresses(s.timelineItems) });
+  }
+});

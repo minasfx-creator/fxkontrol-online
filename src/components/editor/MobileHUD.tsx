@@ -2,6 +2,7 @@
  * MobileHUD — Apple Dynamic Island–inspired top bar
  * Compact layout optimized for 375px mobile screens.
  */
+import SafetyQuarantineBanner from './SafetyQuarantineBanner';
 import React, { useCallback, useMemo } from 'react';
 import { Play, Pause, Square, Zap, ScanEye, Crosshair, MapPin } from 'lucide-react';
 import { haptics } from '@/lib/haptics';
@@ -47,7 +48,10 @@ export default React.memo(function MobileHUD() {
   // handlePanic removido — editor 3D não tem estado armado.
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 pointer-events-none" style={{ paddingTop: 'max(8px, env(safe-area-inset-top))' }}>
+    <div className="fixed top-0 left-0 right-0 z-50 pointer-events-none" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      {/* Safety banner stacks above the HUD instead of covering it. */}
+      <SafetyQuarantineBanner />
+      <div className="h-2" />
       {/* Main HUD row */}
       <div className="flex items-center justify-between px-2 pt-1 pb-1 mx-2 gap-1 min-w-0">
         {/* Left: Timecode pill or Placing Mode indicator */}

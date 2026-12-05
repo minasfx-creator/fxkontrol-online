@@ -1,25 +1,22 @@
 /**
- * TacticalDock — Vertical macOS-style dock for editing tools
- * Wrapped in DraggableFloatingPanel for repositioning
+ * TacticalDock — the editing tools, in a strip at the left edge of the 3D
+ * viewport. Area selection needs no tool: drag on empty space.
  */
 import React from 'react';
-import { MousePointer2, Move, RotateCw, Maximize2, Lasso, Plus, Axis3D, Magnet, Bomb } from 'lucide-react';
+import { MousePointer2, Move, RotateCw, Maximize2, Plus, Axis3D, Magnet, Bomb, Focus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useSceneStore } from '@/store/useSceneStore';
-import { isLassoActive } from './SelectionModeBar';
-import { useState, useEffect, useCallback } from 'react';
-import DraggableFloatingPanel from './DraggableFloatingPanel';
+import { useEffect, useCallback } from 'react';
 
-type DockTool = 'select' | 'translate' | 'rotate' | 'scale' | 'lasso' | 'add';
+type DockTool = 'select' | 'translate' | 'rotate' | 'scale' | 'add';
 
 const TOOLS: { id: DockTool; icon: typeof Move; label: string; shortcut: string }[] = [
-  { id: 'select', icon: MousePointer2, label: 'Select', shortcut: 'V' },
-  { id: 'translate', icon: Move, label: 'Move', shortcut: 'W' },
-  { id: 'rotate', icon: RotateCw, label: 'Rotate', shortcut: 'E' },
-  { id: 'scale', icon: Maximize2, label: 'Scale', shortcut: 'R' },
-  { id: 'lasso', icon: Lasso, label: 'Lasso Select', shortcut: 'L' },
-  { id: 'add', icon: Plus, label: 'Add Position', shortcut: 'A' },
+  { id: 'select', icon: MousePointer2, label: 'Selecionar — arraste para seleção em área', shortcut: 'V' },
+  { id: 'translate', icon: Move, label: 'Mover', shortcut: 'W' },
+  { id: 'rotate', icon: RotateCw, label: 'Girar', shortcut: 'E' },
+  { id: 'scale', icon: Maximize2, label: 'Escala', shortcut: 'R' },
+  { id: 'add', icon: Plus, label: 'Adicionar posição', shortcut: 'A' },
 ];
 
 export default React.memo(function TacticalDock() {
@@ -30,10 +27,7 @@ export default React.memo(function TacticalDock() {
   const transformMode = env.positionTransformMode;
   const showAxes = env.showAxesHelper;
 
-  const [lassoOn, setLassoOn] = useState(false);
-
   const activeTool: DockTool = (() => {
-    if (lassoOn && editorMode === 'select') return 'lasso';
     if (editorMode === 'add-pyro' || editorMode === 'add-drone') return 'add';
     if (editorMode === 'select') {
       if (transformMode === 'rotate') return 'rotate';
@@ -48,30 +42,21 @@ export default React.memo(function TacticalDock() {
     switch (tool) {
       case 'select':
         setEditorMode('select');
-        setLassoOn(false);
         break;
       case 'translate':
         setEditorMode('select');
         updateEnvironment({ positionTransformMode: 'translate' });
-        setLassoOn(false);
         break;
       case 'rotate':
         setEditorMode('select');
         updateEnvironment({ positionTransformMode: 'rotate' });
-        setLassoOn(false);
         break;
       case 'scale':
         setEditorMode('select');
         updateEnvironment({ positionTransformMode: 'scale' });
-        setLassoOn(false);
-        break;
-      case 'lasso':
-        setEditorMode('select');
-        setLassoOn(prev => !prev);
         break;
       case 'add':
         setEditorMode('add-pyro');
-        setLassoOn(false);
         break;
     }
   }, [setEditorMode, updateEnvironment]);
@@ -87,7 +72,7 @@ export default React.memo(function TacticalDock() {
   }, [handleToolClick]);
 
   return (
-    <DraggableFloatingPanel panelId="tactical-dock" initialX={12} initialY={Math.round(window.innerHeight / 2 - 150)}>
+    <div data-viewport-dock className="absolute left-3 top-1/2 -translate-y-1/2 z-30 rounded-2xl border border-border/25 bg-card/85 backdrop-blur-xl shadow-xl">
       <div className="flex flex-col items-center gap-0.5 p-1">
         {TOOLS.map(({ id, icon: Icon, label, shortcut }) => {
           const isActive = activeTool === id;
@@ -118,6 +103,22 @@ export default React.memo(function TacticalDock() {
 
         <div className="w-5 h-px bg-border/30 my-0.5" />
 
+        <button
+          onClick={() => {
+            const hasSelection = useProjectStore.getState().selectedPositionIds.length > 0;
+            window.dispatchEvent(new Event(hasSelection ? 'viewport-frame-selection' : 'viewport-frame-all'));
+          }}
+          className="relative w-9 h-9 rounded-xl flex items-center justify-center transition-all group text-muted-foreground hover:text-foreground hover:bg-muted/30"
+          title="Enquadrar (F)"
+          aria-label="Enquadrar (F)"
+        >
+          <Focus className="w-4 h-4" />
+          <span className="absolute left-full ml-2 px-2 py-1 rounded-lg text-[10px] font-medium bg-popover border border-border/30 text-foreground opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap shadow-lg z-50">
+            Enquadrar seleção ou tudo
+            <kbd className="ml-1.5 text-[8px] text-muted-foreground/60 bg-muted/40 px-1 py-0.5 rounded">F</kbd>
+          </span>
+        </button>
+
         {/* Destruction Mode trigger */}
         <button
           onClick={() => {
@@ -127,7 +128,7 @@ export default React.memo(function TacticalDock() {
             }
           }}
           className={cn(
-            "w-9 h-9 rounded-xl flex items-center justify-center transition-all group",
+            "relative w-9 h-9 rounded-xl flex items-center justify-center transition-all group",
             env.destructionMode
               ? "bg-destructive/20 text-destructive animate-pulse"
               : "text-muted-foreground/50 hover:text-destructive hover:bg-destructive/10"
@@ -162,7 +163,7 @@ export default React.memo(function TacticalDock() {
             const next = snaps[(idx + 1) % snaps.length];
             updateEnvironment({ gridSnapResolution: next });
           }}
-          className="w-9 h-9 rounded-xl flex items-center justify-center transition-all text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/20 group"
+          className="relative w-9 h-9 rounded-xl flex items-center justify-center transition-all text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/20 group"
           title={`Snap: ${env.gridSnapResolution >= 1 ? `${env.gridSnapResolution}m` : `${env.gridSnapResolution * 100}cm`}`}
           aria-label={`Grid snap: ${env.gridSnapResolution >= 1 ? `${env.gridSnapResolution}m` : `${env.gridSnapResolution * 100}cm`}`}
         >
@@ -172,6 +173,6 @@ export default React.memo(function TacticalDock() {
           </span>
         </button>
       </div>
-    </DraggableFloatingPanel>
+    </div>
   );
 });

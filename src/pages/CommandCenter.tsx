@@ -1,6 +1,6 @@
 /**
  * CommandCenter — FXK 2.0 Execution Hub
- * 7 focused consoles: 4 main + Show Control + Module + DMX Monitor
+ * Only what runs a show: fire consoles, pre-show checks, hardware, light/drones
  * Landscape mobile: game-style HUD with side rail + top bar
  */
 import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import {
   Zap, Flame, Gauge, Layers, Activity, Cpu, Radio,
   Shield, Map, Menu, Maximize, AlertOctagon, Target,
-  FileText, FileOutput, Wifi, BookOpen, Gamepad2, FileCode2, FileBarChart, Search, X
+  FileOutput, Wifi, Search, X
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -30,31 +30,15 @@ const MA3ControlPanel = lazy(() => import('@/components/editor/MA3ControlPanel')
 const DroneCommandPanel = lazy(() => import('@/components/editor/DroneCommandPanel'));
 const ShowCommanderPanel = lazy(() => import('@/components/editor/ShowCommanderPanel'));
 const FXKNetPanel = lazy(() => import('@/components/editor/live-firing/FXKNetPanel'));
-const DMXMonitorPanel = lazy(() => import('@/components/editor/dmx/DMXMonitorPanel'));
 const FieldTestDesktop = lazy(() => import('@/components/editor/FieldTestDesktop'));
 const UnifiedConnectPanel = lazy(() => import('@/components/editor/connect/UnifiedConnectPanel'));
-const ReadinessHubPanel = lazy(() => import('@/components/editor/readiness/ReadinessHubPanel'));
 const ContinuityMatrix = lazy(() => import('@/components/editor/ContinuityMatrix'));
-const SystemOverviewConsole = lazy(() => import('@/components/editor/SystemOverviewConsole'));
 const SafetyConsole = lazy(() => import('@/components/editor/SafetyConsole'));
-const FieldDiagnosticsConsole = lazy(() => import('@/components/editor/FieldDiagnosticsConsole'));
 const FireOneExportConsole = lazy(() => import('@/components/editor/FireOneExportConsole'));
 const DMXArtNetConsole = lazy(() => import('@/components/editor/DMXArtNetConsole'));
-const AuditBlackBoxConsole = lazy(() => import('@/components/editor/AuditBlackBoxConsole'));
 const CueValidationConsole = lazy(() => import('@/components/editor/CueValidationConsole'));
 const AddressingConsole = lazy(() => import('@/components/editor/AddressingConsole'));
-const ExecutionStatusConsole = lazy(() => import('@/components/editor/ExecutionStatusConsole'));
-const CurrentStateMatrix = lazy(() => import('@/components/editor/CurrentStateMatrix'));
-const HardwareOverview = lazy(() => import('@/components/editor/HardwareOverview'));
-const RelayBankMonitor = lazy(() => import('@/components/editor/RelayBankMonitor'));
-const BatteryPowerMonitor = lazy(() => import('@/components/editor/BatteryPowerMonitor'));
-const MuxContinuityMonitor = lazy(() => import('@/components/editor/MuxContinuityMonitor'));
-const ArtNetDMXMonitor = lazy(() => import('@/components/editor/ArtNetDMXMonitor'));
 const SafetySummaryBar = lazy(() => import('@/components/editor/SafetySummaryBar'));
-const ManualComplianceMatrix = lazy(() => import('@/components/editor/ManualComplianceMatrix'));
-const UnrealIntegrationConsole = lazy(() => import('@/components/editor/UnrealIntegrationConsole'));
-const SwarmContractInspector = lazy(() => import('@/components/editor/SwarmContractInspector'));
-const ExecutiveReportConsole = lazy(() => import('@/components/editor/ExecutiveReportConsole'));
 
 function PanelLoader() {
   return (
@@ -68,14 +52,10 @@ function PanelLoader() {
 }
 // ── Types ──
 type CommandMode =
-  | 'pyro_fire' | 'super_dmx' | 'fxk_light' | 'drone_ops'
-  | 'show_control' | 'module' | 'dmx_monitor' | 'field_test' | 'hardware'
-  | 'verification' | 'continuity'
-  | 'sys_overview' | 'safety_console' | 'field_diag' | 'fireone_export' | 'dmx_artnet' | 'audit_blackbox'
-  | 'cue_validation' | 'addressing' | 'execution_status'
-  | 'export_readiness' | 'state_matrix'
-  | 'hw_overview' | 'relay_bank' | 'battery_power' | 'mux_continuity' | 'artnet_monitor' | 'readiness'
-  | 'manual_compliance' | 'unreal_status' | 'swarm_contract' | 'exec_report';
+  | 'pyro_fire' | 'super_dmx' | 'fireone_export' | 'show_control'
+  | 'cue_validation' | 'addressing' | 'continuity' | 'safety_console'
+  | 'hardware' | 'module' | 'field_test' | 'dmx_artnet'
+  | 'fxk_light' | 'drone_ops';
 
 // Fire modes get full LiveFiringPanel chrome (ARM, CUE keys, PANIC)
 const FIRE_MODES: CommandMode[] = ['pyro_fire', 'super_dmx'];
@@ -89,76 +69,38 @@ const CONSOLE_ACCENTS: Record<string, { color: string; glow: string; label: stri
   drone_ops:    { color: 'hsl(165 100% 42%)',  glow: 'hsl(165 100% 42% / 0.08)', label: 'FXK-DRONE',   badge: 'bg-teal-500/15 text-teal-400 border-teal-500/20', subtitle: 'SWARM OPERATIONS' },
   show_control: { color: 'hsl(32 100% 50%)',   glow: 'hsl(32 100% 50% / 0.08)',  label: 'SHOW CTRL',   badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'MISSION CONTROL OVERVIEW' },
   module:       { color: 'hsl(270 60% 50%)',   glow: 'hsl(270 60% 50% / 0.08)',  label: 'MODULE',      badge: 'bg-violet-500/15 text-violet-400 border-violet-500/20', subtitle: 'FIELD HARDWARE CTRL' },
-  dmx_monitor:  { color: 'hsl(120 70% 42%)',   glow: 'hsl(120 70% 42% / 0.08)',  label: 'DMX MONITOR', badge: 'bg-green-500/15 text-green-400 border-green-500/20', subtitle: 'PROTOCOL ANALYZER' },
   field_test:   { color: 'hsl(0 80% 55%)',     glow: 'hsl(0 80% 55% / 0.1)',    label: 'FIELD TEST',  badge: 'bg-red-500/15 text-red-400 border-red-500/20', subtitle: 'DIAGNOSTIC FIRE TEST' },
   hardware:     { color: 'hsl(190 80% 50%)',   glow: 'hsl(190 80% 50% / 0.1)',  label: 'HARDWARE',    badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'DEVICE CONNECT & MONITOR' },
-  verification: { color: 'hsl(120 70% 42%)',   glow: 'hsl(120 70% 42% / 0.08)', label: 'VERIFY',      badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20', subtitle: 'SYSTEM VERIFICATION' },
   continuity:   { color: 'hsl(190 100% 50%)',  glow: 'hsl(190 100% 50% / 0.1)', label: 'CONTINUITY',  badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'IGNITER CONTINUITY MATRIX' },
-  sys_overview:   { color: 'hsl(32 100% 50%)',   glow: 'hsl(32 100% 50% / 0.08)',  label: 'OVERVIEW',    badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'SYSTEM OVERVIEW' },
   safety_console: { color: 'hsl(0 85% 48%)',     glow: 'hsl(0 85% 48% / 0.1)',     label: 'SAFETY',      badge: 'bg-red-500/15 text-red-400 border-red-500/20', subtitle: 'SAFETY INTERLOCK CONSOLE' },
-  field_diag:     { color: 'hsl(190 80% 50%)',   glow: 'hsl(190 80% 50% / 0.1)',   label: 'FIELD DIAG',  badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'HARDWARE DIAGNOSTICS' },
   fireone_export: { color: 'hsl(32 100% 50%)',   glow: 'hsl(32 100% 50% / 0.08)',  label: 'FIREONE',     badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'FIREONE EXPORT CONSOLE' },
   dmx_artnet:     { color: 'hsl(200 80% 48%)',   glow: 'hsl(200 80% 48% / 0.1)',   label: 'DMX/ARTNET',  badge: 'bg-blue-500/15 text-blue-400 border-blue-500/20', subtitle: 'DMX & ART-NET PROTOCOLS' },
-  audit_blackbox: { color: 'hsl(270 60% 50%)',   glow: 'hsl(270 60% 50% / 0.08)',  label: 'AUDIT',       badge: 'bg-violet-500/15 text-violet-400 border-violet-500/20', subtitle: 'AUDIT TRAIL & BLACK BOX' },
   cue_validation: { color: 'hsl(32 100% 50%)',   glow: 'hsl(32 100% 50% / 0.08)',  label: 'CUE VALID',   badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'CUE & TIMELINE VALIDATION' },
   addressing:     { color: 'hsl(270 60% 50%)',   glow: 'hsl(270 60% 50% / 0.08)',  label: 'ADDRESSING',  badge: 'bg-violet-500/15 text-violet-400 border-violet-500/20', subtitle: 'PROTOCOL ADDRESSING MAP' },
-  execution_status: { color: 'hsl(120 70% 42%)', glow: 'hsl(120 70% 42% / 0.08)', label: 'EXEC STATUS', badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20', subtitle: 'EXECUTION BRIDGE STATUS' },
-  export_readiness: { color: 'hsl(32 100% 50%)',  glow: 'hsl(32 100% 50% / 0.08)',  label: 'EXPORT',      badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'EXPORT READINESS PANEL' },
-  state_matrix:     { color: 'hsl(190 80% 50%)',  glow: 'hsl(190 80% 50% / 0.1)',   label: 'STATE MTX',   badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'CURRENT STATE MATRIX' },
-  hw_overview:      { color: 'hsl(190 80% 50%)',  glow: 'hsl(190 80% 50% / 0.1)',   label: 'HW OVERVIEW', badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'HARDWARE OVERVIEW' },
-  relay_bank:       { color: 'hsl(190 100% 50%)', glow: 'hsl(190 100% 50% / 0.1)',  label: 'RELAY BANK',  badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'RELAY BANK MONITOR' },
-  battery_power:    { color: 'hsl(120 70% 42%)',  glow: 'hsl(120 70% 42% / 0.08)',  label: 'BATTERY',     badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20', subtitle: 'BATTERY & POWER MONITOR' },
-  mux_continuity:   { color: 'hsl(190 80% 50%)',  glow: 'hsl(190 80% 50% / 0.1)',   label: 'MUX/CONT',   badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'MUX / CONTINUITY MONITOR' },
-  artnet_monitor:   { color: 'hsl(200 80% 48%)',  glow: 'hsl(200 80% 48% / 0.1)',   label: 'ART-NET',     badge: 'bg-blue-500/15 text-blue-400 border-blue-500/20', subtitle: 'ART-NET NODE MONITOR' },
-  readiness:        { color: 'hsl(120 70% 42%)',  glow: 'hsl(120 70% 42% / 0.08)',  label: 'READINESS',   badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20', subtitle: 'READINESS DASHBOARD' },
-  manual_compliance:{ color: 'hsl(32 100% 50%)',   glow: 'hsl(32 100% 50% / 0.08)',  label: 'COMPLIANCE',  badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20', subtitle: 'MANUAL COMPLIANCE MATRIX' },
-  unreal_status:    { color: 'hsl(270 60% 50%)',   glow: 'hsl(270 60% 50% / 0.08)',  label: 'UNREAL',      badge: 'bg-violet-500/15 text-violet-400 border-violet-500/20', subtitle: 'UNREAL INTEGRATION STATUS' },
-  swarm_contract:   { color: 'hsl(165 100% 42%)',  glow: 'hsl(165 100% 42% / 0.08)', label: 'SWARM',       badge: 'bg-teal-500/15 text-teal-400 border-teal-500/20', subtitle: 'BP_SWARMMANAGER CONTRACT' },
-  exec_report:      { color: 'hsl(190 80% 50%)',   glow: 'hsl(190 80% 50% / 0.1)',   label: 'EXEC RPT',    badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20', subtitle: 'EXECUTIVE STATUS REPORT' },
 };
 
 // ── Sidebar Sections ──
 const MODE_SECTIONS = [
   {
-    label: 'EXECUTION',
+    label: 'EXECUÇÃO',
     accent: 'text-red-400',
     icon: Flame,
     modes: [
       { key: 'pyro_fire' as CommandMode, label: 'FXK-PYRO', icon: Flame },
       { key: 'super_dmx' as CommandMode, label: 'FXK-DMX', icon: Zap },
       { key: 'fireone_export' as CommandMode, label: 'FIREONE', icon: FileOutput },
-      { key: 'execution_status' as CommandMode, label: 'EXEC STATUS', icon: Activity },
-    ],
-  },
-  {
-    label: 'MONITORING',
-    accent: 'text-amber-400',
-    icon: Activity,
-    modes: [
-      { key: 'sys_overview' as CommandMode, label: 'OVERVIEW', icon: Activity },
-      { key: 'state_matrix' as CommandMode, label: 'STATE MTX', icon: Activity },
-      { key: 'manual_compliance' as CommandMode, label: 'COMPLIANCE', icon: BookOpen },
-      { key: 'exec_report' as CommandMode, label: 'EXEC REPORT', icon: FileBarChart },
       { key: 'show_control' as CommandMode, label: 'SHOW CTRL', icon: Activity },
-      { key: 'cue_validation' as CommandMode, label: 'CUE VALID', icon: Layers },
-      { key: 'addressing' as CommandMode, label: 'ADDRESSING', icon: Map },
-      { key: 'dmx_monitor' as CommandMode, label: 'DMX MONITOR', icon: Radio },
-      { key: 'dmx_artnet' as CommandMode, label: 'DMX/ARTNET', icon: Wifi },
-      { key: 'unreal_status' as CommandMode, label: 'UNREAL', icon: Gamepad2 },
-      { key: 'swarm_contract' as CommandMode, label: 'SWARM', icon: FileCode2 },
-      { key: 'fxk_light' as CommandMode, label: 'FXK-LIGHT', icon: Gauge },
-      { key: 'drone_ops' as CommandMode, label: 'FXK-DRONE', icon: Layers },
     ],
   },
   {
-    label: 'SAFETY',
-    accent: 'text-red-400',
+    label: 'PRÉ-SHOW',
+    accent: 'text-amber-400',
     icon: Shield,
     modes: [
-      { key: 'safety_console' as CommandMode, label: 'SAFETY', icon: Shield },
-      { key: 'verification' as CommandMode, label: 'READINESS', icon: Shield },
+      { key: 'cue_validation' as CommandMode, label: 'CUE VALID', icon: Layers },
+      { key: 'addressing' as CommandMode, label: 'ADDRESSING', icon: Map },
       { key: 'continuity' as CommandMode, label: 'CONTINUITY', icon: Zap },
-      { key: 'audit_blackbox' as CommandMode, label: 'AUDIT', icon: FileText },
+      { key: 'safety_console' as CommandMode, label: 'SAFETY', icon: Shield },
     ],
   },
   {
@@ -166,30 +108,35 @@ const MODE_SECTIONS = [
     accent: 'text-cyan-400',
     icon: Cpu,
     modes: [
-      { key: 'hw_overview' as CommandMode, label: 'HW OVERVIEW', icon: Cpu },
-      { key: 'relay_bank' as CommandMode, label: 'RELAY BANK', icon: Activity },
-      { key: 'battery_power' as CommandMode, label: 'BATTERY', icon: Zap },
-      { key: 'mux_continuity' as CommandMode, label: 'MUX/CONT', icon: Radio },
-      { key: 'artnet_monitor' as CommandMode, label: 'ART-NET', icon: Wifi },
-      { key: 'module' as CommandMode, label: 'MODULE', icon: Cpu },
       { key: 'hardware' as CommandMode, label: 'CONNECT', icon: Radio },
-      { key: 'field_diag' as CommandMode, label: 'FIELD DIAG', icon: Cpu },
+      { key: 'module' as CommandMode, label: 'MODULE', icon: Cpu },
       { key: 'field_test' as CommandMode, label: 'FIELD TEST', icon: Target },
+      { key: 'dmx_artnet' as CommandMode, label: 'DMX/ARTNET', icon: Wifi },
+    ],
+  },
+  {
+    label: 'LUZ E DRONES',
+    accent: 'text-indigo-400',
+    icon: Gauge,
+    modes: [
+      { key: 'fxk_light' as CommandMode, label: 'FXK-LIGHT', icon: Gauge },
+      { key: 'drone_ops' as CommandMode, label: 'FXK-DRONE', icon: Layers },
     ],
   },
 ];
 
 const MOBILE_CATEGORIES = [
   { label: 'Exec', icon: Flame, section: 0 },
-  { label: 'Monitor', icon: Activity, section: 1 },
-  { label: 'Safety', icon: Shield, section: 2 },
-  { label: 'Hardware', icon: Cpu, section: 3 },
+  { label: 'Pré-show', icon: Shield, section: 1 },
+  { label: 'Hardware', icon: Cpu, section: 2 },
+  { label: 'Luz/Drone', icon: Gauge, section: 3 },
 ];
 
 export default function CommandCenter() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialMode = (searchParams.get('mode') as CommandMode) || 'show_control';
+  const urlMode = searchParams.get('mode') as CommandMode | null;
+  const initialMode: CommandMode = urlMode && urlMode in CONSOLE_ACCENTS ? urlMode : 'show_control';
   const [activeMode, setActiveMode] = useState<CommandMode>(initialMode);
   const [swapPhase, setSwapPhase] = useState<'idle' | 'out' | 'in'>('idle');
   const [swapFlash, setSwapFlash] = useState(false);
@@ -217,7 +164,7 @@ export default function CommandCenter() {
     const onChange = () => setIsLandscape(mql.matches);
     onChange();
     mql.addEventListener('change', onChange);
-    // `lock` não está nas definições DOM do TS mas existe em navegadores móveis
+        // `lock` não está nas definições DOM do TS mas existe em navegadores móveis
     const orientation = screen.orientation as ScreenOrientation & {
       lock?: (orientation: string) => Promise<void>;
     };
@@ -242,7 +189,7 @@ export default function CommandCenter() {
   // Sync URL query param → activeMode when navigating from drill-down
   useEffect(() => {
     const modeFromUrl = searchParams.get('mode') as CommandMode | null;
-    if (modeFromUrl && modeFromUrl !== activeMode) {
+    if (modeFromUrl && modeFromUrl in CONSOLE_ACCENTS && modeFromUrl !== activeMode) {
       setActiveMode(modeFromUrl);
     }
   }, [searchParams]);
@@ -292,31 +239,13 @@ export default function CommandCenter() {
       case 'show_control': return <ShowCommanderPanel fs />;
       case 'module': return <FXKNetPanel fs />;
       case 'hardware': return <UnifiedConnectPanel />;
-      case 'dmx_monitor': return <DMXMonitorPanel fs />;
       case 'field_test': return <FieldTestDesktop />;
-      case 'verification': return <ReadinessHubPanel initialTab="verify" />;
       case 'continuity': return <ContinuityMatrix />;
-      case 'sys_overview': return <SystemOverviewConsole />;
       case 'safety_console': return <SafetyConsole />;
-      case 'field_diag': return <FieldDiagnosticsConsole />;
       case 'fireone_export': return <FireOneExportConsole />;
       case 'dmx_artnet': return <DMXArtNetConsole />;
-      case 'audit_blackbox': return <AuditBlackBoxConsole />;
       case 'cue_validation': return <CueValidationConsole />;
       case 'addressing': return <AddressingConsole />;
-      case 'execution_status': return <ExecutionStatusConsole />;
-      case 'export_readiness': return <ReadinessHubPanel initialTab="export" />;
-      case 'state_matrix': return <CurrentStateMatrix />;
-      case 'hw_overview': return <HardwareOverview />;
-      case 'relay_bank': return <RelayBankMonitor />;
-      case 'battery_power': return <BatteryPowerMonitor />;
-      case 'mux_continuity': return <MuxContinuityMonitor />;
-      case 'artnet_monitor': return <ArtNetDMXMonitor />;
-      case 'readiness': return <ReadinessHubPanel initialTab="system" />;
-      case 'manual_compliance': return <ManualComplianceMatrix />;
-      case 'unreal_status': return <UnrealIntegrationConsole />;
-      case 'swarm_contract': return <SwarmContractInspector />;
-      case 'exec_report': return <ExecutiveReportConsole />;
       default: return null;
     }
   }, []);

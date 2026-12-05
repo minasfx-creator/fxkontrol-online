@@ -66,7 +66,7 @@ const CATEGORY_BY_PART: Record<PartType, string> = {
   strobe: 'sfx', single_shot: 'morteiros', set_piece: 'sfx',
   laser: 'lasers', drone: 'drones', sfx: 'sfx', light: 'iluminacao',
   formation: 'formacoes', girandola: 'ground_effects',
-  ground: 'ground_effects',
+  ground: 'ground_effects', water_jet: 'fontes',
 };
 
 const ICON_BY_PART: Record<PartType, string> = {
@@ -74,7 +74,7 @@ const ICON_BY_PART: Record<PartType, string> = {
   fan: '🪭', gerb: '⛲', flame: '🔥', rocket: '🚀', waterfall: '💧',
   strobe: '✨', single_shot: '💥', set_piece: '🎆', laser: '🟢',
   drone: '🛸', sfx: '✨', light: '💡', formation: '🔷',
-  girandola: '🌀', ground: '🌋',
+  girandola: '🌀', ground: '🌋', water_jet: '⛲',
 };
 
 export function finalePartToEffectId(p: FinalePart): string {

@@ -1,7 +1,8 @@
-import { EffectComposer, Bloom, Vignette, ChromaticAberration, SMAA, Noise, ToneMapping, SSAO, DepthOfField, BrightnessContrast, HueSaturation, SSR } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, SMAA, Noise, ToneMapping, SSAO, DepthOfField, BrightnessContrast, HueSaturation, SSR } from '@react-three/postprocessing';
 import { KernelSize, BlendFunction, ToneMappingMode, Effect } from 'postprocessing';
 import { Vector2, Uniform } from 'three';
 import { useSceneStore } from '@/store/useSceneStore';
+import { useProjectStore } from '@/store/useProjectStore';
 import type { ViewTransform } from '@/lib/niagaraBlenderRules';
 import { forwardRef, useMemo } from 'react';
 import { isEnabled } from '@/lib/featureFlags';
@@ -22,7 +23,6 @@ const TONE_MAP: Record<ViewTransform, ToneMappingMode> = {
 };
 
 // Tiny on purpose: star points are 1-3 px, a larger offset splits them into red/blue dots.
-const CA_OFFSET = new Vector2(0.00025, 0.00025);
 
 const BLOOM_SCALE: Record<ViewTransform, number> = {
   'aces-filmic': 1.0,
@@ -48,7 +48,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec4 right  = texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0));
   
   vec4 sharpen = center * (1.0 + 4.0 * strength) - (top + bottom + left + right) * strength;
-  outputColor = clamp(sharpen, 0.0, 1.0);
+  // This pass precedes tone mapping; do not clip HDR highlights or modify alpha.
+  outputColor = vec4(max(sharpen.rgb, vec3(0.0)), center.a);
 }
 `;
 
@@ -528,7 +529,7 @@ const HighlightDesaturation = forwardRef<HighlightDesaturationEffect, { intensit
 );
 
 const ACESHuePreserve = forwardRef<ACESHuePreserveEffect, { exposure?: number; huePreserveStrength?: number; highlightThreshold?: number; fwsimContrast?: number; fwsimHdrMax?: number }>(
-  function ACESHuePreserve({ exposure = 1.0, huePreserveStrength = 0.7, highlightThreshold = 1.5, fwsimContrast = 1.0, fwsimHdrMax = 0.0 }, ref) {
+  function ACESHuePreserve({ exposure = 1.0, huePreserveStrength = 0.6, highlightThreshold = 1.5, fwsimContrast = 1.0, fwsimHdrMax = 0.0 }, ref) {
     const effect = useMemo(() => new ACESHuePreserveEffect({ exposure, huePreserveStrength, highlightThreshold, fwsimContrast, fwsimHdrMax }), []);
     useMemo(() => {
       effect.exposure = exposure;
@@ -544,7 +545,11 @@ const ACESHuePreserve = forwardRef<ACESHuePreserveEffect, { exposure?: number; h
 
 const LuminanceFilmGrain = forwardRef<LuminanceFilmGrainEffect, { intensity?: number; luminanceResponse?: number }>(
   function LuminanceFilmGrain({ intensity = 0.08, luminanceResponse = 0.3 }, ref) {
-    const effect = useMemo(() => new LuminanceFilmGrainEffect({ intensity, luminanceResponse }), []);
+    const effect = useMemo(() => {
+      const e = new LuminanceFilmGrainEffect({ intensity, luminanceResponse });
+      e.clock = () => useProjectStore.getState().currentTime;
+      return e;
+    }, []);
     useMemo(() => { effect.intensity = intensity; effect.luminanceResponse = luminanceResponse; }, [effect, intensity, luminanceResponse]);
     return <primitive ref={ref} object={effect} />;
   }
@@ -808,15 +813,6 @@ export default function PostProcessing({ activeBurstCount = 0, quality = 'full' 
           offset={0.2}
           darkness={s.vignetteIntensity * 2.8}
           blendFunction={BlendFunction.NORMAL}
-        />
-      )}
-
-      {/* Chromatic aberration — skip when no bursts for GPU savings */}
-      {s.chromaticAberration && hasBursts && (
-        <ChromaticAberration
-          offset={CA_OFFSET}
-          radialModulation
-          modulationOffset={0.25}
         />
       )}
 

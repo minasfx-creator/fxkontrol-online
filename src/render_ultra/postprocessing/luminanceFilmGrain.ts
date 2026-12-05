@@ -12,7 +12,7 @@
  */
 
 import { Effect } from 'postprocessing';
-import { Uniform } from 'three';
+import { Uniform, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 const FILM_GRAIN_FRAGMENT = `
 uniform float intensity;
@@ -73,9 +73,12 @@ export class LuminanceFilmGrainEffect extends Effect {
     });
   }
 
-  update(_renderer: any, _inputBuffer: any, deltaTime: number) {
+  /** Show-time source: the same show second gets the same grain (exact scrub). */
+  clock: (() => number) | null = null;
+
+  update(_renderer: WebGLRenderer, _inputBuffer: WebGLRenderTarget, deltaTime: number) {
     const t = this.uniforms.get('time') as Uniform;
-    t.value += deltaTime;
+    t.value = this.clock ? this.clock() : t.value + deltaTime;
   }
 
   set intensity(v: number) { (this.uniforms.get('intensity') as Uniform).value = v; }

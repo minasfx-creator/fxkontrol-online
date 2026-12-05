@@ -6,11 +6,11 @@ import { BrowserRouter, HashRouter, Routes, Route, Navigate } from "react-router
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { HelmetProvider } from "react-helmet-async";
 import { lazy, Suspense } from "react";
-import MainLayout from "@/layouts/MainLayout";
+const MainLayout = lazy(() => import("@/layouts/MainLayout"));
 import PageTransitionOverlay from "@/components/ui/PageTransitionOverlay";
 import { RequireSubscription } from "@/components/RequireSubscription";
-import Auth from "./pages/Auth";
-import ResetPassword from "./pages/ResetPassword";
+const Auth = lazy(() => import("./pages/Auth"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 import NotFound from "./pages/NotFound";
 
 // Use HashRouter in Electron (file:// protocol); BrowserRouter on web.

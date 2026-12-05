@@ -3,7 +3,8 @@
  * Auto-hides when bottom sheet is open. Includes micro-labels for discoverability.
  */
 import React, { useCallback } from 'react';
-import { MousePointer2, Undo2, Redo2, Trash2, Copy, Pencil, Compass } from 'lucide-react';
+import { BoxSelect, Focus, Undo2, Redo2, Trash2, Copy, Pencil, Compass } from 'lucide-react';
+import { useBoxSelectStore } from './BoxSelectOverlay';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -46,13 +47,23 @@ export default React.memo(function MobileQuickActions({ panelOpen = false }: Mob
     store.selectMultiplePositions(newIds);
   }, []);
 
-  const handleToggleSelect = useCallback(() => {
+  // Box selection by touch: one finger draws the box while this is on.
+  const touchBox = useBoxSelectStore(s => s.touchBox);
+  const setTouchBox = useBoxSelectStore(s => s.setTouchBox);
+  const handleToggleBox = useCallback(() => {
     haptics.select();
-    setEditorMode(editorMode === 'select' ? 'add-pyro' : 'select');
-  }, [editorMode, setEditorMode]);
+    if (!touchBox && editorMode !== 'select') setEditorMode('select');
+    setTouchBox(!touchBox);
+  }, [touchBox, editorMode, setEditorMode, setTouchBox]);
+
+  const handleFrame = useCallback(() => {
+    haptics.tap();
+    const hasSel = useProjectStore.getState().selectedPositionIds.length > 0;
+    window.dispatchEvent(new Event(hasSel ? 'viewport-frame-selection' : 'viewport-frame-all'));
+  }, []);
 
   type ActionVariant = 'primary' | 'default' | 'danger' | 'active';
-  const selectVariant: ActionVariant = editorMode === 'select' ? 'active' : 'default';
+  const boxVariant: ActionVariant = touchBox ? 'active' : 'default';
   const angleVariant: ActionVariant = editorMode === 'adjust-angles' ? 'active' : 'default';
 
   const handleToggleAngles = useCallback(() => {
@@ -60,19 +71,25 @@ export default React.memo(function MobileQuickActions({ panelOpen = false }: Mob
     setEditorMode(editorMode === 'adjust-angles' ? 'select' : 'adjust-angles');
   }, [editorMode, setEditorMode]);
 
-  const editActions: { icon: typeof Pencil; label: string; onClick: () => void; variant: ActionVariant }[] = hasSelection
-    ? [
-        { icon: Pencil, label: 'Edit', onClick: () => window.dispatchEvent(new Event('position-double-click')), variant: 'primary' },
-        { icon: Compass, label: 'Angle', onClick: handleToggleAngles, variant: angleVariant },
-        { icon: Copy, label: 'Dup', onClick: handleDuplicate, variant: 'default' },
-        { icon: Trash2, label: 'Del', onClick: handleDelete, variant: 'danger' },
-      ]
-    : [
-        { icon: MousePointer2, label: 'Sel', onClick: handleToggleSelect, variant: selectVariant },
-        { icon: Compass, label: 'Angle', onClick: handleToggleAngles, variant: angleVariant },
-        { icon: Undo2, label: 'Undo', onClick: handleUndo, variant: 'default' },
-        { icon: Redo2, label: 'Redo', onClick: handleRedo, variant: 'default' },
-      ];
+  const navActions: { icon: typeof Pencil; label: string; onClick: () => void; variant: ActionVariant }[] = [
+    { icon: BoxSelect, label: 'Caixa', onClick: handleToggleBox, variant: boxVariant },
+    { icon: Focus, label: 'Enquadrar', onClick: handleFrame, variant: 'default' },
+  ];
+  const editActions: { icon: typeof Pencil; label: string; onClick: () => void; variant: ActionVariant }[] = [
+    ...navActions,
+    ...(hasSelection
+      ? [
+          { icon: Pencil, label: 'Editar', onClick: () => window.dispatchEvent(new Event('position-double-click')), variant: 'primary' as const },
+          { icon: Compass, label: 'Ângulo', onClick: handleToggleAngles, variant: angleVariant },
+          { icon: Copy, label: 'Duplicar', onClick: handleDuplicate, variant: 'default' as const },
+          { icon: Trash2, label: 'Apagar', onClick: handleDelete, variant: 'danger' as const },
+        ]
+      : [
+          { icon: Compass, label: 'Ângulo', onClick: handleToggleAngles, variant: angleVariant },
+          { icon: Undo2, label: 'Desfazer', onClick: handleUndo, variant: 'default' as const },
+          { icon: Redo2, label: 'Refazer', onClick: handleRedo, variant: 'default' as const },
+        ]),
+  ];
 
   return (
     <div className={cn(
@@ -80,14 +97,14 @@ export default React.memo(function MobileQuickActions({ panelOpen = false }: Mob
       panelOpen && "opacity-0 pointer-events-none translate-y-4"
     )}>
       {/* Edit actions — draggable left panel */}
-      <DraggableFloatingPanel panelId="mobile-edit-actions" initialX={Math.round(window.innerWidth - 64)} initialY={Math.round(window.innerHeight * 0.35)} bottomOffset={100}>
+      <DraggableFloatingPanel panelId="mobile-edit-actions" initialX={Math.round(window.innerWidth - 76)} initialY={Math.round(window.innerHeight * 0.35)} bottomOffset={100}>
         <div className="flex flex-col gap-1.5 p-1.5">
           {editActions.map(({ icon: Icon, label, onClick, variant }) => (
             <button
               key={label}
               onClick={onClick}
               className={cn(
-                "flex flex-col items-center justify-center w-12 h-[52px] rounded-xl glass-button transition-all active:scale-90",
+                "flex flex-col items-center justify-center w-14 h-[50px] rounded-xl glass-button transition-all active:scale-90",
                 variant === 'active' && "bg-primary/15 border-primary/30 text-primary glow-active",
                 variant === 'primary' && "bg-primary/12 border-primary/25 text-primary",
                 variant === 'danger' && "bg-destructive/15 border-destructive/30 text-destructive glow-danger",
@@ -97,11 +114,11 @@ export default React.memo(function MobileQuickActions({ panelOpen = false }: Mob
             >
               <Icon className="w-4 h-4" />
               <span className={cn(
-                "text-[9px] font-bold mt-0.5 tracking-wide",
+                "text-[8px] font-semibold mt-0.5 leading-none",
                 variant === 'active' && "text-primary",
                 variant === 'primary' && "text-primary",
                 variant === 'danger' && "text-destructive",
-                variant === 'default' && "text-muted-foreground"
+                variant === 'default' && "text-muted-foreground/50"
               )}>{label}</span>
             </button>
           ))}

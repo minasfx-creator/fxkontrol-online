@@ -88,6 +88,7 @@ const CATEGORY: Record<PartType, string> = {
   formation: 'formacoes',
   girandola: 'ground_effects',
   ground: 'ground_effects',
+  water_jet: 'fontes',
 };
 
 const ICON: Record<PartType, string> = {
@@ -95,7 +96,7 @@ const ICON: Record<PartType, string> = {
   fan: '🪭', gerb: '⛲', flame: '🔥', rocket: '🚀', waterfall: '💧',
   strobe: '✨', single_shot: '💥', set_piece: '🎆', laser: '🟢',
   drone: '🛸', sfx: '✨', light: '💡', formation: '🔷',
-  girandola: '🌀', ground: '🌋',
+  girandola: '🌀', ground: '🌋', water_jet: '⛲',
 };
 
 function inferPattern(p: StandardEffectPart, part: PartType): string | undefined {

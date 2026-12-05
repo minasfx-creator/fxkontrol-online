@@ -256,8 +256,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const newItems = ids.map((id) => {
       const item = s.timelineItems.find((i) => i.id === id);
       if (!item) return null;
+      // A copy is a new device in the field: it must not inherit the
+      // original's firing address (two cues on one pin).
+      const { fireAddress: _wired, ...rest } = item;
       return {
-        ...item,
+        ...rest,
         id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         startTime: item.startTime + 0.5,
       };

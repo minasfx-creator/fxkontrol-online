@@ -20,8 +20,6 @@ function EditorTransformShortcuts() {
 // Lazy-load heavy components that aren't needed for initial paint
 const AppSidebar = lazy(() => import('@/components/AppSidebar').then(m => ({ default: m.AppSidebar })));
 const FXKAssistant = lazy(() => import('@/components/FXKAssistant').then(m => ({ default: m.FXKAssistant })));
-const RotationDock = lazy(() => import('@/components/editor/RotationDock'));
-const CommsDock = lazy(() => import('@/components/editor/CommsDock'));
 const MainMenu = lazy(() => import('@/components/MainMenu'));
 
 
@@ -193,14 +191,10 @@ export default function MainLayout() {
       </Suspense>
 
 
-      {/* Editor-only floating docks: Rotation & Communications */}
-      {isEditor && !isMobile && (
-        <Suspense fallback={null}>
-          <RotationDock />
-          <CommsDock />
-          <EditorTransformShortcuts />
-        </Suspense>
-      )}
+      {/* Rotation and communications live in the editor's side rail
+          (Posições → Rotação, Hardware → Comunicação); only the shortcuts
+          are global. */}
+      {isEditor && !isMobile && <EditorTransformShortcuts />}
 
       {showMobileDock && <DockBar />}
     </SidebarProvider>

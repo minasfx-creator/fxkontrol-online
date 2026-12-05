@@ -8,7 +8,7 @@ const prefetchedRoutes = new Set<string>();
 
 // Skip prefetching on mobile or low-memory devices
 function canPrefetch(): boolean {
-  if (typeof navigator === 'undefined') return false;
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
   // Skip on mobile (touch-primary devices)
   if ('maxTouchPoints' in navigator && navigator.maxTouchPoints > 0 && !window.matchMedia('(pointer: fine)').matches) {
     return false;
@@ -28,7 +28,7 @@ function canPrefetch(): boolean {
 }
 
 const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
-  '/': () => import('@/pages/Index'),
+  '/': () => import('@/pages/Landing'),
   '/command': () => import('@/pages/CommandCenter'),
   '/editor': () => import('@/pages/Index'),
   '/show-test': () => import('@/pages/ShowTestSimulator'),
@@ -38,10 +38,9 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
 export function prefetchRoute(path: string) {
   if (!canPrefetch()) return;
   if (prefetchedRoutes.has(path)) return;
-  prefetchedRoutes.add(path);
-
-  const loader = ROUTE_LOADERS[path];
+  const loader = Object.prototype.hasOwnProperty.call(ROUTE_LOADERS, path) ? ROUTE_LOADERS[path] : undefined;
   if (loader) {
+    prefetchedRoutes.add(path);
     const schedule = typeof requestIdleCallback === 'function'
       ? requestIdleCallback
       : (cb: () => void) => setTimeout(cb, 100);

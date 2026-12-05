@@ -40,7 +40,7 @@ function CompassDial({ heading }: { heading: number }) {
   );
 }
 
-function RotationDockBody() {
+export function RotationDockBody() {
   const s = useFormationTransformStore();
 
   const nudge = useCallback((k: 'heading' | 'pitch' | 'roll', delta: number) => {

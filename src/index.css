@@ -2163,6 +2163,17 @@ button:active {
   animation: joi-eye-shimmer 3s ease-in-out infinite;
 }
 
+/* Focus flows (e.g. mobile position placement) own the bottom of the screen:
+   move floating chrome out of the way so it never covers primary actions. */
+body[data-fxk-focus-flow] .fxk-starter-guide {
+  display: none;
+}
+body[data-fxk-focus-flow] .fxk-joi-fab {
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+}
+
 /* ============================================================ */
 /* AAA VISIBILITY PASS — brilho máximo para operação em campo   */
 /* ============================================================ */
@@ -2207,7 +2218,3 @@ button:active {
     opacity: 1 !important;
   }
 }
-
-
-
-

@@ -41,7 +41,8 @@ interface FireLogEntry {
 
 interface PyroFireOnePanelProps {
   fs: boolean;
-  fireChannel: (id: string) => void;
+  /** 'mirror' = preview only (no hardware/DMX): use it for echoes of fires that happened elsewhere. */
+  fireChannel: (id: string, source?: 'operator' | 'mirror') => void;
   channels: SFXChannel[];
   pyroArm: boolean;
   dmxArm: boolean;
@@ -396,7 +397,8 @@ export default function PyroFireOnePanel({
     }));
 
     const chIdx = (moduleAddr - 1) * 32 + (igniterPos - 1);
-    if (chIdx < channels.length) fireChannel(channels[chIdx].id);
+    // The igniter was fired above; the matching channel only mirrors it in 3D.
+    if (chIdx < channels.length) fireChannel(channels[chIdx].id, 'mirror');
 
     mobileLinkChannel.current.send({
       type: 'broadcast', event: 'fxc-fire',

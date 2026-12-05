@@ -338,7 +338,7 @@ function TelemetryTab() {
 }
 
 // ═══════════════ DOCK SHELL ═══════════════
-function CommsDockBody() {
+export function CommsDockBody() {
   const [tab, setTab] = useState<TabId>('links');
   return (
     <div className="w-[300px]">

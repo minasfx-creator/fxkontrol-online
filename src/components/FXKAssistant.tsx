@@ -726,8 +726,8 @@ export function FXKAssistant() {
         onClick={() => setOpen(true)}
         aria-label="Abrir assistente Joi"
         className={cn(
-          "fixed z-[70] group rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95 touch-target-lg",
-          isMobile ? "bottom-[88px] right-3 h-14 w-14" : "bottom-5 right-5 h-16 w-16"
+          "fxk-joi-fab fixed z-[70] group rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95 touch-target-lg",
+          isMobile ? "bottom-[88px] right-3 h-14 w-14" : "bottom-[calc(var(--fxk-timeline-h,0px)+16px)] right-4 h-12 w-12"
         )}
         style={{ willChange: 'transform' }}
       >
@@ -850,8 +850,8 @@ export function FXKAssistant() {
       <div
         onClick={() => setMinimized(false)}
         className={cn(
-          "fixed z-[70] cursor-pointer rounded-lg border px-3 py-2 flex items-center gap-2",
-          isMobile ? "bottom-[88px] right-3" : "bottom-5 right-5"
+          "fxk-joi-fab fixed z-[70] cursor-pointer rounded-lg border px-3 py-2 flex items-center gap-2",
+          isMobile ? "bottom-[88px] right-3" : "bottom-[calc(var(--fxk-timeline-h,0px)+16px)] right-4"
         )}
         style={{
           background: 'hsl(220 22% 5% / 0.92)',

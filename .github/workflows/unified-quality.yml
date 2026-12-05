@@ -1,0 +1,43 @@
+name: Unified quality baseline
+on:
+  push:
+    branches: ["lovABLE", "chore/**"]
+  pull_request:
+    branches: ["lovABLE"]
+permissions:
+  contents: read
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/audit-lockfile.test.mjs
+      - run: npm run audit:lockfile -- --strict
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Audit tooling tests
+        run: npm run test:repo-audit
+      - name: Local imports (strict regression gate)
+        run: npm run audit:imports:strict
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
