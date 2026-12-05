@@ -67,8 +67,9 @@ export interface BloomFinish {
  * With no bursts the core bloom is nearly off: the night scene must not haze.
  */
 export function bloomFinish(baseStrength: number, viewMul: number, activeBurstCount: number): BloomFinish {
-  const n = Math.max(0, activeBurstCount);
-  const s = Math.max(0, baseStrength) * Math.max(0, viewMul);
+  const bounded = (value: number, max: number) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
+  const n = bounded(activeBurstCount, 100000);
+  const s = bounded(baseStrength, 100) * bounded(viewMul, 100);
   const energy = Math.log2(1 + n * 0.6);
   return {
     coreIntensity: s * (0.02 + 0.22 * energy),
@@ -168,4 +169,13 @@ export function resolveRenderQuality({ viewportWidth, deviceTier }: RenderQualit
     postFx: 'full', bloomHalo: true, clouds: true,
     starCountMultiplier: 1, particleMultiplier: 1, smokeMultiplier: 1, performanceMin: 0.5,
   };
+}
+
+/** Display-only opacity for atmospheric smoke in the Studio preview.
+ *  Normalizes the existing scene slider; never changes emission, timing,
+ *  geometry, physical parameters or any equipment state.
+ */
+export function studioSmokeOpacity(opacity: number): number {
+  const value = Number.isFinite(opacity) ? opacity : 0.85;
+  return 0.65 * Math.max(0, Math.min(1, value));
 }

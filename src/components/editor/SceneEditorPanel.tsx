@@ -192,7 +192,8 @@ export default function SceneEditorPanel({ onClose }: { onClose: () => void }) {
             {Object.entries(SCENE_PRESETS).filter(([id]) => id !== 'sfx-stage').map(([id, preset]) => {
               const isActive = (
                 (id === 'finale-night' && settings.groundStyle === 'finale-dark') ||
-                (id === 'depence-stage' && settings.groundStyle === 'concrete') ||
+                (id === 'studio-clean' && settings.groundStyle === 'concrete' && settings.smokeOpacity === 0 && settings.gridOpacity === 0.25) ||
+                (id === 'depence-stage' && settings.groundStyle === 'concrete' && settings.smokeOpacity !== 0) ||
                 (id === 'studio-black' && settings.groundStyle === 'flat-black')
               );
               return (

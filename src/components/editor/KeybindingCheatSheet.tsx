@@ -3,9 +3,9 @@
  * Triggered via '?' key or header icon.
  */
 import { useState, useEffect } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { KEYBINDING_LIST } from '@/hooks/useKeybindings';
-import { Keyboard, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Keyboard } from 'lucide-react';
 
 export default function KeybindingCheatSheet() {
   const [open, setOpen] = useState(false);
@@ -16,29 +16,19 @@ export default function KeybindingCheatSheet() {
     return () => window.removeEventListener('toggle-keybinding-cheatsheet', handler);
   }, []);
 
-  if (!open) return null;
-
   const categories = [...new Set(KEYBINDING_LIST.map(k => k.category))];
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-background/60 backdrop-blur-sm" onClick={() => setOpen(false)}>
-      <div
-        className="bg-card/95 backdrop-blur-xl border border-border/30 rounded-2xl shadow-2xl w-[420px] max-h-[80vh] overflow-y-auto"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border/20">
-          <div className="flex items-center gap-2">
-            <Keyboard className="w-5 h-5 text-primary" />
-            <h2 className="text-sm font-bold text-foreground">Atalhos de Teclado</h2>
-          </div>
-          <button onClick={() => setOpen(false)} className="text-muted-foreground hover:text-foreground transition-colors">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md max-h-[80dvh] overflow-y-auto p-0 gap-0" aria-describedby={undefined}>
+        <DialogHeader className="border-b border-border/20 px-4 py-3">
+          <DialogTitle className="flex items-center gap-2 text-sm">
+            <Keyboard className="w-4 h-4 text-primary" />
+            Atalhos de teclado
+          </DialogTitle>
+        </DialogHeader>
         {/* Content */}
-        <div className="px-5 py-3 space-y-4">
+        <div className="px-4 py-3 space-y-3">
           {categories.map(cat => (
             <div key={cat}>
               <h3 className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/50 mb-2">{cat}</h3>
@@ -56,13 +46,11 @@ export default function KeybindingCheatSheet() {
           ))}
         </div>
 
-        <div className="px-5 py-3 border-t border-border/20">
-          <p className="text-[9px] text-muted-foreground/40 text-center">
-            FX Kontrol v2.0 · Padrão Finale 3D · Pressione <kbd className="px-1 rounded bg-muted/30 text-muted-foreground">?</kbd> para fechar
-          </p>
+        <div className="border-t border-border/20 px-4 py-2 text-center text-[10px] text-muted-foreground">
+          Esc para fechar
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -72,7 +60,7 @@ export function KeybindingTrigger() {
     <button
       onClick={() => window.dispatchEvent(new CustomEvent('toggle-keybinding-cheatsheet'))}
       className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/20 transition-all"
-      title="Atalhos de Teclado (?)"
+      type="button" aria-label="Atalhos de teclado" title="Atalhos de Teclado (?)"
     >
       <Keyboard className="w-3.5 h-3.5" />
     </button>

@@ -248,7 +248,7 @@ void main() {
 `;
 
 const matteFragment = /* glsl */ `
-uniform float uAmbient;
+uniform float uAmbient, uSmokeOpacity;
 uniform vec3 uFlashLight;
 varying vec3 vColor;
 varying float vAlpha;
@@ -277,7 +277,8 @@ void main() {
   // Smoke and snow: soft round puffs.
   float a = exp(-r * r * (vKind == 3.0 ? 4.0 : 2.2));
   // Smoke catches the light of the bursts for an instant, then falls back to shadow.
-  gl_FragColor = vec4(vColor * uAmbient + uFlashLight * (0.6 + 0.4 * (1.0 - r)), a * vAlpha);
+  float smokeOpacity = vKind == 0.0 ? uSmokeOpacity : 1.0;
+  gl_FragColor = vec4(vColor * uAmbient + uFlashLight * (0.6 + 0.4 * (1.0 - r)), a * vAlpha * smokeOpacity);
 }
 `;
 
@@ -325,6 +326,8 @@ export interface PyroEffectProps {
   samples?: number;
   /** How much the scene lights smoke and paper (night ≈ 0.35). */
   ambient?: number;
+  /** Display-only smoke alpha multiplier; other matte particles are unchanged. */
+  smokeOpacity?: number;
   /** World height of the water surface, when the scene has water: draws reflections. */
   waterY?: number | null;
 }
@@ -332,7 +335,7 @@ export interface PyroEffectProps {
 const _flashColor = new THREE.Color();
 const _warmWhite = new THREE.Color(1, 0.95, 0.85);
 
-export default function PyroEffect({ batch, elapsed, position, wind, brightness = 1, samples = 16, ambient = 0.4, waterY = null }: PyroEffectProps) {
+export default function PyroEffect({ batch, elapsed, position, wind, brightness = 1, samples = 16, ambient = 0.4, smokeOpacity = 1, waterY = null }: PyroEffectProps) {
   const { camera, gl } = useThree();
 
   const geoms = useMemo(() => ({
@@ -345,7 +348,7 @@ export default function PyroEffect({ batch, elapsed, position, wind, brightness 
   const mats = useMemo(() => {
     const common = () => ({
       uTime: { value: 0 }, uPointScale: { value: 800 }, uIntensity: { value: 1 },
-      uWind: { value: new THREE.Vector2() }, uSamples: { value: samples }, uAmbient: { value: ambient },
+      uWind: { value: new THREE.Vector2() }, uSamples: { value: samples }, uAmbient: { value: ambient }, uSmokeOpacity: { value: 1 },
       uMirror: { value: 0 }, uWaterY: { value: 0 }, uFlashLight: { value: new THREE.Color(0, 0, 0) },
     });
     const mirror = blendMaterial(glowVertex, glowFragment, common(), true);
@@ -383,6 +386,7 @@ export default function PyroEffect({ batch, elapsed, position, wind, brightness 
       (u.uWind.value as THREE.Vector2).set(wind.x, wind.z);
       u.uSamples.value = samples;
       u.uAmbient.value = ambient;
+      u.uSmokeOpacity.value = Number.isFinite(smokeOpacity) ? Math.max(0, Math.min(1, smokeOpacity)) : 1;
     }
   });
 

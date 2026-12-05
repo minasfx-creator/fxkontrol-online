@@ -37,7 +37,7 @@ import BeamEffect from '../pyro/BeamEffect';
 import GasJetEffect, { type GasJetKind } from '../pyro/GasJetEffect';
 import WaterFountainEffect from '../pyro/WaterFountainEffect';
 import { shellBurnSeconds } from '@/render/shells/shellBurnTime';
-import { burstGlowActive } from '@/render/finish/sceneFinish';
+import { burstGlowActive, studioSmokeOpacity } from '@/render/finish/sceneFinish';
 
 // ── Cue preparation ───────────────────────────────────────────────────
 
@@ -170,7 +170,7 @@ function cachedBatch(key: string, make: () => PyroBatch): PyroBatch {
 function PyroCue({ input, cacheKey, density, ...rest }: {
   input: PyroBuildInput; cacheKey: string; density: number;
   elapsed: number; position: [number, number, number]; wind: Wind2;
-  brightness: number; samples: number; waterY: number | null;
+  brightness: number; samples: number; waterY: number | null; smokeOpacity?: number;
 }) {
   const key = `${cacheKey}|${density}`;
   const batch = useMemo(() => cachedBatch(key, () => buildPyro({ ...input, density })), [key, input, density]);
@@ -232,6 +232,7 @@ export function TimelineEffects({ onBurstCountChange }: { onBurstCountChange?: (
                 key={item.id} input={route.input} cacheKey={route.key} density={density}
                 elapsed={elapsed} position={pos} wind={wind} brightness={settings.effectBrightness}
                 samples={samples} waterY={waterY}
+                smokeOpacity={effect.type === 'firework' ? studioSmokeOpacity(settings.smokeOpacity) : 1}
               />
             );
           case 'gas':

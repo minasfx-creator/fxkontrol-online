@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundMenuPosition, snapMenuPosition } from '../floatingMenuLayout';
+import { boundMenuPosition, snapMenuPosition, boundMobilePanel } from '../floatingMenuLayout';
 
 describe('floating viewport menu bounds', () => {
   const viewport = { width: 800, height: 500 };
@@ -30,5 +30,17 @@ describe('floating menu edge docking', () => {
   });
   it('snaps safely when there is no space for an inset', () => {
     expect(snapMenuPosition({ x: 20, y: 20 }, { width: 100, height: 40 }, panel)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('mobile floating panel bounds', () => {
+  it('reserves bottom navigation space', () => {
+    expect(boundMobilePanel({ x: 400, y: 800 }, { width: 360, height: 640 }, { width: 100, height: 180 }, 64)).toEqual({ x: 260, y: 396 });
+  });
+  it('never returns negative coordinates for oversized panels', () => {
+    expect(boundMobilePanel({ x: 5, y: 5 }, { width: 320, height: 180 }, { width: 400, height: 240 }, 64)).toEqual({ x: 0, y: 0 });
+  });
+  it('handles invalid persisted coordinates', () => {
+    expect(boundMobilePanel({ x: NaN, y: Infinity }, { width: 320, height: 640 }, { width: 80, height: 100 }, 64)).toEqual({ x: 0, y: 0 });
   });
 });

@@ -32,19 +32,20 @@ export default function MobileFloatingPanel({
   const [dragOffset, setDragOffset] = useState(0);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
     dragRef.current = { startY: e.touches[0].clientY };
     setIsDragging(true);
   }, []);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current) return;
+    if (!dragRef.current || e.touches.length !== 1) return;
     const dy = e.touches[0].clientY - dragRef.current.startY;
     setDragOffset(dy > 0 ? dy : dy * 0.3);
   }, []);
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
     if (!dragRef.current) return;
-    const dy = e.changedTouches[0].clientY - dragRef.current.startY;
+    const dy = (e.changedTouches[0]?.clientY ?? dragRef.current.startY) - dragRef.current.startY;
     setIsDragging(false);
     setDragOffset(0);
     dragRef.current = null;
@@ -64,6 +65,12 @@ export default function MobileFloatingPanel({
     }
   }, [height, onHeightChange, onDismiss]);
 
+  const cancelTouch = useCallback(() => {
+    dragRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
+  }, []);
+
   if (!activeTab || height === 'collapsed') return null;
 
   const heightValue = height === 'full'
@@ -73,8 +80,8 @@ export default function MobileFloatingPanel({
   return (
     <div
       className={cn(
-        "fixed left-2 right-2 z-40 rounded-t-[24px] overflow-hidden",
-        "animate-in slide-in-from-bottom duration-400",
+        "fixed left-2 right-2 z-40 flex flex-col rounded-t-lg overflow-hidden motion-reduce:transition-none",
+        "motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200",
       )}
       style={{
         bottom: 'calc(64px + env(safe-area-inset-bottom))',
@@ -84,8 +91,6 @@ export default function MobileFloatingPanel({
         willChange: 'transform, height',
         contain: 'layout style paint',
         background: 'rgba(10, 12, 18, 0.96)',
-        backdropFilter: 'blur(48px) saturate(1.6)',
-        WebkitBackdropFilter: 'blur(48px) saturate(1.6)',
         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
         borderLeft: '1px solid rgba(255, 255, 255, 0.04)',
         borderRight: '1px solid rgba(255, 255, 255, 0.04)',
@@ -94,23 +99,22 @@ export default function MobileFloatingPanel({
     >
       {/* Grab handle area — larger touch target */}
       <div
-        className="flex flex-col items-center pt-2 pb-1 cursor-grab active:cursor-grabbing"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-      >
-        <div className="w-10 h-[5px] rounded-full bg-muted-foreground/30" />
+        className="flex shrink-0 flex-col items-center pt-1 pb-1">
+        <div className="flex h-6 w-full touch-none cursor-grab items-center justify-center" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={cancelTouch}>
+          <div className="w-10 h-[5px] rounded-full bg-muted-foreground/40" />
+        </div>
         
         {/* Header row with title and controls */}
         <div className="w-full flex items-center justify-between px-3 mt-1.5">
           <div className="flex items-center gap-2">
             {/* Height toggle */}
             <button
+              type="button" aria-label={height === "full" ? "Reduzir painel" : "Expandir painel"}
               onClick={() => {
                 haptics.tap();
                 onHeightChange?.(height === 'full' ? 'half' : 'full');
               }}
-              className="w-7 h-7 flex items-center justify-center rounded-full transition-all active:scale-90"
+              className="w-11 h-11 flex items-center justify-center rounded-md transition-colors"
               style={{ background: 'rgba(255, 255, 255, 0.06)' }}
             >
               {height === 'full'
@@ -128,8 +132,9 @@ export default function MobileFloatingPanel({
           {/* Close button */}
           {onDismiss && (
             <button
+              type="button" aria-label="Fechar painel"
               onClick={() => { haptics.tap(); onDismiss(); }}
-              className="w-7 h-7 flex items-center justify-center rounded-full transition-all active:scale-90"
+              className="w-11 h-11 flex items-center justify-center rounded-md transition-colors"
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
                 backdropFilter: 'blur(8px)',
@@ -142,7 +147,7 @@ export default function MobileFloatingPanel({
       </div>
 
       {/* Content with visible scrollbar */}
-      <ScrollArea className="h-[calc(100%-56px)] px-1 pb-2">
+      <ScrollArea className="min-h-0 flex-1 px-1 pb-2">
         {children}
       </ScrollArea>
     </div>

@@ -47,3 +47,42 @@ Cinco grupos (Câmera, Seleção, Vistas, Mapa, Utilidades) reunidos em uma úni
 
 ## UX — correção desktop: submenus e encaixe
 A revisão posterior elimina o dropdown de câmera dentro de outro menu: a aba Câmera exibe controles inline, com rolagem limitada pela altura da paleta. A paleta usa largura/altura máximas relativas ao viewport, recolhe ao clicar novamente na aba, memoriza recolhimento e encaixa nas bordas próximas ao soltar o arraste. Três testes de encaixe adicionados. Outros popovers ainda precisam de validação no navegador. Mudança somente de UI, sem modificar dados de projeto. A branch lovABLE não foi alterada.
+
+## UX — biblioteca compacta
+Removido o preview 3D inline (132 px) e sua importação do catálogo principal. Cada linha mantém miniatura estática de 24 px ou fallback visual, nome, metadados existentes e botão independente de detalhes. Clique simples seleciona sem expandir, com arraste/duplo clique e ações existentes preservados sem mudanças. Cabeçalho e busca compactados, texto em português, indicador redundante sobre o campo de busca retirado. Componentes de preview não foram excluídos do repositório. Nenhuma alteração no modelo de dados, efeitos ou lógica de operação. Validar no desktop e no CI; sem merge automático.
+
+## UX — limpeza transversal, rodada 2
+- Biblioteca: filtros de origem e família recolhidos por padrão, contador visível de filtros ativos, limpeza explícita, filtros principais com nomes acessíveis. Área de lista flexível com min-height zero. Não altera os critérios de filtragem nem os dados.
+- Viewport: primeira visita abre a paleta recolhida; preferência existente continua respeitada.
+- Ajuda de atalhos: usa Dialog compartilhado para foco e Escape, reduz cabeçalho e remove versão antiga do rodapé. Mantém a lista de comandos original.
+- Commander: não remove indicadores de modo real/teste, estado ou segurança; não modifica operação.
+- PR 29 primeira revisão (8dffe13): duas execuções CI aprovadas. Esta revisão requer nova CI e validação visual; não houve merge/deploy automático.
+
+## Direção visual — industrial / técnica
+Preferência: interface sóbria, grafite e aço, contraste legível, sem emojis decorativos, sem excesso de cores, brilhos ou animações. Usar a cor existente de seleção de modo discreto, preservar cores de miniaturas e indicadores semânticos (avisos, erros, estados reais). Nesta revisão: navegação lateral com ícones estáveis, sem magnificação por mouse, sombras luminosas removidas, busca revela grupos recolhidos e limpa ao fechar, persistência de favoritos tolera dados inválidos; paleta opaca com cantos discretos; biblioteca com seleção neutra, menos ornamentos e sem brilho nas miniaturas. Sem alterar controles operacionais, dados ou renderização da cena. Escopo inicial: editor desktop. CI e revisão visual pendentes; sem merge automático.
+
+## UX — correção de orientação de modelos cenográficos importados
+SiteModelRenderer gravava X/Y/Z mas renderizava apenas Y. Corrigida a conversão para os três eixos. O vínculo do TransformControls usa referência de grupo em estado para também montar quando o modelo já nasce selecionado; a atualização ignora valores não finitos e escala não positiva. Três testes de conversão visual adicionados. Escopo restrito a meshes de cenário importadas, não altera ângulos de lançamento, dispositivos, trajetórias ou comandos reais. CI e teste interativo pendentes.
+
+## Acabamento visual — fumaça no Studio
+A opacidade da fumaça desenhada pelo shader matte não respondia ao ajuste Smoke Opacity. Nesta revisão o controle existente alimenta apenas a composição visual de fumaça da prévia de fogos na timeline: 0 a 0,65 de multiplicador de alpha, com 0,5525 no ajuste padrão 0,85. Não é uma medição de quantidade real de fumaça. As demais partículas, máquinas de efeitos dedicadas, dados, duração, geometria, dispositivos e lógica operacional não foram alterados. Três testes unitários verificam limites e entradas inválidas. A aparência final depende da composição de múltiplas camadas e precisa ser validada visualmente; CI desta revisão pendente.
+
+## Studio — superfície contínua da água
+A superfície sintética anterior mantinha o chão seco mesmo quando waterEnabled habilitava reflexos. Adicionada base visual opaca no nível de água existente, com ondulação somente de cor, sem furos de alpha ou deslocamento de geometria. Evita sobrepor textura de satélite, neblina de chão, logotipo de piso e camada de piso molhado à superfície. O palco SFX e a visualização geográfica permanecem fora dessa substituição. Nenhuma mudança em trajetórias, programação, acionamento ou controle de equipamento. Validação interativa do shader e dos reflexos em navegador pendente.
+## Commander — revisão de apresentação (somente leitura)
+A interface contém indicadores de Dry Run, que devem permanecer quando representam estado efetivo, e quatro indicadores de pontes de rede com estado offline fixo. A presença desses indicadores não comprova conexão com equipamento. Não foram realizadas conexões, comandos de teste, alterações de lógica operacional ou mudanças nos estados de segurança. Verificação física precisa ocorrer em ambiente de bancada autorizado, com saídas desenergizadas e equipe qualificada.
+
+## UX — painéis móveis e transparência de conectividade
+Arraste com captura por identificador, cancelamento seguro, área independente para recolher, navegação por setas, limites de tela e observação de tamanho. Folha móvel com cancelamento de toque, alvos de 44px e rolagem flexível. Três testes de limites adicionados. Commander: quatro indicadores estáticos substituídos por aviso textual de estado não verificado, sem alterar telemetria, comandos, estados operacionais ou avisos. HPR operacional não alterado. CI e teste em navegador pendentes. Próxima fase visual: contraste, estabilidade de partículas luminosas, composição e apresentação do Studio, sem alterar parâmetros reais de equipamento.
+
+## Commander — remoção de cartões demonstrativos
+Retirados das abas overview e systems os cartões de subsistemas com campos simulados/fixos e o resumo agregado de canais e falhas derivado dos mesmos dados. Mantidos TelemetryMini, aviso de integrações não verificadas, indicadores Dry Run e controles/avisos existentes. Não foram alterados protocolos, estado interno dos equipamentos, lógica de acionamento ou conexões. O PR 29 revisão 4705768 teve falha no build por fechamento incorreto do useEffect do painel flutuante; restaurado o cleanup do ResizeObserver/listener e fechamento da função. Nova CI e validação no navegador pendentes.
+
+## Diagnóstico local de disponibilidade Bluetooth
+Adicionada seção independente em Configurações, sem integração com Commander, cues, acionamento, identificação, pareamento ou comunicação com equipamentos. Consulta apenas a disponibilidade nominal do navegador e diferencia contexto inseguro, API ausente, disponibilidade desconhecida e erro. Quatro testes unitários. Nenhuma conexão física foi estabelecida; compatibilidade de terceiros com tomadas Smart Life GLA021J permanece não verificada. Referências: https://developer.mozilla.org/en-US/docs/Web/API/Bluetooth/getAvailability e documentação Tuya CB3S/CB2S. CI e verificação em dispositivos reais pendentes.
+
+## FXK Virtual Devices — laboratório exclusivamente visual
+Seção independente em Configurações com oito lâmpadas ilustrativas, botões que modificam apenas estado React local, histórico limitado a 50 eventos e reinicialização. Modelo puro com cinco testes unitários. Nenhum adaptador de hardware, API de Bluetooth, rede, persistência, barramento, cue ou lógica de acionamento é utilizado. Não é uma console de operação nem um teste de comunicação com equipamento. CI e validação visual pendentes.
+
+## Studio Clean — acabamento visual e modelos de cenário
+Novo preset visual não destrutivo para o ambiente, piso neutro, grade discreta, sem névoa de chão ou fumaça no preset. Novos projetos e reset usam piso neutro; opacidade de fumaça zero no perfil Performance. Presets anteriores continuam disponíveis. Modelos de cenário reutilizam materiais/geometrias GLTF sem clonagem incorreta de arrays, e alteração da URL permite recuperar a tentativa de importação. Proteção contra valores não finitos em bloom com teste. Sem alteração de trajetórias, cues, parâmetros físicos ou controle de equipamentos. CI e inspeção visual pendentes.

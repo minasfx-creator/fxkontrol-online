@@ -211,6 +211,7 @@ export const LensFlareController = React.forwardRef<THREE.Group, {}>(function Le
 // ═══════════════════════════════════════════════════════════════════════
 export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function GroundReflections(_props, _ref) {
   const groundStyle = useSceneStore(st => st.settings.groundStyle);
+  const waterEnabled = useSceneStore(st => st.settings.waterEnabled);
   const meshRef = useRef<THREE.Mesh>(null);
   const uniformsRef = useRef({
     uWetness: { value: 0.3 },
@@ -221,8 +222,8 @@ export const GroundReflections = React.forwardRef<THREE.Mesh, {}>(function Groun
 
   useFrame(({ clock }) => {
     if (!meshRef.current) return;
-    // sfx-stage mode: skip reflection updates entirely (performance optimization)
-    if (groundStyle === 'sfx-stage') {
+    // A dedicated water surface replaces the wet-floor overlay in water scenes.
+    if (groundStyle === 'sfx-stage' || waterEnabled) {
       meshRef.current.visible = false;
       return;
     }
