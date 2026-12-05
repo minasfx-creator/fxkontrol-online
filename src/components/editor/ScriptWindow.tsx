@@ -207,9 +207,10 @@ export default function ScriptWindow() {
 
     const handleMove = (me: MouseEvent) => {
       if (!resizingCol.current) return;
-      const delta = me.clientX - resizingCol.current.startX;
-      const newW = Math.min(1200, Math.max(20, resizingCol.current.startW + delta));
-      setColumnWidths(prev => ({ ...prev, [resizingCol.current!.key]: newW }));
+      const { key: activeKey, startX, startW } = resizingCol.current;
+      const delta = me.clientX - startX;
+      const newW = Math.min(1200, Math.max(20, startW + delta));
+      setColumnWidths(prev => ({ ...prev, [activeKey]: newW }));
     };
 
     const handleUp = () => {
@@ -238,6 +239,12 @@ export default function ScriptWindow() {
   }, []);
 
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [pinRowNumber, setPinRowNumber] = useState(() => {
+    try { return localStorage.getItem('fxk-script-pin-row') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('fxk-script-pin-row', String(pinRowNumber)); } catch { /* preferences unavailable */ }
+  }, [pinRowNumber]);
   const [readableDensity, setReadableDensity] = useState(() => {
     try { return localStorage.getItem('fxk-script-density') === 'comfortable'; } catch { return false; }
   });
@@ -976,6 +983,10 @@ export default function ScriptWindow() {
                 <button type="button" aria-pressed={!readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', !readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(false)}>Compacta</button>
                 <button type="button" aria-pressed={readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(true)}>Confortável</button>
               </div>
+              <label className="flex items-center gap-2 px-2 py-1 text-xs cursor-pointer">
+                <input type="checkbox" checked={pinRowNumber} onChange={e => setPinRowNumber(e.target.checked)} />
+                Fixar número da linha
+              </label>
               <button type="button" className="w-full text-left px-2 py-1 text-xs text-primary hover:bg-accent/30 rounded" onClick={() => setHiddenColumns(new Set())}>Mostrar todas as colunas</button>
               {COLUMN_KEYS.filter(k => k !== 'cue' && k !== 'actions').map(key => (
                 <label
@@ -993,7 +1004,7 @@ export default function ScriptWindow() {
               ))}
               <div className="border-t border-border/30 mt-1 pt-1">
                 <button
-                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); setReadableDensity(false); }}
+                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); setReadableDensity(false); setPinRowNumber(true); }}
                   className="text-[8px] text-primary px-2 py-0.5 w-full text-left hover:bg-accent/30 rounded"
                 >
                   Restaurar layout
@@ -1146,26 +1157,39 @@ export default function ScriptWindow() {
               ] as const).filter(col => isColVisible(col.key)).map(col => (
                 <th
                   key={col.key}
-                  className="px-1 py-1 text-left text-muted-foreground font-medium relative select-none"
+                  className={cn("px-1 py-1 text-left text-muted-foreground font-medium select-none", col.key === 'cue' && pinRowNumber ? "sticky left-0 z-20 bg-surface-1 shadow-[1px_0_0_hsl(var(--border))]" : "relative")}
+                  scope="col"
+                  aria-sort={col.sortable ? (sortField === col.field ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
                   style={{ width: columnWidths[col.key] }}
                 >
                   {col.sortable && col.field ? (
-                    <span
-                      className={cn("cursor-pointer hover:text-foreground transition-colors", sortField === col.field && "text-primary")}
+                    <button
+                      type="button"
+                      className={cn("cursor-pointer text-left hover:text-foreground transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", sortField === col.field && "text-primary")}
                       onClick={() => toggleSort(col.field!)}
                     >
                       {col.label}
                       {sortField === col.field && (
                         <ArrowUpDown className="inline h-2.5 w-2.5 ml-0.5" />
                       )}
-                    </span>
+                    </button>
                   ) : (
                     col.label
                   )}
                   {/* Resize handle */}
-                  <div
-                    className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/40 transition-colors"
+                  <button
+                    type="button"
+                    aria-label={`Redimensionar coluna ${COLUMN_LABELS[col.key]}`}
+                    title="Arraste ou use as setas esquerda/direita"
+                    className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/40 focus-visible:bg-primary/60 transition-colors"
                     onMouseDown={(e) => handleResizeStart(col.key, e)}
+                    onKeyDown={e => {
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const delta = e.key === 'ArrowRight' ? 8 : -8;
+                      setColumnWidths(prev => ({ ...prev, [col.key]: Math.min(1200, Math.max(20, prev[col.key] + delta)) }));
+                    }}
                   />
                 </th>
               ))}
@@ -1196,7 +1220,7 @@ export default function ScriptWindow() {
                 >
                   {/* Cue number */}
                   {isColVisible('cue') && (
-                    <td className="px-0.5 py-0.5 text-center text-muted-foreground/40 text-[8px] font-bold">
+                    <td className={cn("px-0.5 py-0.5 text-center text-[8px] font-bold", pinRowNumber && "sticky left-0 z-[1] bg-surface-1 shadow-[1px_0_0_hsl(var(--border))]", isSelected ? "text-primary" : "text-muted-foreground")}>
                       Q{rowIdx + 1}
                     </td>
                   )}
