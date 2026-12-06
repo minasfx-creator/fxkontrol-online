@@ -302,6 +302,23 @@ function Index() {
         {activePanel === 'properties' && <PropertiesPanel />}
         {activePanel === 'fountains' && <FountainPanel onClose={() => setActivePanel(null)} />}
         {activePanel === 'script' && <ScriptWindow />}
+        {activePanel === 'swarmgpt-status' && (
+          <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 pt-9" aria-label="Status do SwarmGPT">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
+              <h2 className="text-sm font-semibold">SwarmGPT</h2>
+            </div>
+            <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">Módulo em recuperação — indisponível para execução.</p>
+            <p className="text-xs text-muted-foreground">As versões 2.0 e 3.0 estão presentes no repositório, mas a integração ainda não foi validada.</p>
+            <dl className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2"><dt>Arquivos V2 / V3</dt><dd>Localizados</dd></div>
+              <div className="flex justify-between gap-2"><dt>Dependências</dt><dd>Em revisão</dd></div>
+              <div className="flex justify-between gap-2"><dt>Integração funcional</dt><dd>Pendente</dd></div>
+            </dl>
+            <a className="text-xs text-primary underline" href="https://github.com/minasfx-creator/fxkontrol-online/pull/111" target="_blank" rel="noopener noreferrer">Acompanhar recuperação no GitHub</a>
+            <p className="text-xs text-muted-foreground">Este painel é apenas informativo. Não gera nem executa programação e não altera o projeto.</p>
+          </section>
+        )}
         {activePanel === 'waypoints' && <WaypointEditor onClose={() => setActivePanel(null)} />}
         {activePanel === 'effects' && <EffectEditor onClose={() => setActivePanel(null)} />}
         {activePanel === 'wind' && <WindCameraPanel />}
