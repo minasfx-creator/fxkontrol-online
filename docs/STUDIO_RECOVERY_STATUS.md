@@ -12,12 +12,12 @@ All six PRs were open and unmerged at inspection. Their original head CI workflo
 | #109 | Missing position reference warning and selection cleanup | bbf69d0 |
 | #110 | Expandable timeline workspace | 07e460a |
 
-PR #110 additionally received presentation-only ruler and zoom-control styling at fb2f4b8; new CI is required.
+PR #110 received presentation-only ruler and zoom-control styling at fb2f4b8 (CI succeeded), followed by sticky ruler header at 1a9d847 (CI/browser verification required).
 
 #109 does not resolve orphaned simulation effects. Do not treat its warning as a validated repair or automatically delete associated project records.
 
 ## SwarmGPT visibility
-The source tree contains SwarmGPT 2.0/3.0 module entry points and agent/pipeline files. The inspected PanelTabBar and Index desktop shell have no SwarmGPT entry. The existing scripts/local-import-baseline.json records 14 unresolved SwarmGPT references, including validation, compiler, core and advanced dependencies. See docs/CI_BASELINE.md. This is a recorded baseline, not a fresh exhaustive import scan.
+The source tree contains SwarmGPT 2.0/3.0 module entry points and agent/pipeline files. The original main-branch PanelTabBar and Index desktop shell had no SwarmGPT entry. PR #111 now adds an explicitly informational status entry and read-only panel (1675160, 8fe2a7d); no runtime module imports or execution controls are exposed. This is not restoration of the generation pipeline. The existing scripts/local-import-baseline.json records 14 unresolved SwarmGPT references, including validation, compiler, core and advanced dependencies. See docs/CI_BASELINE.md. This is a recorded baseline, not a fresh exhaustive import scan.
 
 Keep the incomplete module inactive. Before any integration, establish provenance, reconcile the dependency inventory, verify the isolated visual-only interface and obtain a separate review of the operational boundary. Do not expose an apparently functional generation or execution control until verified.
 
