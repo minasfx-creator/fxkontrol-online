@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useCallback, useEffect, Component, type ReactNode, type ErrorInfo } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useRef, Component, type ReactNode, type ErrorInfo } from 'react';
 import { commandBus } from '@/core/command/CommandBus';
 import { useSearchParams } from 'react-router-dom';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -6,7 +6,7 @@ import { useUndoKeyboard } from '@/hooks/useUndoKeyboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useEditorKeyboardShortcuts } from '@/hooks/useEditorKeyboardShortcuts';
 import { useViewportDrop } from '@/hooks/useViewportDrop';
-import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X } from 'lucide-react';
+import { Upload, ChevronDown, Sparkles, Paintbrush, Cog, X, Maximize2, Minimize2 } from 'lucide-react';
 import ViewportNavControls from '@/components/editor/ViewportNavControls';
 import { useDisplayStore } from '@/store/useDisplayStore';
 import PanelTabBar, { PANEL_SECTIONS, type PanelId } from '@/components/editor/PanelTabBar';
@@ -199,6 +199,38 @@ function Index() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [remoteMode, setRemoteMode] = useState<'cloud' | 'wifi-auto'>('cloud');
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
+  const [timelineHeight, setTimelineHeight] = useState(() => {
+    try {
+      const raw = localStorage.getItem('fxk-timeline-height');
+      const value = raw === null ? 25 : Number(raw);
+      return Number.isFinite(value) ? Math.min(100, Math.max(20, value)) : 25;
+    } catch { return 25; }
+  });
+  const [timelineResizing, setTimelineResizing] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const resizePointer = useRef<number | null>(null);
+  const restoreTimelineHeight = useRef(timelineHeight < 100 ? timelineHeight : 25);
+  const timelineMaximized = !timelineCollapsed && timelineHeight === 100;
+  const timelinePanelHeight = timelineCollapsed ? '32px' : `min(${timelineHeight}%, calc(100% - 56px))`;
+  useEffect(() => {
+    if (timelineResizing) return;
+    try { localStorage.setItem('fxk-timeline-height', String(timelineHeight)); } catch { /* preferences unavailable */ }
+  }, [timelineHeight, timelineResizing]);
+  const updateTimelineHeight = (clientY: number) => {
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 56) return;
+    const next = clientY <= rect.top + 56 ? 100 : Math.min(100, Math.max(20, (rect.bottom - clientY) / rect.height * 100));
+    setTimelineHeight(next);
+    if (next < 100) restoreTimelineHeight.current = next;
+  };
+  const toggleTimelineMaximize = () => {
+    if (timelineMaximized) setTimelineHeight(restoreTimelineHeight.current);
+    else {
+      if (timelineHeight < 100) restoreTimelineHeight.current = timelineHeight;
+      setTimelineHeight(100);
+      setTimelineCollapsed(false);
+    }
+  };
   const [viewportMaximized, setViewportMaximized] = useState(false);
   const [leftDockOpen, setLeftDockOpen] = useState<string | null>(null);
   const [showMobileWelcome, setShowMobileWelcome] = useState(() => {
@@ -457,7 +489,7 @@ function Index() {
 
   // ═══ DESKTOP LAYOUT — Full Immersive Viewport ═══
   return (
-    <div className="absolute inset-0 overflow-hidden bg-background">
+    <div ref={workspaceRef} className="absolute inset-0 overflow-hidden bg-background">
       <EngineProvider />
       {/* ─── Layer 0: Full-screen 3D Canvas ────────────── */}
       <div
@@ -495,7 +527,7 @@ function Index() {
 
       {/* ─── Layer 2: Right Dock (icon bar, z-40) ──── */}
       {!viewportMaximized && (
-        <div className="absolute top-14 right-0 z-40" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
+        <div className="absolute top-14 right-0 z-40" style={{ bottom: timelinePanelHeight, transition: timelineResizing ? 'none' : 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
           <PanelTabBar activePanel={activePanel} onTogglePanel={handleTogglePanel} />
         </div>
       )}
@@ -505,8 +537,8 @@ function Index() {
         <div
           className="absolute top-14 right-[52px] z-40 w-[420px] max-w-[40vw]"
           style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+            bottom: timelinePanelHeight,
+            transition: timelineResizing ? 'none' : 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
             background: 'hsl(var(--background) / 0.90)',
             backdropFilter: 'blur(16px) saturate(1.4)',
             borderLeft: '1px solid hsl(var(--border) / 0.3)',
@@ -528,7 +560,7 @@ function Index() {
 
       {/* ─── Layer 4: Left Dock (z-40, icons only) ─── */}
       {!viewportMaximized && (
-        <div className="absolute top-14 left-0 z-40 w-[44px] flex flex-col items-center py-2 gap-1" style={{ bottom: timelineCollapsed ? '32px' : '25vh', transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)', background: 'hsl(var(--background) / 0.50)', backdropFilter: 'blur(8px)', borderRight: '1px solid hsl(var(--border) / 0.2)' }}>
+        <div className="absolute top-14 left-0 z-40 w-[44px] flex flex-col items-center py-2 gap-1" style={{ bottom: timelinePanelHeight, transition: timelineResizing ? 'none' : 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)', background: 'hsl(var(--background) / 0.50)', backdropFilter: 'blur(8px)', borderRight: '1px solid hsl(var(--border) / 0.2)' }}>
           {[
             { id: 'effects', icon: Sparkles, label: 'Effects' },
             { id: 'scene', icon: Paintbrush, label: 'Scene' },
@@ -554,8 +586,8 @@ function Index() {
         <div
           className="absolute top-14 left-[44px] z-40 w-[280px]"
           style={{
-            bottom: timelineCollapsed ? '32px' : '25vh',
-            transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+            bottom: timelinePanelHeight,
+            transition: timelineResizing ? 'none' : 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
             background: 'hsl(var(--background) / 0.92)',
             backdropFilter: 'blur(16px) saturate(1.4)',
             borderRight: '1px solid hsl(var(--border) / 0.3)',
@@ -582,27 +614,67 @@ function Index() {
 
       {/* ─── Layer 7: Timeline (Bottom, full width) ── */}
       <div
-        className="absolute bottom-0 left-0 right-0 z-30"
+        className="absolute bottom-0 left-0 right-0 z-[45] flex flex-col"
         style={{
-          height: viewportMaximized ? '0px' : timelineCollapsed ? '32px' : '25vh',
+          height: viewportMaximized ? '0px' : timelinePanelHeight,
           background: 'hsl(var(--background) / 0.90)',
           backdropFilter: 'blur(12px)',
           borderTop: viewportMaximized ? 'none' : '1px solid hsl(var(--border) / 0.3)',
-          transition: 'height 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: timelineResizing ? 'none' : 'height 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
           overflow: 'hidden',
         }}
       >
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
-          <button
-            onClick={() => setTimelineCollapsed(!timelineCollapsed)}
-            className="flex items-center gap-1 px-3 h-6 rounded-t-lg bg-muted/90 border border-border/30 border-b-0 text-muted-foreground hover:text-foreground transition-all backdrop-blur-sm"
-            title={timelineCollapsed ? 'Expandir Timeline' : 'Recolher Timeline'}
-          >
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${timelineCollapsed ? 'rotate-180' : ''}`} />
-            <span className="text-[9px] font-semibold uppercase tracking-wider">Timeline</span>
-          </button>
-        </div>
-        {!timelineCollapsed && <Timeline />}
+        {!viewportMaximized && (
+          <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/30 bg-card px-2">
+            <button type="button" aria-expanded={!timelineCollapsed}
+              onClick={() => setTimelineCollapsed(value => !value)}
+              className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              title={timelineCollapsed ? 'Expandir Timeline' : 'Recolher Timeline'}>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${timelineCollapsed ? 'rotate-180' : ''}`} />
+              Timeline
+            </button>
+            <div role="separator" tabIndex={0} aria-label="Altura da timeline" aria-orientation="horizontal"
+              aria-valuemin={20} aria-valuemax={100} aria-valuenow={Math.round(timelineHeight)}
+              title="Arraste para cima ou para baixo; duplo clique para maximizar"
+              className="flex h-full min-w-0 flex-1 cursor-ns-resize touch-none select-none items-center justify-center hover:bg-primary/10 focus-visible:outline focus-visible:outline-primary"
+              onPointerDown={event => {
+                if (event.button !== 0 || resizePointer.current !== null) return;
+                event.preventDefault();
+                resizePointer.current = event.pointerId;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                setTimelineCollapsed(false);
+                setTimelineResizing(true);
+              }}
+              onPointerMove={event => { if (resizePointer.current === event.pointerId) updateTimelineHeight(event.clientY); }}
+              onPointerUp={event => {
+                if (resizePointer.current !== event.pointerId) return;
+                resizePointer.current = null;
+                setTimelineResizing(false);
+              }}
+              onPointerCancel={() => { resizePointer.current = null; setTimelineResizing(false); }}
+              onLostPointerCapture={() => { resizePointer.current = null; setTimelineResizing(false); }}
+              onDoubleClick={toggleTimelineMaximize}
+              onKeyDown={event => {
+                if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setTimelineCollapsed(false);
+                const next = event.key === 'Home' ? 20 : event.key === 'End' ? 100 : Math.max(20, Math.min(100, timelineHeight + (event.key === 'ArrowUp' ? 5 : -5)));
+                setTimelineHeight(next);
+                if (next < 100) restoreTimelineHeight.current = next;
+              }}>
+              <span className="h-1 w-12 rounded-full bg-muted-foreground/40" />
+            </div>
+            <button type="button" aria-label={timelineMaximized ? 'Restaurar altura da timeline' : 'Maximizar timeline'}
+              title={timelineMaximized ? 'Restaurar altura' : 'Maximizar timeline'}
+              onClick={toggleTimelineMaximize} className="flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+              {timelineMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              {timelineMaximized ? 'Restaurar' : 'Maximizar'}
+            </button>
+          </div>
+        )}
+        {!timelineCollapsed && !viewportMaximized && <div className="min-h-0 flex-1 overflow-hidden"><Timeline /></div>}
+
       </div>
 
       {/* ─── Layer 8: GeoLocationSetup (Top-Center) ── */}
