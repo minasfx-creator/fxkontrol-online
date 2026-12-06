@@ -54,8 +54,16 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [librarySearch, setLibrarySearch] = useState('');
+  const [sceneSearch, setSceneSearch] = useState('');
+  const [sceneFilter, setSceneFilter] = useState<'all' | 'visible' | 'hidden'>('all');
   const dirInputRef = useRef<HTMLInputElement>(null);
   const siteModels = useSceneStore((s) => s.siteModels);
+  const normalizeName = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const sceneTokens = normalizeName(sceneSearch.trim()).split(/\s+/).filter(Boolean);
+  const filteredSceneModels = siteModels.filter(model =>
+    sceneTokens.every(token => normalizeName(model.name).includes(token)) &&
+    (sceneFilter === 'all' || model.visible === (sceneFilter === 'visible'))
+  );
   const { assets: libraryAssets, loading: libraryLoading, saveToLibrary, deleteFromLibrary, downloadAsset, fetchAssets } = useMyLibrary();
 
   const handleSearch = useCallback(async (source?: SourceType) => {
@@ -389,9 +397,21 @@ export default function AssetMarketplaceBrowser({ open, onOpenChange }: AssetMar
         {/* Imported Site Models Panel */}
         {siteModels.length > 0 && (
           <div className="border-t border-border/10 px-6 py-3 max-h-[min(35vh,320px)] overflow-y-auto">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Modelos importados na cena · {siteModels.length}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Modelos importados · {filteredSceneModels.length}/{siteModels.length}</p>
+              <span className="text-[10px] text-muted-foreground">{siteModels.filter(model => model.visible).length} visíveis</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <input type="search" value={sceneSearch} onChange={e => setSceneSearch(e.target.value)} aria-label="Buscar modelos importados" placeholder="Buscar na cena…" className="min-w-0 flex-1 rounded-md border border-border/40 bg-surface-0 px-2 py-1.5 text-xs" />
+              <div className="flex gap-1" role="group" aria-label="Filtrar visibilidade dos modelos">
+                {([{id: "all", label: "Todos"}, {id: "visible", label: "Visíveis"}, {id: "hidden", label: "Ocultos"}] as const).map(filter => (
+                  <Button key={filter.id} type="button" variant={sceneFilter === filter.id ? "secondary" : "ghost"} size="sm" className="h-7 px-2 text-[10px]" aria-pressed={sceneFilter === filter.id} onClick={() => setSceneFilter(filter.id)}>{filter.label}</Button>
+                ))}
+              </div>
+            </div>
             <div className="space-y-2">
-              {siteModels.map(model => (
+              {filteredSceneModels.length === 0 && <p role="status" className="py-3 text-center text-xs text-muted-foreground">Nenhum modelo encontrado. <button type="button" className="text-primary underline" onClick={() => { setSceneSearch(""); setSceneFilter("all"); }}>Limpar filtros</button></p>}
+              {filteredSceneModels.map(model => (
                 <SiteModelControl key={model.id} model={model} />
               ))}
             </div>
