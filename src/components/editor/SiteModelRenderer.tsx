@@ -29,18 +29,31 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
 
   const cloned = useMemo(() => {
     const c = scene.clone(true);
+    const materials = new Map<THREE.Material, THREE.Material>();
+    const cloneMaterial = (source: THREE.Material) => {
+      const existing = materials.get(source);
+      if (existing) return existing;
+      const copy = source.clone();
+      materials.set(source, copy);
+      return copy;
+    };
     c.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
         if (mesh.material) {
           mesh.material = Array.isArray(mesh.material)
-            ? mesh.material.map(material => material.clone())
-            : mesh.material.clone();
+            ? mesh.material.map(cloneMaterial)
+            : cloneMaterial(mesh.material);
         }
       }
     });
-    return c;
+    return { object: c, materials: [...materials.values()] };
   }, [scene]);
+
+  useEffect(() => {
+    // Only release our own material copies, not cached GLTF textures or geometry.
+    return () => cloned.materials.forEach(material => material.dispose());
+  }, [cloned]);
 
   const handleObjectChange = useCallback(() => {
     if (!groupRef.current) return;
@@ -87,7 +100,7 @@ function LoadedModel({ model, isSelected }: { model: SiteModel; isSelected: bool
         onClick={handleClick}
         onPointerDown={handleClick}
       >
-        <primitive object={cloned} />
+        <primitive object={cloned.object} />
       </group>
       {isSelected && groupRef.current && (
         <TransformControls
@@ -112,12 +125,14 @@ export default function SiteModelRenderer() {
   if (!siteModels || siteModels.length === 0) return null;
 
   return (
-    <Suspense fallback={null}>
+    <>
       {siteModels.filter((m) => isValidModelUrl(m.url)).map((model) => (
-        <ModelErrorBoundary key={model.id} modelName={model.name}>
-          <LoadedModel model={model} isSelected={model.id === selectedId} />
+        <ModelErrorBoundary key={`${model.id}:${model.url}`} modelName={model.name}>
+          <Suspense fallback={null}>
+            <LoadedModel model={model} isSelected={model.id === selectedId} />
+          </Suspense>
         </ModelErrorBoundary>
       ))}
-    </Suspense>
+    </>
   );
 }
