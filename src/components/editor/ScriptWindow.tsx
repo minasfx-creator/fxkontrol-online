@@ -148,10 +148,26 @@ export default function ScriptWindow() {
     angles: 28, dP: 36, dR: 36, dur: 36, cost: 36, chain: 48, notes: 100, actions: 36,
   };
 
+  const COLUMN_LABELS: Record<ColumnKey, string> = {
+    cue: 'Linha', icon: 'Ícone', eventTime: 'Event Time', effectTime: 'Effect Time',
+    pft: 'PFT', size: 'Tamanho', type: 'Tipo', description: 'Descrição',
+    position: 'Posição', pan: 'Pan', tilt: 'Tilt', spin: 'Spin', angles: 'Ângulos',
+    dP: 'dP', dR: 'dR', dur: 'Duração', cost: 'Custo', chain: 'Grupo',
+    notes: 'Observações', actions: 'Ações',
+  };
+
   const [columnWidths, setColumnWidths] = useState<Record<ColumnKey, number>>(() => {
     try {
       const saved = localStorage.getItem('fxk-script-col-widths');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const widths = { ...DEFAULT_WIDTHS };
+        for (const key of COLUMN_KEYS) {
+          const value = parsed?.[key];
+          if (typeof value === 'number' && Number.isFinite(value)) widths[key] = Math.min(1200, Math.max(20, value));
+        }
+        return widths;
+      }
     } catch {}
     return { ...DEFAULT_WIDTHS };
   });
@@ -159,42 +175,55 @@ export default function ScriptWindow() {
   const [hiddenColumns, setHiddenColumns] = useState<Set<ColumnKey>>(() => {
     try {
       const saved = localStorage.getItem('fxk-script-hidden-cols');
-      if (saved) return new Set(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return new Set<ColumnKey>(COLUMN_KEYS.filter(key => key !== 'cue' && key !== 'actions' && parsed.includes(key)));
+      }
     } catch {}
     return new Set<ColumnKey>();
   });
 
   // Persist column widths
   useEffect(() => {
-    localStorage.setItem('fxk-script-col-widths', JSON.stringify(columnWidths));
+    try { localStorage.setItem('fxk-script-col-widths', JSON.stringify(columnWidths)); } catch { /* preferences unavailable */ }
   }, [columnWidths]);
 
   useEffect(() => {
-    localStorage.setItem('fxk-script-hidden-cols', JSON.stringify([...hiddenColumns]));
+    try { localStorage.setItem('fxk-script-hidden-cols', JSON.stringify([...hiddenColumns])); } catch { /* preferences unavailable */ }
   }, [hiddenColumns]);
 
   // Column resize drag handler
   const resizingCol = useRef<{ key: ColumnKey; startX: number; startW: number } | null>(null);
 
+  const resizeCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => resizeCleanup.current?.(), []);
+
   const handleResizeStart = useCallback((key: ColumnKey, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    resizeCleanup.current?.();
+    const previousCursor = document.body.style.cursor;
     resizingCol.current = { key, startX: e.clientX, startW: columnWidths[key] };
 
     const handleMove = (me: MouseEvent) => {
       if (!resizingCol.current) return;
-      const delta = me.clientX - resizingCol.current.startX;
-      const newW = Math.max(20, resizingCol.current.startW + delta);
-      setColumnWidths(prev => ({ ...prev, [resizingCol.current!.key]: newW }));
+      const { key: activeKey, startX, startW } = resizingCol.current;
+      const delta = me.clientX - startX;
+      const newW = Math.min(1200, Math.max(20, startW + delta));
+      setColumnWidths(prev => ({ ...prev, [activeKey]: newW }));
     };
 
     const handleUp = () => {
       resizingCol.current = null;
       document.removeEventListener('mousemove', handleMove);
       document.removeEventListener('mouseup', handleUp);
-      document.body.style.cursor = '';
+      window.removeEventListener('blur', handleUp);
+      document.body.style.cursor = previousCursor;
+      resizeCleanup.current = null;
     };
 
+    resizeCleanup.current = handleUp;
+    window.addEventListener('blur', handleUp);
     document.body.style.cursor = 'col-resize';
     document.addEventListener('mousemove', handleMove);
     document.addEventListener('mouseup', handleUp);
@@ -210,6 +239,39 @@ export default function ScriptWindow() {
   }, []);
 
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [pinRowNumber, setPinRowNumber] = useState(() => {
+    try { return localStorage.getItem('fxk-script-pin-row') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('fxk-script-pin-row', String(pinRowNumber)); } catch { /* preferences unavailable */ }
+  }, [pinRowNumber]);
+  const [readableDensity, setReadableDensity] = useState(() => {
+    try { return localStorage.getItem('fxk-script-density') === 'comfortable'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('fxk-script-density', readableDensity ? 'comfortable' : 'compact'); } catch { /* preferences unavailable */ }
+  }, [readableDensity]);
+  const columnMenuRef = useRef<HTMLDivElement>(null);
+  const columnMenuButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showColumnMenu) return;
+    const onOutside = (event: PointerEvent) => {
+      if (!columnMenuRef.current?.contains(event.target as Node)) setShowColumnMenu(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && columnMenuRef.current?.contains(document.activeElement)) {
+        event.stopPropagation();
+        setShowColumnMenu(false);
+        columnMenuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showColumnMenu]);
 
   const isColVisible = (key: ColumnKey) => !hiddenColumns.has(key);
   const colW = (key: ColumnKey) => isColVisible(key) ? columnWidths[key] : 0;
@@ -903,20 +965,33 @@ export default function ScriptWindow() {
         )}
 
         {/* Column visibility toggle */}
-        <div className="relative ml-auto">
+        <div ref={columnMenuRef} className="relative ml-auto">
           <button
+            ref={columnMenuButtonRef}
             onClick={() => setShowColumnMenu(!showColumnMenu)}
             className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-muted-foreground hover:text-foreground transition-colors"
-            title="Show/hide columns"
+            type="button"
+            aria-expanded={showColumnMenu}
+            title="Mostrar ou ocultar colunas"
           >
-            Cols ▾
+            Colunas ({COLUMN_KEYS.length - hiddenColumns.size}/{COLUMN_KEYS.length}) ▾
           </button>
           {showColumnMenu && (
-            <div className="absolute right-0 top-full mt-1 z-50 min-w-[140px] max-h-[240px] overflow-y-auto rounded-md border border-border/60 bg-popover/95 p-1 shadow-lg backdrop-blur-sm">
+            <div className="absolute right-0 top-full mt-1 z-50 min-w-[220px] max-h-[320px] overflow-y-auto rounded-md border border-border/60 bg-popover/95 p-1 shadow-lg backdrop-blur-sm">
+              <div className="px-2 py-1 text-xs font-semibold">Visualização</div>
+              <div className="flex gap-1 px-1 pb-2 border-b border-border/30">
+                <button type="button" aria-pressed={!readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', !readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(false)}>Compacta</button>
+                <button type="button" aria-pressed={readableDensity} className={cn('flex-1 rounded px-2 py-1 text-xs', readableDensity && 'bg-primary/15 text-primary')} onClick={() => setReadableDensity(true)}>Confortável</button>
+              </div>
+              <label className="flex items-center gap-2 px-2 py-1 text-xs cursor-pointer">
+                <input type="checkbox" checked={pinRowNumber} onChange={e => setPinRowNumber(e.target.checked)} />
+                Fixar número da linha
+              </label>
+              <button type="button" className="w-full text-left px-2 py-1 text-xs text-primary hover:bg-accent/30 rounded" onClick={() => setHiddenColumns(new Set())}>Mostrar todas as colunas</button>
               {COLUMN_KEYS.filter(k => k !== 'cue' && k !== 'actions').map(key => (
                 <label
                   key={key}
-                  className="flex items-center gap-1.5 px-2 py-0.5 text-[9px] hover:bg-accent/30 rounded cursor-pointer"
+                  className="flex items-center gap-1.5 px-2 py-1 text-xs hover:bg-accent/30 rounded cursor-pointer"
                 >
                   <input
                     type="checkbox"
@@ -924,15 +999,15 @@ export default function ScriptWindow() {
                     onChange={() => toggleColumnVisibility(key)}
                     className="w-3 h-3"
                   />
-                  <span className="capitalize">{key}</span>
+                  <span>{COLUMN_LABELS[key]}</span>
                 </label>
               ))}
               <div className="border-t border-border/30 mt-1 pt-1">
                 <button
-                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); }}
+                  onClick={() => { setColumnWidths({ ...DEFAULT_WIDTHS }); setHiddenColumns(new Set()); setReadableDensity(false); setPinRowNumber(true); }}
                   className="text-[8px] text-primary px-2 py-0.5 w-full text-left hover:bg-accent/30 rounded"
                 >
-                  Reset All
+                  Restaurar layout
                 </button>
               </div>
             </div>
@@ -1052,7 +1127,7 @@ export default function ScriptWindow() {
 
       {/* Table */}
       <div className="flex-1 overflow-auto" ref={tableRef}>
-        <table className="text-[9px] font-mono-code border-collapse" style={{ minWidth: '600px', tableLayout: 'fixed', width: Object.entries(columnWidths).filter(([k]) => isColVisible(k as ColumnKey)).reduce((s, [, w]) => s + w, 0) }}>
+        <table className={cn("font-mono-code border-collapse", readableDensity ? "text-xs [&_td]:py-2 [&_th]:py-2" : "text-[9px]")} style={{ minWidth: '600px', tableLayout: 'fixed', width: Object.entries(columnWidths).filter(([k]) => isColVisible(k as ColumnKey)).reduce((s, [, w]) => s + w, 0) }}>
           <colgroup>
             {COLUMN_KEYS.map(key => isColVisible(key) ? <col key={key} style={{ width: columnWidths[key] }} /> : null)}
           </colgroup>
@@ -1082,26 +1157,39 @@ export default function ScriptWindow() {
               ] as const).filter(col => isColVisible(col.key)).map(col => (
                 <th
                   key={col.key}
-                  className="px-1 py-1 text-left text-muted-foreground font-medium relative select-none"
+                  className={cn("px-1 py-1 text-left text-muted-foreground font-medium select-none", col.key === 'cue' && pinRowNumber ? "sticky left-0 z-20 bg-surface-1 shadow-[1px_0_0_hsl(var(--border))]" : "relative")}
+                  scope="col"
+                  aria-sort={col.sortable ? (sortField === col.field ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
                   style={{ width: columnWidths[col.key] }}
                 >
                   {col.sortable && col.field ? (
-                    <span
-                      className={cn("cursor-pointer hover:text-foreground transition-colors", sortField === col.field && "text-primary")}
+                    <button
+                      type="button"
+                      className={cn("cursor-pointer text-left hover:text-foreground transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", sortField === col.field && "text-primary")}
                       onClick={() => toggleSort(col.field!)}
                     >
                       {col.label}
                       {sortField === col.field && (
                         <ArrowUpDown className="inline h-2.5 w-2.5 ml-0.5" />
                       )}
-                    </span>
+                    </button>
                   ) : (
                     col.label
                   )}
                   {/* Resize handle */}
-                  <div
-                    className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/40 transition-colors"
+                  <button
+                    type="button"
+                    aria-label={`Redimensionar coluna ${COLUMN_LABELS[col.key]}`}
+                    title="Arraste ou use as setas esquerda/direita"
+                    className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/40 focus-visible:bg-primary/60 transition-colors"
                     onMouseDown={(e) => handleResizeStart(col.key, e)}
+                    onKeyDown={e => {
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const delta = e.key === 'ArrowRight' ? 8 : -8;
+                      setColumnWidths(prev => ({ ...prev, [col.key]: Math.min(1200, Math.max(20, prev[col.key] + delta)) }));
+                    }}
                   />
                 </th>
               ))}
@@ -1132,7 +1220,7 @@ export default function ScriptWindow() {
                 >
                   {/* Cue number */}
                   {isColVisible('cue') && (
-                    <td className="px-0.5 py-0.5 text-center text-muted-foreground/40 text-[8px] font-bold">
+                    <td className={cn("px-0.5 py-0.5 text-center text-[8px] font-bold", pinRowNumber && "sticky left-0 z-[1] bg-surface-1 shadow-[1px_0_0_hsl(var(--border))]", isSelected ? "text-primary" : "text-muted-foreground")}>
                       Q{rowIdx + 1}
                     </td>
                   )}
