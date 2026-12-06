@@ -102,13 +102,17 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [favorites, setFavorites] = useState<PanelId[]>(() => {
-    try { return JSON.parse(localStorage.getItem('fxk-panel-favorites') || '[]'); } catch { return []; }
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('fxk-panel-favorites') || '[]');
+      const known = PANEL_SECTIONS.flatMap(section => section.items.map(item => item.id));
+      return Array.isArray(stored) ? [...new Set(known.filter(id => stored.includes(id)))] : [];
+    } catch { return []; }
   });
 
   const toggleFavorite = useCallback((id: PanelId) => {
     setFavorites(prev => {
       const next = prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id];
-      localStorage.setItem('fxk-panel-favorites', JSON.stringify(next));
+      try { localStorage.setItem('fxk-panel-favorites', JSON.stringify(next)); } catch { /* preferences unavailable */ }
       return next;
     });
   }, []);
@@ -118,10 +122,11 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
 
   const filteredSections = useMemo(() => {
     if (!searchQuery.trim()) return PANEL_SECTIONS;
-    const q = searchQuery.toLowerCase();
+    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const tokens = normalize(searchQuery.trim()).split(/\s+/);
     return PANEL_SECTIONS.map(s => ({
       ...s,
-      items: s.items.filter(i => i.label.toLowerCase().includes(q) || i.id.toLowerCase().includes(q)),
+      items: s.items.filter(i => tokens.every(token => normalize(`${i.label} ${i.id} ${s.title}`).includes(token))),
     })).filter(s => s.items.length > 0);
   }, [searchQuery]);
 
@@ -152,7 +157,10 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
         {/* Search toggle */}
         <div className="flex items-center justify-center py-1.5 border-b border-border/8">
           <button
-            onClick={() => setSearchOpen(!searchOpen)}
+            type="button"
+            aria-label="Buscar painéis"
+            aria-expanded={searchOpen}
+            onClick={() => { if (searchOpen) setSearchQuery(''); setSearchOpen(!searchOpen); }}
             className={cn("w-8 h-8 flex items-center justify-center rounded-lg transition-colors", searchOpen ? "bg-primary/12 text-primary" : "text-muted-foreground/40 hover:text-muted-foreground/70")}
           >
             <Search className="w-3.5 h-3.5" />
@@ -163,6 +171,8 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
             <input
               type="text"
               placeholder="..."
+              aria-label="Buscar por nome ou categoria"
+              onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setSearchQuery(''); setSearchOpen(false); } }}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               autoFocus
@@ -178,6 +188,9 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
               <Tooltip key={id}>
                 <TooltipTrigger asChild>
                   <button
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={activePanel === id}
                     onClick={() => onTogglePanel(id)}
                     className={cn(
                       "w-9 h-9 flex items-center justify-center rounded-xl relative transition-colors duration-150",
@@ -205,8 +218,9 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
           >
+            {filteredSections.length === 0 && <div role="status" className="px-1 py-2 text-center text-[9px] text-muted-foreground">Sem resultados</div>}
             {filteredSections.map((section, si) => {
-              const isCollapsed = collapsedSections.has(section.title);
+              const isCollapsed = !searchQuery.trim() && collapsedSections.has(section.title);
               const hasActive = section.items.some(i => i.id === activePanel);
               const SectionIcon = section.icon;
 
@@ -216,6 +230,9 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
+                        type="button"
+                        aria-label={section.title}
+                        aria-expanded={!isCollapsed}
                         onClick={() => toggleSection(section.title)}
                         className={cn(
                           "w-full flex items-center justify-center py-2.5 transition-all relative group",
@@ -268,7 +285,10 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
                                 ref={el => {
                                   buttonRefs.current[capturedIdx] = el;
                                 }}
-                                onClick={() => onTogglePanel(id)}
+                                type="button"
+                    aria-label={label}
+                    aria-pressed={activePanel === id}
+                    onClick={() => onTogglePanel(id)}
                                 style={{
                                   transform: `scale(${scale})`,
                                   transition: 'transform 0.12s cubic-bezier(0.25, 0.1, 0.25, 1)',
@@ -291,6 +311,9 @@ export default function PanelTabBar({ activePanel, onTogglePanel }: PanelTabBarP
                               <div className="flex items-center gap-2">
                                 <span>{label}{shortcut ? ` (${shortcut})` : ''}</span>
                                 <button
+                                  type="button"
+                                  aria-label={favorites.includes(id) ? `Remover ${label} dos favoritos` : `Favoritar ${label}`}
+                                  aria-pressed={favorites.includes(id)}
                                   onClick={(e) => { e.stopPropagation(); toggleFavorite(id); }}
                                   className={cn("w-3 h-3 transition-colors", favorites.includes(id) ? "text-[hsl(var(--fxk-gold))]" : "text-muted-foreground/30 hover:text-[hsl(var(--fxk-gold))]")}
                                 >
