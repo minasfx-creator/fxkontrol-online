@@ -272,10 +272,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   updatePosition: (id, updates) => set((s) => ({
     positions: s.positions.map((p) => p.id === id ? { ...p, ...updates } : p),
   })),
-  removePosition: (id) => set((s) => ({
-    positions: s.positions.filter((p) => p.id !== id),
-    selectedPositionId: s.selectedPositionId === id ? null : s.selectedPositionId,
-  })),
+  removePosition: (id) => set((s) => {
+    const remainingSelection = s.selectedPositionIds.filter(selectedId => selectedId !== id);
+    return {
+      positions: s.positions.filter(p => p.id !== id),
+      selectedPositionIds: remainingSelection,
+      selectedPositionId: s.selectedPositionId === id ? (remainingSelection[remainingSelection.length - 1] ?? null) : s.selectedPositionId,
+    };
+  }),
   selectPosition: (id) => set({ selectedPositionId: id, selectedPositionIds: id ? [id] : [] }),
   togglePositionSelection: (id) => set((s) => {
     const ids = s.selectedPositionIds.includes(id)

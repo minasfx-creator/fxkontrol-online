@@ -1622,6 +1622,26 @@ function ActiveBurstScanDriver() {
   return null;
 }
 
+/** Surface stale references without concealing or mutating project events. */
+function MissingScenePositionsNotice() {
+  const positions = useProjectStore(s => s.positions);
+  const items = useProjectStore(s => s.timelineItems);
+  const affected = useMemo(() => {
+    const known = new Set(positions.map(p => p.id));
+    return items.filter(item => {
+      const refs = [item.positionId, ...(item.positionIds ?? [])];
+      return refs.some(id => !!id && !known.has(id));
+    }).length;
+  }, [positions, items]);
+  if (!affected) return null;
+  return (
+    <div role="alert" className="absolute left-1/2 top-28 z-30 w-max max-w-[85%] -translate-x-1/2 rounded-lg border border-warning/50 bg-card px-3 py-2 text-xs text-foreground shadow-lg">
+      <strong className="text-warning">Posições ausentes: {affected} evento(s) com vínculo inválido.</strong>
+      <div>Revise o projeto antes de utilizar a programação. Os eventos não foram apagados automaticamente.</div>
+    </div>
+  );
+}
+
 export default function SkyCanvas() {
   const [activeBurstCount, setActiveBurstCount] = useState(0);
   // Professional keybindings (Finale 3D)
@@ -1964,6 +1984,7 @@ export default function SkyCanvas() {
 
       {/* ═══ VIEWPORT BAR — Fixed top bar with view presets & actions ═══ */}
       <ViewportBar />
+      <MissingScenePositionsNotice />
 
       {/* Mobile has its own top HUD; the telemetry strip would sit underneath it. */}
       {!isMobile && <TelemetryBar />}
