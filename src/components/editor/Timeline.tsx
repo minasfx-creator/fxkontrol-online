@@ -78,12 +78,12 @@ const TimeRuler = React.forwardRef<HTMLDivElement, { duration: number; pixelsPer
     const isMajor = i % labelStep === 0;
     marks.push(
       <div key={i} className="absolute top-0 flex flex-col items-center" style={{ left: `${i * pixelsPerSecond}px` }}>
-        <div className={cn("w-px", isMajor ? "h-3.5 bg-muted-foreground/30" : "h-2 bg-border/30")} />
-        {isMajor && <span className="text-[8px] font-mono text-muted-foreground/40 mt-0.5 tabular-nums">{formatTime(i)}</span>}
+        <div className={cn("w-px", isMajor ? "h-3.5 bg-muted-foreground/70" : "h-2 bg-border/70")} />
+        {isMajor && <span className="text-[9px] font-mono text-muted-foreground mt-0.5 tabular-nums whitespace-nowrap">{formatTime(i)}</span>}
       </div>
     );
   }
-  return <div className="relative h-5 border-b border-border/5">{marks}</div>;
+  return <div className="relative h-7 border-b border-border/30">{marks}</div>;
 });
 
 // --- Context Menu for Timeline Items ---
@@ -1143,7 +1143,7 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
   return (
     <div className="flex flex-col h-full border-t border-white/[0.04]" style={{ background: 'hsl(var(--card) / 0.95)', backdropFilter: 'blur(20px)' }}>
       {/* ─── Transport Bar ─── */}
-      <div className="flex items-center gap-1 px-2.5 py-1 border-b border-white/[0.04]">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2.5 py-1.5 border-b border-border/30">
         {/* Play controls */}
         <div className="flex items-center gap-px rounded-lg p-px" style={{ background: 'hsl(var(--muted) / 0.15)' }}>
           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md hover:bg-white/[0.06]" onClick={() => setCurrentTime(0)}>
@@ -1193,9 +1193,9 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
 
         {/* Zoom */}
         <div className="flex items-center gap-0 rounded-lg p-px" style={{ background: 'hsl(var(--muted) / 0.1)' }}>
-          <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-white/[0.06]" onClick={zoomOut}><ZoomOut className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
-          <span className="text-[8px] font-mono text-muted-foreground/35 w-7 text-center tabular-nums">{zoomPercent}%</span>
-          <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-white/[0.06]" onClick={zoomIn}><ZoomIn className="h-2.5 w-2.5 text-muted-foreground/50" /></Button>
+          <Button variant="ghost" size="icon" aria-label="Reduzir zoom visual" title="Reduzir zoom (Ctrl + roda do mouse)" className="h-8 w-8 rounded-md hover:bg-white/[0.06]" disabled={pixelsPerSecond <= MIN_PPS} onClick={zoomOut}><ZoomOut className="h-4 w-4 text-muted-foreground" /></Button>
+          <span className="text-[10px] font-mono text-muted-foreground w-10 text-center tabular-nums" aria-label="Zoom atual">{zoomPercent}%</span>
+          <Button variant="ghost" size="icon" aria-label="Ampliar zoom visual" title="Ampliar zoom (Ctrl + roda do mouse)" className="h-8 w-8 rounded-md hover:bg-white/[0.06]" disabled={pixelsPerSecond >= MAX_PPS} onClick={zoomIn}><ZoomIn className="h-4 w-4 text-muted-foreground" /></Button>
         </div>
 
         {/* Beat snap */}
@@ -1244,10 +1244,10 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
       </div>
 
       {/* ─── Timeline tracks ─── */}
-      <div ref={scrollRef} className="flex-1 overflow-x-auto overflow-y-auto" onClick={handleTrackClick}>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-x-auto overflow-y-auto" onClick={handleTrackClick}>
         <div style={{ width: `${duration * pixelsPerSecond + 96}px` }}>
-          <div className="flex">
-            <div className="w-24 flex-shrink-0" />
+          <div className="sticky top-0 z-30 flex bg-card border-b border-border/40 shadow-sm">
+            <div className="w-24 flex-shrink-0 flex items-center px-2 text-[9px] font-medium text-muted-foreground">Pistas</div>
             <div className="flex-1 relative">
               <TimeRuler duration={duration} pixelsPerSecond={pixelsPerSecond} scrollLeft={scrollLeft} viewportWidth={viewportWidth} />
               <BeatGrid duration={duration} pixelsPerSecond={pixelsPerSecond} bpm={bpm} scrollLeft={scrollLeft} viewportWidth={viewportWidth} />
