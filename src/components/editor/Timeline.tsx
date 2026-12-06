@@ -1246,8 +1246,8 @@ const Timeline = React.forwardRef<HTMLDivElement, {}>(function Timeline(_props, 
       {/* ─── Timeline tracks ─── */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-x-auto overflow-y-auto" onClick={handleTrackClick}>
         <div style={{ width: `${duration * pixelsPerSecond + 96}px` }}>
-          <div className="flex">
-            <div className="w-24 flex-shrink-0" />
+          <div className="sticky top-0 z-30 flex bg-card border-b border-border/40 shadow-sm">
+            <div className="w-24 flex-shrink-0 flex items-center px-2 text-[9px] font-medium text-muted-foreground">Pistas</div>
             <div className="flex-1 relative">
               <TimeRuler duration={duration} pixelsPerSecond={pixelsPerSecond} scrollLeft={scrollLeft} viewportWidth={viewportWidth} />
               <BeatGrid duration={duration} pixelsPerSecond={pixelsPerSecond} bpm={bpm} scrollLeft={scrollLeft} viewportWidth={viewportWidth} />
