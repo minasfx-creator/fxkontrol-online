@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { Search, Star } from 'lucide-react';
 
-export type PanelId = 'script' | 'wind' | 'racks' | 'addressing' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'chains' | 'groups' | 'scene' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'usb' | 'showven' | 'generative' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'qastudio' | 'fountains';
+export type PanelId = 'script' | 'wind' | 'racks' | 'addressing' | 'waypoints' | 'effects' | 'properties' | 'positions' | 'pid' | 'dmx' | 'battery' | 'mavlink' | 'smpte' | 'maps' | 'diagnostic' | 'synesthesia' | 'firing' | 'labels' | 'video' | 'models' | 'safety' | 'scripting' | 'chains' | 'groups' | 'scene' | 'share' | 'particles' | 'versioning' | 'weather' | 'collisions' | 'trajectory' | 'templates' | 'telemetry' | 'flightlog' | 'marketplace' | 'sitelayout' | 'showsettings' | 'calibration' | 'livefiring' | 'fleet' | 'geofence' | 'showcontrol' | 'inspector' | 'lightprogram' | 'safetycheck' | 'takeoffgrid' | 'transitions' | 'lasercontrol' | 'usb' | 'showven' | 'generative' | 'showpreview' | 'mobilelink' | 'linkmonitor' | 'controllers' | 'fieldmap' | 'connections' | 'radio' | 'ma3' | 'sacnmonitor' | 'showcommander' | 'bluetooth' | 'nfc' | 'remotecontrol' | 'dmxoutput' | 'easyconnect' | 'qastudio' | 'fountains' | 'swarmgpt-status';
 
 export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: PanelId; label: string; icon: typeof Route; shortcut?: string }[] }[] = [
   // Hardware, conexões, ARM/FIRE, safety NFPA e comandos de show foram
@@ -38,6 +38,7 @@ export const PANEL_SECTIONS: { title: string; icon: typeof Route; items: { id: P
     title: 'Coreografia',
     icon: Sparkles,
     items: [
+      { id: 'swarmgpt-status', label: 'SwarmGPT — Status', icon: Sparkles },
       { id: 'synesthesia', label: 'Audio Sync', icon: Music, shortcut: 'Y' },
       { id: 'templates', label: 'Templates', icon: FolderOpen },
       { id: 'trajectory', label: 'Trajetórias', icon: Navigation },
